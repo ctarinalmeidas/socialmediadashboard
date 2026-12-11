@@ -5,7 +5,6 @@ import { ChevronLeft } from "lucide-react";
 import { shareApi } from "@/lib/share-client";
 import type { SharePayload } from "@/lib/share";
 import { ClientPostCard } from "@/components/client-card";
-import { ReportView } from "@/components/report-view";
 import { Brief, Conversation, DateChip, FormatLine, VersionsPanel } from "@/components/brief";
 import { BrandAvatar, Media, Seg, StatusChip } from "@/components/ui";
 import { daysUntil, dayMonth, longDate, weekLabel, weekStart } from "@/lib/format";
@@ -74,31 +73,7 @@ function Header({ data, subtitle }: { data: SharePayload; subtitle: string }) {
 }
 
 function ClientView(props: ViewProps) {
-  const { data } = props;
-  const [tab, setTab] = useState<"aprovacoes" | "relatorios">("aprovacoes");
-  const [rid, setRid] = useState<string | null>(null);
-  useEffect(() => {
-    const r = new URLSearchParams(location.search).get("r");
-    if (r) { setTab("relatorios"); setRid(r); }
-  }, []);
-  if (!data.reports?.length) return <ClientApprovals {...props} />;
-  const report = data.reports.find((r) => r.id === rid) ?? data.reports[0];
-  return (
-    <div className="public">
-      <Header data={data} subtitle={tab === "relatorios" ? "Relatórios" : "Aprovação de conteúdo"} />
-      <div className="row"><Seg value={tab} onChange={setTab} options={[{ v: "aprovacoes", label: "Aprovações" }, { v: "relatorios", label: `Relatórios (${data.reports.length})` }]} /></div>
-      {tab === "aprovacoes" ? <ClientApprovals {...props} embedded /> : (
-        <>
-          {data.reports.length > 1 && (
-            <div className="row wrap" style={{ gap: 6 }}>
-              {data.reports.map((r) => <button key={r.id} className={`btn sm ${r.id === report.id ? "primary" : ""}`} onClick={() => setRid(r.id)}>{dayMonth(r.period_from)} a {dayMonth(r.period_to)}</button>)}
-            </div>
-          )}
-          <ReportView report={report} brand={data.brand} demo={Boolean(data.brand?.placeholder)} />
-        </>
-      )}
-    </div>
-  );
+  return <ClientApprovals {...props} />;
 }
 
 function ClientApprovals({ data, api, refresh, embedded }: ViewProps & { embedded?: boolean }) {

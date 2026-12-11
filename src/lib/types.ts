@@ -217,39 +217,6 @@ export interface ShareLink {
   created_at: string;
 }
 
-export interface ReportKpi {
-  label: string;
-  value: string;
-  /** variação face ao período anterior, já formatada (ex.: "+12%"); vazio se não houver termo de comparação */
-  delta: string;
-  up: boolean | null;
-}
-
-export interface ReportTop {
-  title: string;
-  date: string;
-  format: string;
-  reach: number | null;
-  engagement: number | null;
-}
-
-/** Relatório por período: fotografia dos números + leitura da equipa. Só chega ao cliente quando publicado. */
-export interface Report {
-  id: string;
-  brand_id: string;
-  title: string;
-  period_from: string;
-  period_to: string;
-  kpis: ReportKpi[];
-  top: ReportTop[];
-  going_well: string;
-  going_badly: string;
-  next_steps: string;
-  published: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
 export interface BrandIntel {
   id: string;
   brand_id: string;
@@ -301,7 +268,6 @@ export interface DB {
   projects: Project[];
   goals: Goal[];
   log: LogEntry[];
-  reports: Report[];
 }
 
 export type TableName = keyof DB;

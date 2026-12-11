@@ -110,3 +110,17 @@ export function demoData(make: (id: string, b: string, d: string) => Post, ref =
     ],
   };
 }
+
+/** Público FICTÍCIO das marcas de exemplo. Nas marcas reais vem da ligação à Meta. */
+export const DEMO_AUDIENCE: Record<string, { age: [string, number][]; gender: [string, number][]; cities: [string, number][] }> = {
+  "atelier-sal": {
+    age: [["18–24", 9], ["25–34", 34], ["35–44", 31], ["45–54", 17], ["55+", 9]],
+    gender: [["Mulheres", 72], ["Homens", 27], ["Outro", 1]],
+    cities: [["Lisboa", 38], ["Porto", 21], ["Braga", 7], ["Coimbra", 6], ["Faro", 4]],
+  },
+  lume: {
+    age: [["18–24", 22], ["25–34", 41], ["35–44", 21], ["45–54", 10], ["55+", 6]],
+    gender: [["Mulheres", 54], ["Homens", 45], ["Outro", 1]],
+    cities: [["Porto", 46], ["Vila Nova de Gaia", 12], ["Matosinhos", 9], ["Lisboa", 8], ["Braga", 5]],
+  },
+};

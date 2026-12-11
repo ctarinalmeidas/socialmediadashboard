@@ -46,7 +46,7 @@ export function shareApi(token: string): ShareApi {
       const db = readLocal();
       const link = db.share_links.find((l) => l.id === token);
       if (!linkValid(link)) return null;
-      return buildPayload(link, db.brands.find((b) => b.id === link.brand_id) ?? null, db.posts, db.versions, db.comments, db.reports);
+      return buildPayload(link, db.brands.find((b) => b.id === link.brand_id) ?? null, db.posts, db.versions, db.comments);
     },
     async decide(post_id, part, value, name) {
       const db = readLocal();

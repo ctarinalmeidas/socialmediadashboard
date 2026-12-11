@@ -1,5 +1,4 @@
 import { demoData } from "./demo-data";
-import { newReport } from "./report";
 import { addDays, today } from "./format";
 import type { Brand, DB, Goal, Idea, Post, Project, Trend } from "./types";
 
@@ -258,8 +257,4 @@ export const SEED: DB = {
   projects: [...projects, ...demoProjects],
   goals: [...goals, ...demoGoals],
   log: [],
-  reports: [
-    // relatório de exemplo, publicado, com os números fictícios do Lume Café
-    { ...newReport(lume, "lume", demo.posts, demo.stats, addDays(today(), -30), addDays(today(), -1)), id: "demo-rel-lume", published: true },
-  ],
 };

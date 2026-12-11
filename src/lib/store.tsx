@@ -129,12 +129,6 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     if (table === "projects" && created(cur.projects)) return { text: `Novo projeto: “${r.name}”`, brand: String(r.brand_id), post: "" };
     if (table === "goals" && created(cur.goals)) return { text: `Novo objetivo: “${r.name}”`, brand: String(r.brand_id), post: "" };
     if (table === "brands" && created(cur.brands)) return { text: `Criou a marca ${r.name}`, brand: String(r.id), post: "" };
-    if (table === "reports") {
-      const prev = cur.reports.find((x) => x.id === r.id);
-      if (!prev) return { text: `Gerou o ${String(r.title).toLowerCase()}`, brand: String(r.brand_id), post: "" };
-      if (prev.published !== r.published) return { text: r.published ? `Publicou para o cliente o ${String(r.title).toLowerCase()}` : `Escondeu do cliente o ${String(r.title).toLowerCase()}`, brand: String(r.brand_id), post: "" };
-      return null;
-    }
     if (table === "share_links" && created(cur.share_links)) return { text: `Criou o link “${r.label}”`, brand: String(r.brand_id), post: "" };
     return null;
   };

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { admin, liveServer, SUPABASE_URL } from "@/lib/server";
 import { applyDecisionServer } from "@/lib/decide";
 import { buildPayload, linkValid, scopePosts, type ShareAction } from "@/lib/share";
-import type { Brand, Comment, Post, Report, ShareLink, Version } from "@/lib/types";
+import type { Brand, Comment, Post, ShareLink, Version } from "@/lib/types";
 import { postSlack } from "@/lib/slack";
 
 async function loadLink(token: string) {
@@ -31,10 +31,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ token: string 
   const link = await loadLink(token);
   if (!link) return NextResponse.json({ error: "Este link não existe ou já não está ativo." }, { status: 404 });
   const s = await loadScope(link);
-  const { data: reports } = link.role === "cliente"
-    ? await admin().from("reports").select("*").eq("brand_id", link.brand_id).eq("published", true)
-    : { data: [] };
-  return NextResponse.json(buildPayload(link, s.brand, s.posts, s.versions, s.comments, (reports ?? []) as Report[]), { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(buildPayload(link, s.brand, s.posts, s.versions, s.comments), { headers: { "Cache-Control": "no-store" } });
 }
 
 const clean = (s: unknown, max = 2000) => String(s ?? "").trim().slice(0, max);

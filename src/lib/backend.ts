@@ -28,7 +28,6 @@ export const TABLES: TableName[] = [
   "projects",
   "goals",
   "log",
-  "reports",
 ];
 
 /* ---------------- Modo demonstração: localStorage + BroadcastChannel ---------------- */
