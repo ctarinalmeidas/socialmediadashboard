@@ -30,12 +30,13 @@ export const TABLES: TableName[] = [
   "log",
   "competitors",
   "competitor_posts",
+  "insights",
 ];
 
 /* ---------------- Modo demonstração: localStorage + BroadcastChannel ---------------- */
 
-// v2: inclui dados fictícios das marcas de exemplo
-const KEY = "smd-db-v3";
+// v4: sem dados inventados (só a Damatta, a partir do material da cat)
+const KEY = "smd-db-v4";
 
 export function readLocal(): DB {
   if (typeof window === "undefined") return structuredClone(SEED);

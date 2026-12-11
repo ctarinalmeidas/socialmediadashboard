@@ -10,4 +10,6 @@
 - Dados: `src/lib/types.ts` espelha `supabase/migrations/0001_init.sql` (mesmos nomes de colunas). Ao mudar um, muda o outro e volta a gerar `supabase/seed.sql` com `node scripts/seed-sql.ts` (troca temporariamente o import de `./types` para `./types.ts` em `src/lib/seed.ts`).
 - Dois backends com a mesma interface (`src/lib/backend.ts`): demonstração (localStorage) e live (Supabase + Realtime + Storage).
 - Links partilhados: regras em `src/lib/share.ts` (usadas no servidor e no modo demonstração). Cliente vê só estados de aprovação em diante e nunca o brief.
-- Claude API: `src/lib/claude.ts` (modelo `claude-opus-5-5`, fallbacks no servidor). Pesquisa de marca com `web_search`/`web_fetch` em `src/app/api/intel`.
+- Claude API: `src/lib/claude.ts` e `src/lib/claude-run.ts` (modelo `claude-opus-5-5`, fallbacks no servidor). Pesquisa de marca em `api/intel`, concorrentes em `api/discover`, panorama em `api/panorama`.
+- Dados públicos das redes (sem login nas contas): Apify em `src/lib/apify.ts` e `src/lib/social-sync.ts`. A própria marca é uma linha de `competitors` com `kind = 'marca'` e id `self-<marca>`. Publicações fora do normal: `src/lib/outliers.ts`.
+- Navegação: entra-se pela escolha da marca. Sem página de estratégia nem de links partilhados: partilha-se cada página com `<ShareButton>`; as aprovações vivem no calendário.

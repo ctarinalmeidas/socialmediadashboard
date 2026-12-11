@@ -76,3 +76,8 @@ export const BRAND_FIELDS: { key: BrandField; label: string; long?: boolean; gro
   { key: "working", label: "O que resulta", long: true, group: "Aprendizagens" },
   { key: "notworking", label: "O que não resulta", long: true, group: "Aprendizagens" },
 ];
+
+export const COUNTRIES = [
+  { v: "PT", label: "Portugal" }, { v: "ES", label: "Espanha" }, { v: "BR", label: "Brasil" },
+  { v: "FR", label: "França" }, { v: "GB", label: "Reino Unido" }, { v: "US", label: "Estados Unidos" },
+];

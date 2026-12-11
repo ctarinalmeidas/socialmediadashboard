@@ -67,6 +67,8 @@ export interface Brand {
   /** Customer journey: uma linha por fase */
   journey: JourneyStage[];
   connections: Connection[];
+  /** País do mercado (ISO, ex.: PT) para concorrentes e tendências */
+  country: string;
   placeholder: boolean;
   created_at: string;
 }
@@ -80,12 +82,17 @@ export interface JourneyStage { stage: string; goal: string; content: string; ch
 export interface Competitor {
   id: string;
   brand_id: string;
+  /** "marca" = conta da própria marca; "concorrente" = conta acompanhada */
+  kind: "marca" | "concorrente";
   name: string;
   instagram: string; // username sem @
   tiktok: string;
+  facebook: string;
   website: string;
   notes: string;
+  why: string;
   followers: number | null;
+  tiktok_followers: number | null;
   media_count: number | null;
   synced_at: string;
   sync_error: string;
@@ -103,9 +110,32 @@ export interface CompetitorPost {
   media_type: string;
   media_url: string;
   posted_at: string;
+  handle: string;
   likes: number | null;
   comments: number | null;
+  views: number | null;
+  shares: number | null;
   fetched_at: string;
+}
+
+/** Panorama da marca gerado pelo Claude a partir dos dados públicos recolhidos. */
+export interface PanoramaItem { title: string; detail: string; post_ids?: string[]; source?: string }
+export interface PanoramaData {
+  summary: string;
+  working: PanoramaItem[];
+  not_working: PanoramaItem[];
+  outliers: PanoramaItem[];
+  trends: PanoramaItem[];
+  ideas: PanoramaItem[];
+  period: { from: string; to: string };
+}
+export interface Insight {
+  id: string;
+  brand_id: string;
+  kind: "panorama";
+  data: PanoramaData;
+  sources: string[];
+  created_at: string;
 }
 
 export interface Slide {
@@ -317,6 +347,7 @@ export interface DB {
   log: LogEntry[];
   competitors: Competitor[];
   competitor_posts: CompetitorPost[];
+  insights: Insight[];
 }
 
 export type TableName = keyof DB;

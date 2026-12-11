@@ -169,14 +169,16 @@ export function PostTiles({ posts, versions, link = true }: { posts: Post[]; ver
               <b className="pt-title">{p.title}</b>
               <span className="tiny muted">{dayMonth(p.date)} · {p.format}</span>
               <div className="pt-stats">
-                <span><small>Alcance</small>{fmt(num(p.reach))}</span>
-                <span><small>Interação</small>{engagement(p) === null ? "–" : pct(engagement(p)!)}</span>
-                <span><small>Guardados</small>{fmt(num(p.saves))}</span>
+                {p.reach !== null ? <span><small>Alcance</small>{fmt(num(p.reach))}</span> : <span><small>Gostos</small>{fmt(num(p.likes))}</span>}
+                {p.reach !== null || p.views !== null ? <span><small>{p.reach !== null ? "Interação" : "Visualizações"}</small>{p.reach !== null ? (engagement(p) === null ? "–" : pct(engagement(p)!)) : fmt(num(p.views))}</span> : <span><small>Comentários</small>{fmt(num(p.comments))}</span>}
+                {p.saves !== null ? <span><small>Guardados</small>{fmt(num(p.saves))}</span> : <span><small>Partilhas</small>{p.shares === null ? "–" : fmt(num(p.shares))}</span>}
               </div>
             </div>
           </>
         );
-        return link ? <Link key={p.id} href={`/publicacao/${p.id}`} className="ptile">{body}</Link> : <div key={p.id} className="ptile">{body}</div>;
+        const external = p.id.startsWith("ig_") || p.id.startsWith("tt_") || p.id.startsWith("fb_");
+        if (external && p.url) return <a key={p.id} href={p.url} target="_blank" rel="noreferrer" className="ptile">{body}</a>;
+        return link && !external ? <Link key={p.id} href={`/publicacao/${p.id}`} className="ptile">{body}</Link> : <div key={p.id} className="ptile">{body}</div>;
       })}
     </div>
   );

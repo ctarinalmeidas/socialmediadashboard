@@ -3,15 +3,17 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  CalendarDays, ChevronsUpDown, Check, Columns3, Home, Link2, LogOut, Menu, Plug, Plus, Search, Sparkles,
-  BookOpen, ThumbsUp, BarChart3, FileText, Lightbulb, TrendingUp, FolderKanban, Target, History,
+  CalendarDays, ChevronsUpDown, Check, Columns3, Home, Link2, LogOut, Menu, Plus, Search, Sparkles,
+  BookOpen, ThumbsUp, BarChart3, LayoutGrid,
 } from "lucide-react";
+import { BrandPicker } from "./brand-picker";
+import { NewBrand } from "./new-brand";
 import { useStore } from "@/lib/store";
 import { BrandAvatar } from "./ui";
 import { emptyPost } from "@/lib/seed";
 import { today, uid } from "@/lib/format";
 
-function BrandSwitcher() {
+function BrandSwitcher({ onAll }: { onAll: () => void }) {
   const { db, brandId, setBrandId, brand } = useStore();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -26,17 +28,12 @@ function BrandSwitcher() {
         <BrandAvatar brand={brand} />
         <span style={{ flex: 1, minWidth: 0 }}>
           <small>Marca</small>
-          <strong>{brand?.name ?? "Todas as marcas"}</strong>
+          <strong>{brand?.name ?? "Escolher marca"}</strong>
         </span>
         <ChevronsUpDown size={15} className="muted" />
       </button>
       {open && (
         <div className="brand-menu" role="listbox">
-          <button role="option" aria-selected={brandId === "all"} onClick={() => { setBrandId("all"); setOpen(false); }}>
-            <BrandAvatar brand={null} />
-            <span style={{ flex: 1 }}>Todas as marcas</span>
-            {brandId === "all" && <Check size={15} />}
-          </button>
           {db.brands.map((b) => (
             <button key={b.id} role="option" aria-selected={brandId === b.id} onClick={() => { setBrandId(b.id); setOpen(false); }}>
               <BrandAvatar brand={b} />
@@ -48,9 +45,9 @@ function BrandSwitcher() {
             </button>
           ))}
           <div style={{ borderTop: "1px solid var(--line)", margin: "6px 0 2px" }} />
-          <Link href="/marca?nova=1" onClick={() => setOpen(false)} className="row small" style={{ padding: "7px 9px", color: "var(--muted)" }}>
-            <Plus size={15} /> Nova marca
-          </Link>
+          <button onClick={() => { setOpen(false); onAll(); }} className="small" style={{ color: "var(--muted)" }}>
+            <LayoutGrid size={15} /> Ver todas as marcas
+          </button>
         </div>
       )}
     </div>
@@ -92,39 +89,30 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const { mode, ready, toasts, userEmail, signOut, db, brandId, upsert } = useStore();
   const [open, setOpen] = useState(false);
   useEffect(() => { setOpen(false); }, [path]);
+  const { setBrandId, brand } = useStore();
+  // Em cada sessão, a primeira coisa é escolher a marca.
+  const [picked, setPickedState] = useState<boolean | null>(null);
+  useEffect(() => { setPickedState(sessionStorage.getItem("smd-picked") === "1"); }, []);
+  const [creatingBrand, setCreatingBrand] = useState(false);
+  const setPicked = (v: boolean) => { if (v) sessionStorage.setItem("smd-picked", "1"); else sessionStorage.removeItem("smd-picked"); setPickedState(v); };
 
   const waiting = db.posts.filter((p) => (brandId === "all" || p.brand_id === brandId) && p.status === "Para aprovação").length;
   const inProd = db.posts.filter((p) => (brandId === "all" || p.brand_id === brandId) && (p.status === "Briefing" || p.status === "Em produção")).length;
 
   const nav = [
-    { label: "Planear", items: [
-      { href: "/", icon: Home, text: "Visão geral" },
-      { href: "/calendario", icon: CalendarDays, text: "Calendário" },
+    [
+      { href: "/", icon: Home, text: "Visão geral", also: ["/registo"] },
+      { href: "/calendario", icon: CalendarDays, text: "Calendário", also: ["/publicacao"], count: waiting },
       { href: "/producao", icon: Columns3, text: "Produção", count: inProd },
-      { href: "/aprovacoes", icon: ThumbsUp, text: "Aprovações", count: waiting },
-      { href: "/registo", icon: History, text: "Registo diário" },
-    ]},
-    { label: "Analisar", items: [
-      { href: "/desempenho", icon: BarChart3, text: "Desempenho" },
-      { href: "/relatorios", icon: FileText, text: "Relatórios" },
-    ]},
-    { label: "Estratégia", items: [
-      { href: "/ideias", icon: Lightbulb, text: "Banco de ideias" },
-      { href: "/tendencias", icon: TrendingUp, text: "Tendências" },
-      { href: "/projetos", icon: FolderKanban, text: "Projetos" },
-      { href: "/objetivos", icon: Target, text: "Objetivos" },
-    ]},
-    { label: "Marca", items: [
-      { href: "/marca", icon: BookOpen, text: "Ficha da marca" },
-      { href: "/marca/inteligencia", icon: Sparkles, text: "Inteligência e estratégia" },
-    ]},
-    { label: "Partilhar", items: [
-      { href: "/partilhar", icon: Link2, text: "Links partilhados" },
-      { href: "/integracoes", icon: Plug, text: "Integrações" },
-    ]},
+    ],
+    [
+      { href: "/desempenho", icon: BarChart3, text: "Desempenho", also: ["/relatorios"] },
+      { href: "/marca", icon: BookOpen, text: "Marca" },
+    ],
   ];
 
-  const isActive = (href: string) => (href === "/" ? path === "/" : path === href || (href !== "/marca" && path.startsWith(href + "/")) || (href === "/calendario" && path.startsWith("/publicacao")));
+  const isActive = (i: { href: string; also?: string[] }) =>
+    (i.href === "/" ? path === "/" : path === i.href) || (i.also ?? []).some((a) => path === a || path.startsWith(a + "/"));
 
   const newPost = () => {
     const b = brandId !== "all" ? brandId : db.brands[0]?.id;
@@ -134,19 +122,33 @@ export function Shell({ children }: { children: React.ReactNode }) {
     router.push(`/publicacao/${p.id}?editar=1`);
   };
 
+  if (!ready || picked === null) return <div className="window"><div /><main className="main"><div className="content"><div className="empty">A carregar…</div></div></main></div>;
+  // links diretos (ex.: /publicacao/…) entram logo, com a marca da publicação
+  if (!picked || !brand) {
+    return (
+      <>
+        <BrandPicker
+          onPick={(id) => { setBrandId(id); setPicked(true); if (path !== "/" && !brand) router.push("/"); }}
+          onNew={() => setCreatingBrand(true)}
+        />
+        {creatingBrand && <NewBrand onClose={() => setCreatingBrand(false)} onCreated={() => { setPicked(true); router.push("/marca?pesquisar=1"); }} />}
+        <div className="toasts" aria-live="polite">{toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}</div>
+      </>
+    );
+  }
+
   return (
-    <div className="window">
+    <div className="window enter">
       <aside className={`sidebar ${open ? "open" : ""}`}>
         <div className="logo">
           <span className="logo-mark" /> Digital Connection
         </div>
-        <BrandSwitcher />
-        {nav.map((g) => (
-          <div key={g.label}>
-            <div className="nav-label">{g.label}</div>
+        <BrandSwitcher onAll={() => setPicked(false)} />
+        {nav.map((g, gi) => (
+          <div key={gi} className={gi ? "nav-sep" : ""}>
             <nav className="nav">
-              {g.items.map((i) => (
-                <Link key={i.href} href={i.href} className={isActive(i.href) ? "active" : ""}>
+              {g.map((i) => (
+                <Link key={i.href} href={i.href} className={isActive(i) ? "active" : ""}>
                   <i.icon /> {i.text}
                   {"count" in i && i.count ? <span className="count">{i.count}</span> : null}
                 </Link>
@@ -185,7 +187,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Plus /> <span className="hide-sm">Nova publicação</span>
           </button>
         </div>
-        <div className="content">{ready ? children : <div className="empty">A carregar…</div>}</div>
+        <div className="content page" key={path}>{children}</div>
       </main>
       <div className="toasts" aria-live="polite">
         {toasts.map((t) => (

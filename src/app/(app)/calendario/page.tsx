@@ -5,10 +5,13 @@ import { CalendarDays, ChevronLeft, ChevronRight, List } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { Media, Seg, StatusChip } from "@/components/ui";
 import { FormatIcon, PlatformIcon } from "@/components/platform-icon";
-import { addDays, monthName, parseDate, today, toISODate, uid, weekLabel, weekStart, weekday } from "@/lib/format";
+import { addDays, dayMonth, daysUntil, monthName, parseDate, today, toISODate, uid, weekLabel, weekStart, weekday } from "@/lib/format";
 import { coverOf } from "@/lib/posts";
 import { emptyPost } from "@/lib/seed";
 import type { Post } from "@/lib/types";
+import { useSendForApproval } from "@/lib/send-approval";
+import { ShareButton } from "@/components/share-button";
+import { MessageCircle, Send } from "lucide-react";
 
 
 function firstLine(s: string, n = 70) {
@@ -19,6 +22,7 @@ function firstLine(s: string, n = 70) {
 export default function CalendarPage() {
   const { visiblePosts, db, brandOf, brandId, upsert } = useStore();
   const router = useRouter();
+  const send = useSendForApproval();
   const [view, setView] = useState<"lista" | "mes">("lista");
   const [past, setPast] = useState(false);
   const [cursor, setCursor] = useState(() => {
@@ -42,7 +46,7 @@ export default function CalendarPage() {
   }, [listPosts]);
 
   const createOn = (date: string) => {
-    const b = brandId !== "all" ? brandId : db.brands[0]?.id;
+    const b = brandId;
     if (!b) return;
     const p = { ...emptyPost(uid("p_"), b, date), title: "Nova publicação" };
     upsert("posts", p);
@@ -54,7 +58,7 @@ export default function CalendarPage() {
       <div className="page-head">
         <div>
           <h1>Calendário de conteúdo</h1>
-          <p>Escolhe uma publicação para ver o briefing completo: copy, moodboard, referências e texto em cada imagem.</p>
+          <p>Planeia, envia para aprovação e acompanha os comentários do cliente, tudo aqui.</p>
         </div>
         <span className="spacer" />
         {view === "lista" && (
@@ -62,6 +66,7 @@ export default function CalendarPage() {
             <input type="checkbox" checked={past} onChange={(e) => setPast(e.target.checked)} /> Mostrar semanas passadas
           </label>
         )}
+        <ShareButton label="o calendário" />
         <Seg
           value={view}
           onChange={setView}
@@ -87,7 +92,7 @@ export default function CalendarPage() {
                   <th>Post</th>
                   <th>Legenda</th>
                   <th style={{ width: 170 }}>Formato</th>
-                  <th style={{ width: 200 }}>Pilar</th>
+                  <th style={{ width: 220 }}>Aprovação</th>
                 </tr>
               </thead>
               <tbody>
@@ -124,7 +129,6 @@ export default function CalendarPage() {
         {posts.map((p) => {
           const d = parseDate(p.date);
           const cover = coverOf(p, db.versions);
-          const b = brandOf(p.brand_id);
           return (
             <tr key={p.id} className="post" onClick={() => router.push(`/publicacao/${p.id}`)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && router.push(`/publicacao/${p.id}`)}>
               <td>
@@ -142,11 +146,7 @@ export default function CalendarPage() {
                     <div className="post-title">{p.title || "Sem título"}</div>
                     <div className="row wrap" style={{ gap: 6 }}>
                       <StatusChip status={p.status} />
-                      {brandId === "all" && b && (
-                        <span className="chip" style={{ background: "transparent", border: "1px solid var(--line)" }}>
-                          <span className="dot" style={{ background: b.color }} /> {b.name}
-                        </span>
-                      )}
+                      {p.pillar && <span className="small muted">{p.pillar}</span>}
                     </div>
                   </div>
                 </div>
@@ -161,9 +161,8 @@ export default function CalendarPage() {
                   <div key={pl} className="meta-line"><PlatformIcon name={pl} /> <span className="muted">{pl}</span></div>
                 ))}
               </td>
-              <td className="hide-m">
-                <div style={{ fontWeight: 600 }}>{p.pillar || "—"}</div>
-                {p.objective && <div className="muted" style={{ marginTop: 2 }}>{firstLine(p.objective)}</div>}
+              <td onClick={(e) => e.stopPropagation()} style={{ cursor: "default" }}>
+                <ApprovalCell post={p} comments={db.comments.filter((c) => c.post_id === p.id && c.role !== "sistema").length} onSend={() => send(p)} onOpen={() => router.push(`/publicacao/${p.id}?tab=aprovacao`)} />
               </td>
             </tr>
           );
@@ -206,6 +205,37 @@ function MonthView({ cursor, setCursor, posts, onCreate }: { cursor: Date; setCu
           );
         })}
       </div>
+    </div>
+  );
+}
+
+const BEFORE = ["Ideia", "Briefing", "Em produção", "Revisão interna"];
+
+function ApprovalCell({ post, comments, onSend, onOpen }: { post: Post; comments: number; onSend: () => void; onOpen: () => void }) {
+  const late = post.status === "Para aprovação" && post.approve_by && daysUntil(post.approve_by) < 0;
+  return (
+    <div className="col" style={{ gap: 6, alignItems: "flex-start" }}>
+      {BEFORE.includes(post.status) ? (
+        <button className="btn sm" onClick={onSend}><Send /> Enviar para aprovação</button>
+      ) : post.status === "Para aprovação" ? (
+        <button className={`chip ${late ? "t-rose" : "t-peach"}`} onClick={onOpen}>
+          À espera do cliente{post.approve_by ? ` · até ${dayMonth(post.approve_by)}` : ""}
+        </button>
+      ) : post.status === "Alterações pedidas" ? (
+        <button className="chip t-rose" onClick={onOpen}>Alterações pedidas</button>
+      ) : (
+        <span className="chip t-sage">Aprovado</span>
+      )}
+      {post.round > 0 && post.status !== "Publicado" && (
+        <span className="tiny muted">
+          {post.apr_visual === "ok" ? "Imagem ✓" : post.apr_visual === "chg" ? "Imagem: mudar" : "Imagem: por ver"}
+          {" · "}
+          {post.apr_copy === "ok" ? "Texto ✓" : post.apr_copy === "chg" ? "Texto: mudar" : "Texto: por ver"}
+        </span>
+      )}
+      {comments > 0 && (
+        <button className="row tiny muted linklike" onClick={onOpen}><MessageCircle size={13} /> {comments} {comments === 1 ? "comentário" : "comentários"}</button>
+      )}
     </div>
   );
 }
