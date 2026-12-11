@@ -30,6 +30,7 @@ export function clientSafePost(p: Post): Post {
   return {
     ...p,
     concept: "", objective: "", kpi: "", spec: "", slides: [], script: "", refs: [], moodboard_note: "",
+    variants: (p.variants ?? []).map((v) => ({ ...v, note: "" })),
     owner: "", due: "",
   };
 }
@@ -38,8 +39,13 @@ export function clientVersions(posts: Post[], versions: Version[]): Version[] {
   const out: Version[] = [];
   for (const p of posts) {
     const list = versions.filter((v) => v.post_id === p.id).sort((a, b) => b.n - a.n);
-    const v = list.find((x) => x.final) ?? list[0];
-    if (v) out.push(v);
+    // uma versão por rede (a final ou a mais recente), mais a geral
+    for (const pl of ["", ...p.platforms]) {
+      const mine = list.filter((x) => (x.platform || "") === pl);
+      const v = mine.find((x) => x.final) ?? mine[0];
+      if (v && !out.includes(v)) out.push(v);
+    }
+    if (!list.some((x) => out.includes(x)) && list[0]) out.push(list[0]);
   }
   return out;
 }
@@ -64,7 +70,7 @@ export function buildPayload(link: ShareLink, brand: Brand | null, posts: Post[]
 }
 
 export type ShareAction =
-  | { action: "decide"; post_id: string; part: "visual" | "copy"; value: Approval; name: string }
+  | { action: "decide"; post_id: string; part?: "visual" | "copy" | "all"; value: Approval; text?: string; name: string }
   | { action: "comment"; post_id: string; text: string; name: string }
   | { action: "upload-url"; post_id: string; filename: string }
-  | { action: "version"; post_id: string; path: string; kind: Version["kind"]; filename: string; note: string; name: string };
+  | { action: "version"; post_id: string; path: string; kind: Version["kind"]; filename: string; note: string; name: string; platform?: string };

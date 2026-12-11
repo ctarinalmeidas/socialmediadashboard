@@ -27,7 +27,7 @@ export function emptyPost(id: string, brand_id: string, date: string): Post {
   return {
     id, brand_id, title: "", date, time: "", status: "Ideia", format: "Carrossel",
     platforms: ["Instagram"], pillar: "", objective: "", kpi: "", concept: "", spec: "",
-    slides: [], script: "", caption: "", hashtags: "", refs: [], moodboard_note: "",
+    slides: [], variants: [], script: "", caption: "", hashtags: "", refs: [], moodboard_note: "",
     owner: "", due: "", approve_by: "", round: 0, sent_at: "", apr_visual: "", apr_copy: "",
     approved_at: "", project_id: "", views: null, reach: null, likes: null, comments: null, saves: null,
     shares: null, clicks: null, url: "", created_at: new Date().toISOString(), updated_at: new Date().toISOString(),

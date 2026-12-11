@@ -15,7 +15,7 @@ const LANES: { key: string; title: string; tone: string; match: (p: Post) => boo
   { key: "design", title: "Design", tone: "t-peach", match: (p) => p.status === "Em produção" && !isVideo(p), next: "Revisão interna", nextLabel: "Pronto para revisão" },
   { key: "video", title: "Vídeo", tone: "t-lilac", match: (p) => p.status === "Em produção" && isVideo(p), next: "Revisão interna", nextLabel: "Pronto para revisão" },
   { key: "review", title: "Revisão interna", tone: "t-sky", match: (p) => p.status === "Revisão interna", next: "Para aprovação", nextLabel: "Enviar ao cliente" },
-  { key: "client", title: "No cliente", tone: "t-rose", match: (p) => p.status === "Para aprovação" || p.status === "Alterações pedidas" },
+  { key: "client", title: "No cliente", tone: "t-rose", match: (p) => p.status === "Para aprovação" || p.status === "Alterações pedidas" || p.status === "Rejeitado" },
 ];
 
 export default function ProductionPage() {
@@ -67,7 +67,7 @@ export default function ProductionPage() {
                     <div className="row wrap" style={{ gap: 6 }}>
                       <span className={`chip ${lane.tone}`}><FormatIcon format={p.format} /> {p.format}</span>
                       {brandId === "all" && b && <span className="chip"><span className="dot" style={{ background: b.color }} />{b.name}</span>}
-                      {p.status === "Alterações pedidas" && <span className="chip t-rose">Alterações</span>}
+                      {p.status === "Alterações pedidas" && <span className="chip t-peach">Alterações</span>}{p.status === "Rejeitado" && <span className="chip t-rose">Rejeitado</span>}
                     </div>
                     <h4>{p.title}</h4>
                     {p.concept && <p className="small muted" style={{ display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{p.concept}</p>}

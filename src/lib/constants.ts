@@ -7,6 +7,7 @@ export const STATUSES: PostStatus[] = [
   "Revisão interna",
   "Para aprovação",
   "Alterações pedidas",
+  "Rejeitado",
   "Aprovado",
   "Agendado",
   "Publicado",
@@ -16,6 +17,7 @@ export const STATUSES: PostStatus[] = [
 export const CLIENT_STATUSES: PostStatus[] = [
   "Para aprovação",
   "Alterações pedidas",
+  "Rejeitado",
   "Aprovado",
   "Agendado",
   "Publicado",
@@ -27,6 +29,7 @@ export const CREATIVE_STATUSES: PostStatus[] = [
   "Em produção",
   "Revisão interna",
   "Alterações pedidas",
+  "Rejeitado",
 ];
 
 export const FORMATS = [
@@ -50,7 +53,8 @@ export const STATUS_TONE: Record<PostStatus, string> = {
   "Em produção": "peach",
   "Revisão interna": "lilac",
   "Para aprovação": "sky",
-  "Alterações pedidas": "rose",
+  "Alterações pedidas": "peach",
+  Rejeitado: "rose",
   Aprovado: "sage",
   Agendado: "sage",
   Publicado: "ink",
@@ -81,3 +85,25 @@ export const COUNTRIES = [
   { v: "PT", label: "Portugal" }, { v: "ES", label: "Espanha" }, { v: "BR", label: "Brasil" },
   { v: "FR", label: "França" }, { v: "GB", label: "Reino Unido" }, { v: "US", label: "Estados Unidos" },
 ];
+
+/** Tamanhos recomendados (Buffer, 2026). */
+export const RATIOS: { v: string; size: string; label: string }[] = [
+  { v: "4:5", size: "1080×1350", label: "Vertical 4:5" },
+  { v: "3:4", size: "1080×1440", label: "Vertical 3:4" },
+  { v: "1:1", size: "1080×1080", label: "Quadrado 1:1" },
+  { v: "9:16", size: "1080×1920", label: "Ecrã inteiro 9:16" },
+  { v: "1.91:1", size: "1200×630", label: "Horizontal 1.91:1" },
+  { v: "16:9", size: "1920×1080", label: "Horizontal 16:9" },
+  { v: "2:3", size: "1000×1500", label: "Pin 2:3" },
+];
+
+const FULL_SCREEN = ["Reel", "Stories", "TikTok"];
+
+/** Tamanho por defeito de uma rede, conforme o formato. */
+export function defaultRatio(platform: string, format: string): string {
+  if (FULL_SCREEN.includes(format) || platform === "TikTok") return "9:16";
+  if (platform === "YouTube") return format === "Vídeo" ? "16:9" : "9:16";
+  if (platform === "Pinterest") return "2:3";
+  if (platform === "LinkedIn" && format === "Vídeo") return "16:9";
+  return "4:5";
+}
