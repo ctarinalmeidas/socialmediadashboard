@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { admin, liveServer, SUPABASE_URL } from "@/lib/server";
 import { applyDecisionServer } from "@/lib/decide";
 import { buildPayload, linkValid, scopePosts, type ShareAction } from "@/lib/share";
-import type { Brand, Comment, Post, ShareLink, Version } from "@/lib/types";
+import type { Brand, Comment, Post, Report, ShareLink, Version } from "@/lib/types";
 import { postSlack } from "@/lib/slack";
 
 async function loadLink(token: string) {
@@ -31,7 +31,10 @@ export async function GET(_req: Request, ctx: { params: Promise<{ token: string 
   const link = await loadLink(token);
   if (!link) return NextResponse.json({ error: "Este link não existe ou já não está ativo." }, { status: 404 });
   const s = await loadScope(link);
-  return NextResponse.json(buildPayload(link, s.brand, s.posts, s.versions, s.comments), { headers: { "Cache-Control": "no-store" } });
+  const { data: reports } = link.role === "cliente"
+    ? await admin().from("reports").select("*").eq("brand_id", link.brand_id).eq("published", true)
+    : { data: [] };
+  return NextResponse.json(buildPayload(link, s.brand, s.posts, s.versions, s.comments, (reports ?? []) as Report[]), { headers: { "Cache-Control": "no-store" } });
 }
 
 const clean = (s: unknown, max = 2000) => String(s ?? "").trim().slice(0, max);
@@ -58,6 +61,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     const what = body.part === "visual" ? "o visual" : "o texto";
     const text = body.value === "ok" ? `${name} aprovou ${what}.` : `${name} pediu alterações ${body.part === "visual" ? "ao visual" : "ao texto"}.`;
     await sb.from("comments").insert({ id: crypto.randomUUID(), post_id: post.id, author: "Sistema", role: "sistema", text, created_at: now });
+    await sb.from("log").insert({ id: crypto.randomUUID(), brand_id: post.brand_id, post_id: post.id, text: `${text.replace(/\.$/, "")} em “${post.title}” (cliente)`, by: name, created_at: now });
     await postSlack(`${body.value === "ok" ? "✅" : "✏️"} ${brandName}: ${text} (“${post.title}”)`);
     return NextResponse.json({ ok: true });
   }
@@ -66,6 +70,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     const text = clean(body.text);
     if (!text) return NextResponse.json({ error: "Mensagem vazia." }, { status: 400 });
     await sb.from("comments").insert({ id: crypto.randomUUID(), post_id: post.id, author: name, role: link.role, text, created_at: now });
+    await sb.from("log").insert({ id: crypto.randomUUID(), brand_id: post.brand_id, post_id: post.id, text: `Comentou “${post.title}” (${link.role})`, by: name, created_at: now });
     await postSlack(`💬 ${brandName} · ${name} (${link.role}) comentou “${post.title}”: ${text.slice(0, 200)}`);
     return NextResponse.json({ ok: true });
   }
@@ -86,6 +91,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     const kind = ["image", "video", "file"].includes(body.kind) ? body.kind : "file";
     await sb.from("versions").insert({ id: crypto.randomUUID(), post_id: post.id, url, kind, name: clean(body.filename, 120), n, note: clean(body.note, 500), final: false, by: name, created_at: now });
     await sb.from("comments").insert({ id: crypto.randomUUID(), post_id: post.id, author: "Sistema", role: "sistema", text: `V${n} carregada por ${name}.`, created_at: now });
+    await sb.from("log").insert({ id: crypto.randomUUID(), brand_id: post.brand_id, post_id: post.id, text: `Carregou a V${n} de “${post.title}” (criativo)`, by: name, created_at: now });
     await postSlack(`🎨 ${brandName}: ${name} carregou a V${n} de “${post.title}”.`);
     return NextResponse.json({ ok: true });
   }

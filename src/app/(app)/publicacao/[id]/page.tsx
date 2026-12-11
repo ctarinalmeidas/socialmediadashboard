@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ChevronLeft, Copy, CopyPlus, Send, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { AutoText, Brief, Conversation, DateChip, Properties, VersionsPanel } from "@/components/brief";
+import { AutoText, Brief, Conversation, DateChip, Properties, Results, VersionsPanel } from "@/components/brief";
 import { ConfirmButton, useCopy } from "@/components/ui";
 import { STATUSES, STATUS_TONE } from "@/lib/constants";
 import { addDays, dayMonth, today, uid } from "@/lib/format";
@@ -108,7 +108,8 @@ export default function PostPage() {
 
       <Brief post={post} brand={brand} editable onPatch={patch} upload={(f) => upload(f, `refs/${post.id}`)} />
 
-      <Properties post={post} brands={db.brands} onPatch={patch} />
+      <Properties post={post} brands={db.brands} projects={db.projects} onPatch={patch} />
+      <Results post={post} onPatch={patch} />
 
       <div className="grid g2">
         <VersionsPanel

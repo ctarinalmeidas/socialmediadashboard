@@ -1,4 +1,7 @@
-import type { Brand, DB, Post } from "./types";
+import { demoData } from "./demo-data";
+import { newReport } from "./report";
+import { addDays, today } from "./format";
+import type { Brand, DB, Goal, Idea, Post, Project, Trend } from "./types";
 
 const now = "2026-12-11T10:00:00.000Z";
 
@@ -24,7 +27,8 @@ export function emptyPost(id: string, brand_id: string, date: string): Post {
     platforms: ["Instagram"], pillar: "", objective: "", kpi: "", concept: "", spec: "",
     slides: [], script: "", caption: "", hashtags: "", refs: [], moodboard_note: "",
     owner: "", due: "", approve_by: "", round: 0, sent_at: "", apr_visual: "", apr_copy: "",
-    approved_at: "", created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    approved_at: "", project_id: "", views: null, reach: null, likes: null, comments: null, saves: null,
+    shares: null, clicks: null, url: "", created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
   };
 }
 
@@ -133,6 +137,7 @@ const posts: Post[] = [
     refs: [{ id: "r1", url: "", note: "Retrato do mestre de cura, avental, luz lateral" }],
     owner: "Vídeo",
     due: "2027-01-04",
+    project_id: "damatta-rubrica",
   },
   {
     ...emptyPost("damatta-tabuas", "damatta", "2027-01-10"),
@@ -175,9 +180,64 @@ const posts: Post[] = [
   },
 ];
 
+const steps = (list: string[]) => list.map((text, i) => ({ id: `st${i + 1}`, text, done: false }));
+
+const projects: Project[] = [
+  {
+    id: "damatta-sabeacasa", brand_id: "damatta", name: "Campanha “Damatta. Sabe a casa.”", type: "Campanha",
+    status: "Em curso", due: "", description: "Há receitas que nos levam de volta a casa.",
+    steps: steps([
+      "Conceito e mensagem aprovados pelo cliente", "Guião do reel de 30 s", "Filmagem e edição do reel",
+      "Stories com a pergunta e #sabeacasa", "Configurar promoção: prospeção e remarketing", "Lançamento", "Relatório de resultados",
+    ]),
+    created_at: now,
+  },
+  {
+    id: "damatta-rubrica", brand_id: "damatta", name: "Rubrica “Ainda bem que pergunta”", type: "Rubrica",
+    status: "Em curso", due: "2027-01-07", description: "A equipa de cura responde em vídeo às perguntas dos seguidores.",
+    steps: steps([
+      "Escolher o trabalhador que dá a cara", "Gravar o primeiro episódio (12 meses de cura)",
+      "Recolher perguntas nos comentários", "Planear os episódios seguintes",
+    ]),
+    created_at: now,
+  },
+];
+
+const goals: Goal[] = [
+  { id: "damatta-alcance", brand_id: "damatta", name: "Alcançar 15.000 pessoas com a campanha", current: null, target: 15000, unit: "pessoas", due: "", description: "Notoriedade. Custo por mil impressões até 15 €. Prazo por definir.", created_at: now },
+  { id: "damatta-receitas", brand_id: "damatta", name: "25 receitas partilhadas com #sabeacasa", current: null, target: 25, unit: "receitas", due: "", description: "Comunidade. Prazo por definir.", created_at: now },
+];
+
+const ideas: Idea[] = [
+  { id: "i1", brand_id: "damatta", title: "Como cortar um presunto", source: "Equipa", pillar: "Educativo", format: "Reel", link: "", notes: "Da direção 2027: escolher, cortar, conservar e servir.", used: false, created_at: "2026-12-11T15:45:00Z" },
+  { id: "i2", brand_id: "damatta", title: "Como escolher um bom presunto", source: "Equipa", pillar: "Educativo", format: "Carrossel", link: "", notes: "Ajuda a decidir a compra.", used: false, created_at: "2026-12-11T15:45:01Z" },
+  { id: "i3", brand_id: "damatta", title: "Como servir enchidos numa tábua", source: "Equipa", pillar: "Educativo", format: "Carrossel", link: "", notes: "", used: false, created_at: "2026-12-11T15:45:02Z" },
+];
+
+const trends: Trend[] = [
+  { id: "h1", brand_id: "damatta", kind: "Hashtag", title: "#sabeacasa", heat: "Estável", platforms: "Instagram", link: "", notes: "", created_at: now },
+  { id: "h2", brand_id: "damatta", kind: "Hashtag", title: "#charcutaria", heat: "Estável", platforms: "Instagram", link: "", notes: "", created_at: now },
+  { id: "h3", brand_id: "damatta", kind: "Hashtag", title: "#presunto", heat: "Estável", platforms: "Instagram", link: "", notes: "", created_at: now },
+];
+
+const demo = demoData(emptyPost);
+const lastIg = (b: string) => demo.stats.filter((x) => x.brand_id === b && x.platform === "Instagram").sort((a, c) => a.date.localeCompare(c.date)).at(-1)?.followers ?? null;
+const doneUpTo = (list: string[], n: number) => steps(list).map((x, i) => ({ ...x, done: i < n }));
+// objetivos e projetos FICTÍCIOS das marcas de exemplo (ids demo-*)
+const demoGoals: Goal[] = [
+  { id: "demo-g-lume-ig", brand_id: "lume", name: "Chegar aos 18.000 seguidores no Instagram", current: lastIg("lume"), target: 18000, unit: "seguidores", due: addDays(today(), 80), description: "Dados fictícios.", created_at: now },
+  { id: "demo-g-lume-prova", brand_id: "lume", name: "40 inscrições nas provas de café", current: 23, target: 40, unit: "inscrições", due: addDays(today(), 20), description: "Dados fictícios.", created_at: now },
+  { id: "demo-g-atelier-ig", brand_id: "atelier-sal", name: "Chegar aos 11.000 seguidores no Instagram", current: lastIg("atelier-sal"), target: 11000, unit: "seguidores", due: addDays(today(), 110), description: "Dados fictícios.", created_at: now },
+];
+const demoProjects: Project[] = [
+  { id: "demo-p-lume-origens", brand_id: "lume", name: "Série “De onde vem o teu café”", type: "Rubrica", status: "Em dia", due: addDays(today(), 25), description: "Um vídeo por origem, com quem a torra. Projeto fictício.", steps: doneUpTo(["Escolher as 4 origens", "Gravar com o Rui na torrefação", "Editar o episódio 1", "Publicar e medir guardados"], 2), created_at: now },
+  { id: "demo-p-lume-natal", brand_id: "lume", name: "Campanha de Natal: cabaz Lume", type: "Campanha", status: "Em risco", due: addDays(today(), 6), description: "Projeto fictício.", steps: doneUpTo(["Fotografar o cabaz", "Carrossel com o conteúdo do cabaz", "Stories com contagem decrescente", "Anúncio de remarketing"], 1), created_at: now },
+  { id: "demo-p-atelier-oficina", brand_id: "atelier-sal", name: "Oficinas de sábado", type: "Lançamento", status: "Em curso", due: addDays(today(), 30), description: "Projeto fictício.", steps: doneUpTo(["Definir datas e preço", "Reel do espaço", "Página de inscrições", "Publicação de lançamento"], 2), created_at: now },
+];
+
 export const SEED: DB = {
   brands: [damatta, atelier, lume],
-  posts,
+  posts: [...posts, ...demo.posts],
   versions: [],
   comments: [
     {
@@ -192,4 +252,14 @@ export const SEED: DB = {
   share_links: [],
   brand_intel: [],
   strategy_messages: [],
+  stats: demo.stats,
+  ideas,
+  trends,
+  projects: [...projects, ...demoProjects],
+  goals: [...goals, ...demoGoals],
+  log: [],
+  reports: [
+    // relatório de exemplo, publicado, com os números fictícios do Lume Café
+    { ...newReport(lume, "lume", demo.posts, demo.stats, addDays(today(), -30), addDays(today(), -1)), id: "demo-rel-lume", published: true },
+  ],
 };

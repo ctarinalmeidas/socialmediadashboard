@@ -100,8 +100,87 @@ export interface Post {
   apr_visual: Approval;
   apr_copy: Approval;
   approved_at: string;
+  project_id: string;
+  /** Resultados (introduzidos à mão até haver ligação à Meta). null = sem dados. */
+  views: number | null;
+  reach: number | null;
+  likes: number | null;
+  comments: number | null;
+  saves: number | null;
+  shares: number | null;
+  clicks: number | null;
+  url: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface Stat {
+  id: string;
+  brand_id: string;
+  platform: string;
+  date: string;
+  followers: number;
+  created_at: string;
+}
+
+export type IdeaSource = "Equipa" | "Cliente" | "Tendência" | "Comentários" | "Concorrência" | "Claude";
+
+export interface Idea {
+  id: string;
+  brand_id: string;
+  title: string;
+  source: IdeaSource;
+  pillar: string;
+  format: string;
+  link: string;
+  notes: string;
+  used: boolean;
+  created_at: string;
+}
+
+export interface Trend {
+  id: string;
+  brand_id: string;
+  kind: "Tema" | "Hashtag";
+  title: string;
+  heat: "Em alta" | "A subir" | "Estável";
+  platforms: string;
+  link: string;
+  notes: string;
+  created_at: string;
+}
+
+export interface Project {
+  id: string;
+  brand_id: string;
+  name: string;
+  type: string;
+  status: "Em curso" | "Em dia" | "Em risco" | "Em pausa" | "Concluído";
+  due: string;
+  description: string;
+  steps: { id: string; text: string; done: boolean }[];
+  created_at: string;
+}
+
+export interface Goal {
+  id: string;
+  brand_id: string;
+  name: string;
+  current: number | null;
+  target: number;
+  unit: string;
+  due: string;
+  description: string;
+  created_at: string;
+}
+
+export interface LogEntry {
+  id: string;
+  brand_id: string;
+  post_id: string;
+  text: string;
+  by: string;
+  created_at: string;
 }
 
 export interface Version {
@@ -136,6 +215,39 @@ export interface ShareLink {
   revoked: boolean;
   expires_at: string;
   created_at: string;
+}
+
+export interface ReportKpi {
+  label: string;
+  value: string;
+  /** variação face ao período anterior, já formatada (ex.: "+12%"); vazio se não houver termo de comparação */
+  delta: string;
+  up: boolean | null;
+}
+
+export interface ReportTop {
+  title: string;
+  date: string;
+  format: string;
+  reach: number | null;
+  engagement: number | null;
+}
+
+/** Relatório por período: fotografia dos números + leitura da equipa. Só chega ao cliente quando publicado. */
+export interface Report {
+  id: string;
+  brand_id: string;
+  title: string;
+  period_from: string;
+  period_to: string;
+  kpis: ReportKpi[];
+  top: ReportTop[];
+  going_well: string;
+  going_badly: string;
+  next_steps: string;
+  published: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface BrandIntel {
@@ -183,6 +295,13 @@ export interface DB {
   share_links: ShareLink[];
   brand_intel: BrandIntel[];
   strategy_messages: StrategyMessage[];
+  stats: Stat[];
+  ideas: Idea[];
+  trends: Trend[];
+  projects: Project[];
+  goals: Goal[];
+  log: LogEntry[];
+  reports: Report[];
 }
 
 export type TableName = keyof DB;

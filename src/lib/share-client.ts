@@ -46,7 +46,7 @@ export function shareApi(token: string): ShareApi {
       const db = readLocal();
       const link = db.share_links.find((l) => l.id === token);
       if (!linkValid(link)) return null;
-      return buildPayload(link, db.brands.find((b) => b.id === link.brand_id) ?? null, db.posts, db.versions, db.comments);
+      return buildPayload(link, db.brands.find((b) => b.id === link.brand_id) ?? null, db.posts, db.versions, db.comments, db.reports);
     },
     async decide(post_id, part, value, name) {
       const db = readLocal();
@@ -55,6 +55,7 @@ export function shareApi(token: string): ShareApi {
       await be.upsert("posts", { ...applyDecisionServer(p, part, value), updated_at: now() });
       const what = value === "ok" ? `${name} aprovou ${part === "visual" ? "o visual" : "o texto"}.` : `${name} pediu alterações ${part === "visual" ? "ao visual" : "ao texto"}.`;
       await be.upsert("comments", { id: uid("c_"), post_id, author: "Sistema", role: "sistema", text: what, created_at: now() });
+      await be.upsert("log", { id: uid("l_"), brand_id: p.brand_id, post_id, text: `${what.replace(/\.$/, "")} em “${p.title}” (cliente)`, by: name, created_at: now() });
     },
     async comment(post_id, text, name) {
       const db = readLocal();
@@ -67,6 +68,8 @@ export function shareApi(token: string): ShareApi {
       const url = await be.upload(file, "versions");
       await be.upsert("versions", { id: uid("v_"), post_id, url, kind: kindOf(file), name: file.name, n, note, final: false, by: name, created_at: now() });
       await be.upsert("comments", { id: uid("c_"), post_id, author: "Sistema", role: "sistema", text: `V${n} carregada por ${name}.`, created_at: now() });
+      const p = db.posts.find((x) => x.id === post_id);
+      await be.upsert("log", { id: uid("l_"), brand_id: p?.brand_id ?? "", post_id, text: `Carregou a V${n} de “${p?.title ?? ""}” (criativo)`, by: name, created_at: now() });
     },
   };
 }

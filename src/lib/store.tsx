@@ -5,6 +5,7 @@ import { liveBackend, localBackend, type Backend } from "./backend";
 import { isLive, supabase } from "./supabase";
 import type { Brand, DB, Post, Row, TableName } from "./types";
 import { SEED } from "./seed";
+import { uid } from "./format";
 
 interface Toast {
   id: number;
@@ -105,11 +106,50 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("smd-brand", id);
   }, []);
 
+  const dbRef = useRef(db);
+  dbRef.current = db;
+  const meRef = useRef("");
+  meRef.current = userEmail && userEmail !== "modo demonstração" ? userEmail.split("@")[0] : "Equipa";
+
+  /** Regista no "Registo diário" o que mudou e quem mudou. */
+  const describe = (table: TableName, r: Record<string, unknown>): { text: string; brand: string; post: string } | null => {
+    const cur = dbRef.current;
+    if (table === "posts") {
+      const prev = cur.posts.find((p) => p.id === r.id);
+      if (!prev) return { text: `Criou a publicação “${r.title}”`, brand: String(r.brand_id), post: String(r.id) };
+      if (prev.status !== r.status) return { text: `“${r.title}” passou de ${prev.status} para ${r.status}`, brand: String(r.brand_id), post: String(r.id) };
+      return null;
+    }
+    if (table === "versions" && !cur.versions.some((v) => v.id === r.id)) {
+      const post = cur.posts.find((p) => p.id === r.post_id);
+      return { text: `Carregou a V${r.n} de “${post?.title ?? ""}”`, brand: post?.brand_id ?? "", post: String(r.post_id) };
+    }
+    const created = (list: { id: string }[]) => !list.some((x) => x.id === r.id);
+    if (table === "ideas" && created(cur.ideas)) return { text: `Nova ideia: “${r.title}”`, brand: String(r.brand_id), post: "" };
+    if (table === "projects" && created(cur.projects)) return { text: `Novo projeto: “${r.name}”`, brand: String(r.brand_id), post: "" };
+    if (table === "goals" && created(cur.goals)) return { text: `Novo objetivo: “${r.name}”`, brand: String(r.brand_id), post: "" };
+    if (table === "brands" && created(cur.brands)) return { text: `Criou a marca ${r.name}`, brand: String(r.id), post: "" };
+    if (table === "reports") {
+      const prev = cur.reports.find((x) => x.id === r.id);
+      if (!prev) return { text: `Gerou o ${String(r.title).toLowerCase()}`, brand: String(r.brand_id), post: "" };
+      if (prev.published !== r.published) return { text: r.published ? `Publicou para o cliente o ${String(r.title).toLowerCase()}` : `Escondeu do cliente o ${String(r.title).toLowerCase()}`, brand: String(r.brand_id), post: "" };
+      return null;
+    }
+    if (table === "share_links" && created(cur.share_links)) return { text: `Criou o link “${r.label}”`, brand: String(r.brand_id), post: "" };
+    return null;
+  };
+
   const upsert = useCallback(
     async <T extends TableName>(table: T, row: Row<T>) => {
       const r = row as unknown as Record<string, unknown> & { id: string };
       if (table === "posts") r.updated_at = new Date().toISOString();
+      const entry = table === "log" ? null : describe(table, r);
       apply(table, r, r.id);
+      if (entry) {
+        const l = { id: uid("l_"), brand_id: entry.brand, post_id: entry.post, text: entry.text, by: meRef.current, created_at: new Date().toISOString() };
+        apply("log", l, l.id);
+        backend.current?.upsert("log", l).catch(() => {});
+      }
       try {
         await backend.current?.upsert(table, r);
       } catch (e) {
@@ -122,6 +162,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const remove = useCallback(
     async (table: TableName, id: string) => {
+      if (table === "posts") {
+        const p = dbRef.current.posts.find((x) => x.id === id);
+        if (p) {
+          const l = { id: uid("l_"), brand_id: p.brand_id, post_id: "", text: `Apagou “${p.title}”`, by: meRef.current, created_at: new Date().toISOString() };
+          apply("log", l, l.id);
+          backend.current?.upsert("log", l).catch(() => {});
+        }
+      }
       apply(table, null, id);
       try {
         await backend.current?.remove(table, id);

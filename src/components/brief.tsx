@@ -6,7 +6,7 @@ import { PlatformIcon, FormatIcon } from "./platform-icon";
 import { FORMATS, PLATFORMS, STATUSES } from "@/lib/constants";
 import { isVideo } from "@/lib/posts";
 import { monthName, parseDate, relTime, uid, weekday } from "@/lib/format";
-import type { Brand, Comment, Post, Version } from "@/lib/types";
+import type { Brand, Comment, Post, Project, Version } from "@/lib/types";
 
 /** Texto que se edita no sítio (como nas Notas), ou só se lê. */
 export function AutoText({
@@ -206,7 +206,7 @@ export function Brief({ post, brand, editable, onPatch, upload }: { post: Post; 
 }
 
 /** Propriedades da publicação (estado, data, formato…), só para a equipa. */
-export function Properties({ post, onPatch, brands }: { post: Post; onPatch: (p: Partial<Post>) => void; brands: Brand[] }) {
+export function Properties({ post, onPatch, brands, projects = [] }: { post: Post; onPatch: (p: Partial<Post>) => void; brands: Brand[]; projects?: Project[] }) {
   return (
     <details className="card pad details">
       <summary><h2 style={{ display: "inline" }}>Detalhes da publicação</h2> <span className="muted small">marca, data, formato, plataformas, prazos</span></summary>
@@ -238,7 +238,13 @@ export function Properties({ post, onPatch, brands }: { post: Post; onPatch: (p:
         </label>
         <label className="field"><span>Entrega dos criativos</span><input className="input" type="date" value={post.due} onChange={(e) => onPatch({ due: e.target.value })} /></label>
         <label className="field"><span>Cliente aprova até</span><input className="input" type="date" value={post.approve_by} onChange={(e) => onPatch({ approve_by: e.target.value })} /></label>
-        <div className="field" style={{ gridColumn: "span 3" }}><span>Plataformas</span>
+        <label className="field"><span>Projeto / campanha</span>
+          <select className="select" value={post.project_id} onChange={(e) => onPatch({ project_id: e.target.value })}>
+            <option value="">Nenhum</option>
+            {projects.filter((p) => p.brand_id === post.brand_id).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+        <div className="field" style={{ gridColumn: "span 2" }}><span>Plataformas</span>
           <div className="row wrap" style={{ gap: 6 }}>
             {PLATFORMS.map((pl) => {
               const on = post.platforms.includes(pl);
@@ -349,5 +355,41 @@ export function FormatLine({ post }: { post: Post }) {
       <FormatIcon format={post.format} /> {post.format}
       {post.platforms.map((p) => <PlatformIcon key={p} name={p} size={14} />)}
     </span>
+  );
+}
+
+const RESULT_FIELDS: { key: "views" | "reach" | "likes" | "comments" | "saves" | "shares" | "clicks"; label: string }[] = [
+  { key: "views", label: "Visualizações" },
+  { key: "reach", label: "Alcance" },
+  { key: "likes", label: "Gostos" },
+  { key: "comments", label: "Comentários" },
+  { key: "saves", label: "Guardados" },
+  { key: "shares", label: "Partilhas" },
+  { key: "clicks", label: "Cliques" },
+];
+
+/** Resultados da publicação, introduzidos à mão até haver ligação à Meta. */
+export function Results({ post, onPatch }: { post: Post; onPatch: (p: Partial<Post>) => void }) {
+  const has = RESULT_FIELDS.some((f) => typeof post[f.key] === "number");
+  return (
+    <details className="card pad details" open={has || post.status === "Publicado"}>
+      <summary><h2 style={{ display: "inline" }}>Resultados</h2> <span className="muted small">{post.id.startsWith("demo-") ? "dados fictícios (marca de exemplo)" : has ? "introduzidos à mão" : "preenche depois de publicar"}</span></summary>
+      <div className="grid g4" style={{ gap: 12, marginTop: 16 }}>
+        {RESULT_FIELDS.map((f) => (
+          <label key={f.key} className="field"><span>{f.label}</span>
+            <input className="input" inputMode="numeric" defaultValue={post[f.key] ?? ""} key={post.id + f.key + (post[f.key] ?? "")}
+              onBlur={(e) => {
+                const raw = e.target.value.replace(/\s|\./g, "").replace(",", ".");
+                const n = raw === "" ? null : Number(raw);
+                if (n !== null && (!isFinite(n) || n < 0)) return;
+                if (n !== post[f.key]) onPatch({ [f.key]: n } as Partial<Post>);
+              }} />
+          </label>
+        ))}
+        <label className="field"><span>Link da publicação</span>
+          <input className="input" placeholder="https://" defaultValue={post.url} key={post.id + "url" + post.url} onBlur={(e) => e.target.value !== post.url && onPatch({ url: e.target.value.trim() })} />
+        </label>
+      </div>
+    </details>
   );
 }

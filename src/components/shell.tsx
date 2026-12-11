@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays, ChevronsUpDown, Check, Columns3, Home, Link2, LogOut, Menu, Plug, Plus, Search, Sparkles,
-  BookOpen, ThumbsUp,
+  BookOpen, ThumbsUp, BarChart3, FileText, Lightbulb, TrendingUp, FolderKanban, Target, History,
 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { BrandAvatar } from "./ui";
@@ -102,6 +102,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
       { href: "/calendario", icon: CalendarDays, text: "Calendário" },
       { href: "/producao", icon: Columns3, text: "Produção", count: inProd },
       { href: "/aprovacoes", icon: ThumbsUp, text: "Aprovações", count: waiting },
+      { href: "/registo", icon: History, text: "Registo diário" },
+    ]},
+    { label: "Analisar", items: [
+      { href: "/desempenho", icon: BarChart3, text: "Desempenho" },
+      { href: "/relatorios", icon: FileText, text: "Relatórios" },
+    ]},
+    { label: "Estratégia", items: [
+      { href: "/ideias", icon: Lightbulb, text: "Banco de ideias" },
+      { href: "/tendencias", icon: TrendingUp, text: "Tendências" },
+      { href: "/projetos", icon: FolderKanban, text: "Projetos" },
+      { href: "/objetivos", icon: Target, text: "Objetivos" },
     ]},
     { label: "Marca", items: [
       { href: "/marca", icon: BookOpen, text: "Ficha da marca" },

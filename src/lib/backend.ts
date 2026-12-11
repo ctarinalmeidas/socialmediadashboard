@@ -22,11 +22,19 @@ export const TABLES: TableName[] = [
   "share_links",
   "brand_intel",
   "strategy_messages",
+  "stats",
+  "ideas",
+  "trends",
+  "projects",
+  "goals",
+  "log",
+  "reports",
 ];
 
 /* ---------------- Modo demonstração: localStorage + BroadcastChannel ---------------- */
 
-const KEY = "smd-db-v1";
+// v2: inclui dados fictícios das marcas de exemplo
+const KEY = "smd-db-v2";
 
 export function readLocal(): DB {
   if (typeof window === "undefined") return structuredClone(SEED);
@@ -118,7 +126,9 @@ export function liveBackend(): Backend {
   return {
     mode: "live",
     async load() {
-      const results = await Promise.all(TABLES.map((t) => sb.from(t).select("*")));
+      const results = await Promise.all(
+        TABLES.map((t) => (t === "log" ? sb.from(t).select("*").order("created_at", { ascending: false }).limit(600) : sb.from(t).select("*"))),
+      );
       const db = {} as DB;
       TABLES.forEach((t, i) => {
         if (results[i].error) throw results[i].error;

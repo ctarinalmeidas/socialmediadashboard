@@ -5,6 +5,7 @@ import { ChevronLeft } from "lucide-react";
 import { shareApi } from "@/lib/share-client";
 import type { SharePayload } from "@/lib/share";
 import { ClientPostCard } from "@/components/client-card";
+import { ReportView } from "@/components/report-view";
 import { Brief, Conversation, DateChip, FormatLine, VersionsPanel } from "@/components/brief";
 import { BrandAvatar, Media, Seg, StatusChip } from "@/components/ui";
 import { daysUntil, dayMonth, longDate, weekLabel, weekStart } from "@/lib/format";
@@ -72,17 +73,46 @@ function Header({ data, subtitle }: { data: SharePayload; subtitle: string }) {
   );
 }
 
-function ClientView({ data, api, refresh }: ViewProps) {
+function ClientView(props: ViewProps) {
+  const { data } = props;
+  const [tab, setTab] = useState<"aprovacoes" | "relatorios">("aprovacoes");
+  const [rid, setRid] = useState<string | null>(null);
+  useEffect(() => {
+    const r = new URLSearchParams(location.search).get("r");
+    if (r) { setTab("relatorios"); setRid(r); }
+  }, []);
+  if (!data.reports?.length) return <ClientApprovals {...props} />;
+  const report = data.reports.find((r) => r.id === rid) ?? data.reports[0];
+  return (
+    <div className="public">
+      <Header data={data} subtitle={tab === "relatorios" ? "Relatórios" : "Aprovação de conteúdo"} />
+      <div className="row"><Seg value={tab} onChange={setTab} options={[{ v: "aprovacoes", label: "Aprovações" }, { v: "relatorios", label: `Relatórios (${data.reports.length})` }]} /></div>
+      {tab === "aprovacoes" ? <ClientApprovals {...props} embedded /> : (
+        <>
+          {data.reports.length > 1 && (
+            <div className="row wrap" style={{ gap: 6 }}>
+              {data.reports.map((r) => <button key={r.id} className={`btn sm ${r.id === report.id ? "primary" : ""}`} onClick={() => setRid(r.id)}>{dayMonth(r.period_from)} a {dayMonth(r.period_to)}</button>)}
+            </div>
+          )}
+          <ReportView report={report} brand={data.brand} demo={Boolean(data.brand?.placeholder)} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function ClientApprovals({ data, api, refresh, embedded }: ViewProps & { embedded?: boolean }) {
   const [name, setName] = useName("cliente");
   const [filter, setFilter] = useState<"pendentes" | "aprovadas" | "todas">("pendentes");
   const pending = data.posts.filter((p) => p.status === "Para aprovação" || p.status === "Alterações pedidas");
   const list = filter === "pendentes" ? pending : filter === "aprovadas" ? data.posts.filter((p) => !pending.includes(p)) : data.posts;
   const late = data.posts.filter((p) => p.status === "Para aprovação" && p.approve_by && daysUntil(p.approve_by) < 0).length;
   const next = data.posts.find((p) => p.date && daysUntil(p.date) >= 0);
-  if (!name) return <div className="public"><Header data={data} subtitle="Aprovação de conteúdo" /><NameGate role="cliente" onSave={setName} /></div>;
+  if (!name) return embedded ? <NameGate role="cliente" onSave={setName} /> : <div className="public"><Header data={data} subtitle="Aprovação de conteúdo" /><NameGate role="cliente" onSave={setName} /></div>;
+  const Wrap = embedded ? Fragment : "div";
   return (
-    <div className="public">
-      <Header data={data} subtitle="Aprovação de conteúdo" />
+    <Wrap {...(embedded ? {} : { className: "public" })}>
+      {!embedded && <Header data={data} subtitle="Aprovação de conteúdo" />}
       <div className="grid g4">
         <div className="kpi sky"><div className="k-label">À espera da sua aprovação</div><div className="k-value">{data.posts.filter((p) => p.status === "Para aprovação").length}</div><div className="k-sub">{late ? `${late} com o prazo passado` : "dentro do prazo"}</div></div>
         <div className="kpi rose"><div className="k-label">Alterações pedidas</div><div className="k-value">{data.posts.filter((p) => p.status === "Alterações pedidas").length}</div><div className="k-sub">a agência está a tratar</div></div>
@@ -114,7 +144,7 @@ function ClientView({ data, api, refresh }: ViewProps) {
           ))}
         </div>
       )}
-    </div>
+    </Wrap>
   );
 }
 

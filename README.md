@@ -11,6 +11,10 @@ App web para planear conteúdo de várias marcas, entregar briefs a designers e 
 - **Links partilhados** por marca e por papel (cliente ou design e vídeo), com escolha das publicações, validade e desativação. Quem abre não precisa de conta.
 - **Trocar de marca** sempre no topo do menu. Há a Damatta e duas marcas de exemplo.
 - **Ficha da marca** e **Inteligência e estratégia**: colas os links, o Claude pesquisa o site e as redes, propõe o conteúdo da ficha campo a campo (tu escolhes o que aplicar) e depois conversa contigo sobre estratégia com tudo o que sabe da marca.
+- **Desempenho**: alcance, visualizações, interação, seguidores por plataforma, melhores publicações, o que está e não está a resultar (por formato, pilar e dia). Os resultados entram por publicação ("Resultados" no editor) até haver ligação às redes.
+- **Relatórios** por semana, mês ou datas à escolha: os números entram sozinhos, a leitura (o que corre bem, o que corre menos bem, próximos passos) é escrita a partir dos dados e pode ser melhorada pelo Claude com a estratégia da marca. Só chega ao cliente quando publicado: aparece no link do cliente, separador "Relatórios", e pode ser enviado por email ou copiado para o Slack.
+- **Registo diário**, **Banco de ideias**, **Tendências**, **Projetos** (com passos) e **Objetivos** (com linha temporal).
+- **Dados fictícios**: as marcas de exemplo Atelier Sal e Lume Café têm resultados inventados (ids `demo-*`), sempre com o aviso "Dados fictícios", só para mostrar o painel a funcionar. A Damatta e as marcas reais nunca têm números inventados.
 - **Integrações**: Slack (avisos no canal) já funciona com um webhook. Meta, TikTok e LinkedIn têm o lugar e o modelo de dados prontos (`brands.connections`, tabela `metrics`) para quando houver acessos.
 
 ## Modo demonstração
@@ -21,7 +25,7 @@ Sem variáveis de ambiente a app arranca em modo demonstração: os dados ficam 
 
 ### 1. Supabase (base de dados, ficheiros, login, tempo real)
 1. Cria uma conta em [supabase.com](https://supabase.com) e um projeto novo (região: Europa, por exemplo `eu-west`).
-2. Em **SQL Editor**, corre o ficheiro [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) e depois [`supabase/seed.sql`](supabase/seed.sql) (dados de exemplo).
+2. Em **SQL Editor**, corre por ordem os ficheiros de [`supabase/migrations/`](supabase/migrations) (0001, 0002, 0003) e depois [`supabase/seed.sql`](supabase/seed.sql) (dados de exemplo).
 3. Ainda no SQL Editor, acrescenta os emails da equipa que podem entrar:
    ```sql
    insert into public.team_members (email, name) values ('o-teu-email@exemplo.pt', 'Cat');
