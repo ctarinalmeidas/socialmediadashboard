@@ -6,6 +6,7 @@ import { shareApi } from "@/lib/share-client";
 import type { SharePayload } from "@/lib/share";
 import { ClientPostCard } from "@/components/client-card";
 import { variantOf } from "@/lib/posts";
+import { NetSwitch } from "@/components/network-preview";
 import { Brief, Conversation, DateChip, FormatLine, VersionsPanel } from "@/components/brief";
 import { BrandAvatar, Media, Seg, StatusChip } from "@/components/ui";
 import { daysUntil, dayMonth, longDate, weekLabel, weekStart } from "@/lib/format";
@@ -122,8 +123,7 @@ function ClientCalendar({ data, api, refresh }: ViewProps) {
       <Header data={data} subtitle={subtitle} />
       <div className="row wrap">
         <p className="muted" style={{ margin: 0 }}>
-          {waiting.length ? <><b style={{ color: "var(--ink)" }}>{waiting.length} {waiting.length === 1 ? "publicação espera" : "publicações esperam"}</b> a sua aprovação. </> : "Está tudo aprovado. "}
-          Abra uma publicação para aprovar, aprovar com alterações ou rejeitar. Também pode deixar comentários.
+          {waiting.length ? <><b style={{ color: "var(--ink)" }}>{waiting.length} {waiting.length === 1 ? "publicação espera" : "publicações esperam"}</b> a sua aprovação.</> : "Está tudo aprovado."}
         </p>
         <span className="spacer" />
         <label className="row small muted" style={{ cursor: "pointer" }}>
@@ -189,6 +189,7 @@ function CreativeView({ data, api, refresh }: ViewProps) {
     history.replaceState(null, "", u);
     window.scrollTo({ top: 0 });
   };
+  const [netPick, setNet] = useState("");
   const post = data.posts.find((p) => p.id === sel);
   if (!name) return <div className="public"><Header data={data} subtitle="Briefs para design e vídeo" /><NameGate role="criativo" onSave={setName} /></div>;
 
@@ -205,11 +206,20 @@ function CreativeView({ data, api, refresh }: ViewProps) {
           </div>
           <DateChip post={post} />
         </div>
-        <Brief post={post} brand={data.brand ?? undefined} editable={false} onPatch={() => {}} />
-        <div className="grid g2">
-          <VersionsPanel versions={versions} seed={post.id} canUpload platforms={post.platforms} ratioOf={(pl) => variantOf(post, pl).ratio} onUpload={async (f, note, platform) => { await api.addVersion(post.id, f, note, name, platform); refresh(); }} />
-          <Conversation comments={data.comments.filter((c) => c.post_id === post.id)} me="criativo" title="Conversa com a equipa" onSend={async (t) => { await api.comment(post.id, t, name); refresh(); }} />
-        </div>
+        {(() => {
+          const nets = post.platforms.length ? post.platforms : ["Instagram"];
+          const net = nets.includes(netPick) ? netPick : nets[0];
+          return (
+            <>
+              <NetSwitch platforms={nets} value={net} onChange={setNet} label="Rede" />
+              <Brief post={post} brand={data.brand ?? undefined} editable={false} onPatch={() => {}} net={net} />
+              <div className="grid g2">
+                <VersionsPanel versions={versions} seed={post.id} canUpload platform={net} multi={nets.length > 1} ratioOf={(pl) => variantOf(post, pl).ratio} onUpload={async (f, note, platform) => { await api.addVersion(post.id, f, note, name, platform); refresh(); }} />
+                <Conversation comments={data.comments.filter((c) => c.post_id === post.id)} me="criativo" title="Conversa com a equipa" onSend={async (t) => { await api.comment(post.id, t, name); refresh(); }} />
+              </div>
+            </>
+          );
+        })()}
       </div>
     );
   }

@@ -68,7 +68,6 @@ export default function CalendarPage() {
       <div className="page-head">
         <div>
           <h1>Calendário de conteúdo</h1>
-          <p>Planeia, envia para aprovação e acompanha os comentários do cliente, tudo aqui.</p>
         </div>
         <span className="spacer" />
         {view === "lista" && (

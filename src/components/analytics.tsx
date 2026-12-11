@@ -203,3 +203,23 @@ export function Audience({ data }: { data: { age: [string, number][]; gender: [s
     </div>
   );
 }
+
+/** Lugar reservado para um gráfico sem dados: mostra a forma do que vai aparecer, sem números inventados. */
+export function Placeholder({ kind, note = "Aparece quando houver dados" }: { kind: "bars" | "line" | "hbars" | "table" | "heat" | "tiles" | "text" | "donut"; note?: string }) {
+  const bars = [38, 62, 45, 80, 55, 70, 48, 90, 60, 74, 52, 66];
+  return (
+    <div className={`ph ph--${kind}`} aria-label={note}>
+      {kind === "bars" && <div className="ph-bars">{bars.map((h, i) => <i key={i} style={{ height: `${h}%` }} />)}</div>}
+      {kind === "line" && (
+        <svg viewBox="0 0 300 100" preserveAspectRatio="none" className="ph-line"><path d="M0 80 C 40 70, 60 75, 90 60 S 150 50, 180 45 S 240 30, 300 22" /></svg>
+      )}
+      {kind === "hbars" && <div className="ph-hbars">{[86, 64, 48, 30].map((w, i) => <div key={i}><span /><i style={{ width: `${w}%` }} /></div>)}</div>}
+      {kind === "table" && <div className="ph-table">{[0, 1, 2].map((r) => <div key={r}>{[0, 1, 2, 3, 4].map((c) => <i key={c} />)}</div>)}</div>}
+      {kind === "heat" && <div className="ph-heat">{Array.from({ length: 28 }, (_, i) => <i key={i} style={{ opacity: 0.25 + ((i * 7) % 10) / 16 }} />)}</div>}
+      {kind === "tiles" && <div className="ph-tiles">{[0, 1, 2, 3].map((i) => <i key={i} />)}</div>}
+      {kind === "text" && <div className="ph-text">{[92, 80, 86, 60].map((w, i) => <i key={i} style={{ width: `${w}%` }} />)}</div>}
+      {kind === "donut" && <div className="ph-donut"><span /><div className="ph-text">{[70, 55, 62, 40].map((w, i) => <i key={i} style={{ width: `${w}%` }} />)}</div></div>}
+      <span className="ph-note">{note}</span>
+    </div>
+  );
+}

@@ -37,7 +37,6 @@ export default function ProductionPage() {
       <div className="page-head">
         <div>
           <h1>Produção</h1>
-          <p>Do brief à aprovação. Os criativos veem só os briefs que lhes partilhas.</p>
         </div>
         <span className="spacer" />
         <ShareButton label="a produção" />
