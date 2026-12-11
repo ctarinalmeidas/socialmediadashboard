@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays, ChevronsUpDown, Check, Columns3, Home, Link2, LogOut, Menu, Plus, Search, Sparkles,
-  BookOpen, ThumbsUp, BarChart3, LayoutGrid,
+  BookOpen, ThumbsUp, BarChart3, LayoutGrid, Users,
 } from "lucide-react";
 import { BrandPicker } from "./brand-picker";
 import { NewBrand } from "./new-brand";
@@ -107,6 +107,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     ],
     [
       { href: "/desempenho", icon: BarChart3, text: "Desempenho", also: ["/relatorios"] },
+      { href: "/concorrentes", icon: Users, text: "Concorrentes" },
       { href: "/marca", icon: BookOpen, text: "Marca" },
     ],
   ];

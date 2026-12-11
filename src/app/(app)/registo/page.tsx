@@ -18,7 +18,7 @@ export default function LogPage() {
   const list = [...(byDay.get(day) ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
   return (
     <>
-      <div className="page-head"><div><h1>Registo diário</h1><p>Tudo o que mudou nos últimos 30 dias, dia a dia, e por quem.</p></div></div>
+      <div className="page-head"><div><h1>Registo diário</h1></div></div>
       <div className="row" style={{ gap: 8, overflowX: "auto", paddingBottom: 4 }}>
         {days.map((d) => {
           const n = byDay.get(d)?.length ?? 0;

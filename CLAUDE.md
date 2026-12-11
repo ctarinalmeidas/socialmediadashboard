@@ -14,4 +14,8 @@
 - Dados públicos das redes (sem login nas contas): Apify em `src/lib/apify.ts` e `src/lib/social-sync.ts`. A própria marca é uma linha de `competitors` com `kind = 'marca'` e id `self-<marca>`. Publicações fora do normal: `src/lib/outliers.ts`.
 - Aprovação: uma resposta por publicação, `ok` (aprovar), `chg` (aprovar com alterações, comentário obrigatório) e `no` (rejeitar, estado "Rejeitado"). Regra em `src/lib/decide.ts`; caixa única `<DecisionBox>` usada no calendário, na publicação e no link do cliente.
 - Conteúdo por rede: `posts.variants` (tamanho, legenda e notas por rede; vazio = usa a base) e `versions.platform`. Ajudas em `src/lib/posts.ts` (`variantOf`, `captionFor`, `finalFor`).
+- Dados nunca se perdem numa atualização: as migrações em `supabase/migrations/` só acrescentam (novas tabelas, colunas com valor por defeito). Nunca `drop`, `truncate` nem renomear colunas com dados; o código lê campos novos com valor por defeito (`?? []`). O modo demonstração (localStorage) junta tabela a tabela com o seed.
+- Pré-visualização por rede: `src/components/network-preview.tsx` (`NetworkPreview`, `NetSwitch`). Um só seletor de rede por página.
+- Marca = arquivo + estratégia: separadores Estratégia (`brand-hub.tsx`, ligada a desempenho, concorrentes e calendário), Ficha da marca, Ligações. Concorrentes têm página própria (`/concorrentes`).
+- Sem dados, as páginas de análise mostram lugares reservados (`<Placeholder>`), nunca números inventados.
 - Navegação: entra-se pela escolha da marca. Sem página de estratégia nem de links partilhados: partilha-se cada página com `<ShareButton>`; as aprovações vivem no calendário.

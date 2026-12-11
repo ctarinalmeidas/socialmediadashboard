@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ChevronLeft, Copy, CopyPlus, MoreHorizontal, Send, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { AutoText, Brief, Conversation, Properties, VersionsPanel } from "@/components/brief";
+import { AutoText, Brief, CaptionEditor, Conversation, Properties, VersionsPanel } from "@/components/brief";
+import { NetSwitch, NetworkPreview } from "@/components/network-preview";
 import { Seg, useCopy } from "@/components/ui";
 import { PlatformIcon } from "@/components/platform-icon";
 import { FORMATS, PLATFORMS, STATUSES, STATUS_TONE } from "@/lib/constants";
@@ -45,7 +46,7 @@ function MoreMenu({ items }: { items: { icon: React.ReactNode; label: string; on
   );
 }
 
-type Tab = "briefing" | "final";
+type Tab = "briefing" | "aprovacao";
 
 export default function PostPage() {
   const { id } = useParams<{ id: string }>();
@@ -55,9 +56,10 @@ export default function PostPage() {
   const send = useSendForApproval();
   const decide = useTeamDecide();
   const [tab, setTab] = useState<Tab>("briefing");
+  const [netPick, setNet] = useState("");
   useEffect(() => {
     const t = new URLSearchParams(location.search).get("tab");
-    if (t === "final" || t === "aprovacao" || t === "versoes") setTab("final");
+    if (t === "final" || t === "aprovacao" || t === "versoes") setTab("aprovacao");
   }, []);
   const post = db.posts.find((p) => p.id === id);
   if (!post) {
@@ -69,6 +71,8 @@ export default function PostPage() {
     );
   }
   const brand = brandOf(post.brand_id);
+  const nets = post.platforms.length ? post.platforms : ["Instagram"];
+  const net = nets.includes(netPick) ? netPick : nets[0];
   const versions = versionsOf(post, db.versions);
   const comments = db.comments.filter((c) => c.post_id === post.id);
   const gaps = briefGaps(post);
@@ -78,7 +82,7 @@ export default function PostPage() {
   const patch = (p: Partial<Post>) => upsert("posts", { ...post, ...p });
   const sys = (text: string) => upsert("comments", { id: uid("c_"), post_id: post.id, author: "Sistema", role: "sistema", text, created_at: new Date().toISOString() });
 
-  const sendToClient = async () => { await send(post); setTab("final"); };
+  const sendToClient = async () => { await send(post); setTab("aprovacao"); };
 
   const addVersion = async (file: File, note: string, platform: string) => {
     const url = await upload(file, `versions/${post.id}`);
@@ -151,23 +155,30 @@ export default function PostPage() {
       <div className="row wrap">
         <Seg value={tab} onChange={setTab} options={[
           { v: "briefing", label: "Briefing" },
-          { v: "final", label: `Versão final${talk ? ` · ${talk} coment.` : ""}` },
+          { v: "aprovacao", label: `Aprovação${talk ? ` · ${talk} coment.` : ""}` },
         ]} />
         {tab === "briefing" && gaps.length > 0 && <span className="small muted">Falta: {gaps.join(", ")}</span>}
+        <span className="spacer" />
+        <NetSwitch platforms={nets} value={net} onChange={setNet} />
       </div>
 
       <div className="tab-pane" key={tab}>
         {tab === "briefing" && (
           <>
-            <Brief post={post} brand={brand} editable onPatch={patch} upload={(f) => upload(f, `refs/${post.id}`)} />
+            <Brief post={post} brand={brand} editable onPatch={patch} upload={(f) => upload(f, `refs/${post.id}`)} net={net} />
             <Properties post={post} brands={db.brands} projects={db.projects} onPatch={patch} />
           </>
         )}
-        {tab === "final" && (
+        {tab === "aprovacao" && (
           <div className="final-grid">
+            <div className="col" style={{ gap: 16 }}>
+              <div className="preview-stage">
+                <NetworkPreview post={post} brand={brand} platform={net} versions={versions} />
+              </div>
+              <CaptionEditor post={post} net={net} editable onPatch={patch} />
             <VersionsPanel
               versions={versions} seed={post.id} canUpload onUpload={addVersion}
-              platforms={post.platforms} ratioOf={(pl) => variantOf(post, pl).ratio}
+              platform={net} multi={nets.length > 1} ratioOf={(pl) => variantOf(post, pl).ratio}
               onToggleFinal={(v) => {
                 for (const x of versions) if (x.final && x.id !== v.id && (x.platform || "") === (v.platform || "")) upsert("versions", { ...x, final: false });
                 upsert("versions", { ...v, final: !v.final });
@@ -175,7 +186,8 @@ export default function PostPage() {
               onSetPlatform={(v, platform) => upsert("versions", { ...v, platform, final: false })}
               onRemove={(v) => remove("versions", v.id)}
             />
-            <div className="col" style={{ gap: 16 }}>
+            </div>
+            <div className="col final-side" style={{ gap: 16 }}>
               <div className="card pad col" style={{ gap: 12 }}>
                 <div className="row">
                   <h2>Aprovação do cliente</h2>

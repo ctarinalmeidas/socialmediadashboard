@@ -6,7 +6,7 @@ import { useStore } from "@/lib/store";
 import { publicAsPosts } from "@/lib/public-posts";
 import { Modal, Seg } from "@/components/ui";
 import { Lines } from "@/components/charts";
-import { Audience, Breakdown, Columns, GroupBars, Heatmap, KpiGrid, PlatformTable, PostTiles } from "@/components/analytics";
+import { Breakdown, Columns, GroupBars, Heatmap, KpiGrid, PlatformTable, Placeholder, PostTiles } from "@/components/analytics";
 import { PlatformIcon } from "@/components/platform-icon";
 import { addDays, dayMonth, today, uid } from "@/lib/format";
 import { analyse, change, insights } from "@/lib/analytics";
@@ -57,6 +57,7 @@ export default function PerformancePage() {
   const plats = [...new Set([...db.posts.filter((p) => brandId === "all" || p.brand_id === brandId).flatMap((p) => p.platforms), ...db.stats.filter((s) => brandId === "all" || s.brand_id === brandId).map((s) => s.platform)])];
   const bl = a.buckets.map((b) => (b.from === b.to ? dayMonth(b.from) : `${dayMonth(b.from)} a ${dayMonth(b.to)}`));
   const chart = metric === "followers" ? a.newFollowers : a.spark[metric];
+  const none = !a.hasData;
   const MLABEL = { reach: "Alcance", views: "Visualizações", interactions: "Interações", followers: "Novos seguidores" };
 
   return (
@@ -77,84 +78,89 @@ export default function PerformancePage() {
         <button className="btn ghost sm" onClick={() => setAdding(true)}><Plus /> Seguidores</button>
       </div>
 
-      {!a.hasData ? (
-        <div className="card empty">
-          <h3>Ainda sem dados</h3>
-          <p>Põe o Instagram, o TikTok ou o Facebook da marca na ficha e carrega em “Gerar panorama” na visão geral. O painel recolhe os números públicos das publicações (gostos, comentários, partilhas, visualizações), sem entrar nas contas.</p>
+      {none && (
+        <div className="notice small">
+          Ainda sem números. Aparecem quando a ficha da marca tiver o Instagram, o TikTok ou o Facebook e o panorama for gerado. <Link href="/marca?tab=ficha" className="linklike" style={{ textDecoration: "underline" }}>Abrir a ficha</Link>
         </div>
-      ) : (
-        <>
-          <div className="card">
-            <KpiGrid items={([
-              { label: "Seguidores", value: a.followers.now ? fmt(a.followers.now) : "–", change: a.followers.growth !== null && a.followers.now - a.followers.growth ? (a.followers.growth / (a.followers.now - a.followers.growth)) * 100 : null, spark: a.spark.followers },
-              { label: "Novos seguidores", value: a.followers.growth === null ? "–" : `${a.followers.growth >= 0 ? "+" : ""}${fmt(a.followers.growth)}`, change: change(a.followers.growth, a.followers.prevGrowth), spark: a.newFollowers },
-              { label: "Alcance", value: fmt(a.now.reach), change: change(a.now.reach, a.before.reach), spark: a.spark.reach, hint: "Contas únicas que viram as publicações" },
-              { label: "Visualizações", value: fmt(a.now.views), change: change(a.now.views, a.before.views), spark: a.spark.views },
-              { label: "Interações", value: fmt(a.now.interactions), change: change(a.now.interactions, a.before.interactions), spark: a.spark.interactions, hint: "Gostos + comentários + guardados + partilhas" },
-              { label: "Taxa de interação", value: a.now.eng === null ? "–" : pct(a.now.eng), change: a.now.eng !== null && a.before.eng !== null ? a.now.eng - a.before.eng : null, changeSuffix: " pts", spark: a.spark.eng, hint: "Interações ÷ alcance" },
-              { label: "Cliques no link", value: fmt(a.now.clicks), change: change(a.now.clicks, a.before.clicks), spark: a.spark.clicks },
-              { label: "Publicações", value: String(a.now.posts), change: change(a.now.posts, a.before.posts), spark: a.spark.posts },
-            ]).filter((k) => !((k.label === "Alcance" && !a.now.reach && !a.before.reach) || (k.label === "Cliques no link" && !a.now.clicks && !a.before.clicks)))} />
-          </div>
+      )}
 
-          <div className="grid report-editor">
-            <div className="card pad">
-              <div className="section-title"><h2>{MLABEL[metric]}</h2><span className="spacer" />
-                <Seg value={metric} onChange={setMetric} options={[...(a.now.reach ? [{ v: "reach" as const, label: "Alcance" }] : []), { v: "views", label: "Visualizações" }, { v: "interactions", label: "Interações" }, { v: "followers", label: "Seguidores" }]} />
-              </div>
+      <div className="card">
+        <KpiGrid items={none ? ["Seguidores", "Novos seguidores", "Alcance", "Visualizações", "Interações", "Taxa de interação", "Cliques no link", "Publicações"].map((label) => ({ label, value: "–", change: null })) : ([
+          { label: "Seguidores", value: a.followers.now ? fmt(a.followers.now) : "–", change: a.followers.growth !== null && a.followers.now - a.followers.growth ? (a.followers.growth / (a.followers.now - a.followers.growth)) * 100 : null, spark: a.spark.followers },
+          { label: "Novos seguidores", value: a.followers.growth === null ? "–" : `${a.followers.growth >= 0 ? "+" : ""}${fmt(a.followers.growth)}`, change: change(a.followers.growth, a.followers.prevGrowth), spark: a.newFollowers },
+          { label: "Alcance", value: a.now.reach || a.before.reach ? fmt(a.now.reach) : "–", change: change(a.now.reach, a.before.reach), spark: a.spark.reach, hint: "Contas únicas que viram as publicações. Só com acesso à conta." },
+          { label: "Visualizações", value: fmt(a.now.views), change: change(a.now.views, a.before.views), spark: a.spark.views },
+          { label: "Interações", value: fmt(a.now.interactions), change: change(a.now.interactions, a.before.interactions), spark: a.spark.interactions, hint: "Gostos + comentários + guardados + partilhas" },
+          { label: "Taxa de interação", value: a.now.eng === null ? "–" : pct(a.now.eng), change: a.now.eng !== null && a.before.eng !== null ? a.now.eng - a.before.eng : null, changeSuffix: " pts", spark: a.spark.eng, hint: "Interações ÷ alcance" },
+          { label: "Cliques no link", value: a.now.clicks || a.before.clicks ? fmt(a.now.clicks) : "–", change: change(a.now.clicks, a.before.clicks), spark: a.spark.clicks, hint: "Só com acesso à conta." },
+          { label: "Publicações", value: String(a.now.posts), change: change(a.now.posts, a.before.posts), spark: a.spark.posts },
+        ])} />
+      </div>
+
+      <div className="grid report-editor">
+        <div className="card pad">
+          <div className="section-title"><h2>{MLABEL[metric]}</h2><span className="spacer" />
+            <Seg value={metric} onChange={setMetric} options={[{ v: "reach" as const, label: "Alcance" }, { v: "views", label: "Visualizações" }, { v: "interactions", label: "Interações" }, { v: "followers", label: "Seguidores" }]} />
+          </div>
+          {none ? <Placeholder kind="bars" /> : (
+            <>
               <Columns data={chart.map((v, i) => ({ label: a.buckets[i].label, value: Math.max(0, v), hint: bl[i] }))} />
               <p className="tiny muted" style={{ marginTop: 8 }}>{a.buckets.length > 14 || Number(range) > 14 ? "Por semana" : "Por dia"}, pela data de publicação.</p>
-            </div>
-            <div className="card pad">
-              <div className="section-title"><h2>Interações</h2></div>
-              <Breakdown a={a} />
-            </div>
-          </div>
+            </>
+          )}
+        </div>
+        <div className="card pad">
+          <div className="section-title"><h2>Interações</h2><span className="tiny muted">gostos, comentários, guardados, partilhas</span></div>
+          {none ? <Placeholder kind="donut" /> : <Breakdown a={a} />}
+        </div>
+      </div>
 
-          <div className="card pad">
-            <div className="section-title"><h2>Por plataforma</h2><span className="tiny muted">Publicações em várias plataformas contam em cada uma.</span></div>
-            <PlatformTable rows={a.byPlatform} />
-          </div>
+      <div className="card pad">
+        <div className="section-title"><h2>Por rede</h2></div>
+        {none ? <Placeholder kind="table" /> : <PlatformTable rows={a.byPlatform} />}
+      </div>
 
-          <div className="grid g2">
-            <div className="card pad">
-              <div className="section-title"><h2>Evolução dos seguidores</h2></div>
-              {a.followerSeries.length ? <Lines series={a.followerSeries.map((s) => ({ ...s, color: PLATFORM_COLOR[s.name] ?? "#6e6e73" }))} /> : <p className="small muted">Regista os seguidores (botão acima) para ver a evolução.</p>}
-            </div>
-            <div className="card pad">
-              <div className="section-title"><h2>Melhor altura para publicar</h2><span className="tiny muted">interação média, todo o histórico</span></div>
-              <Heatmap a={a} />
-            </div>
-          </div>
+      <div className="grid g2">
+        <div className="card pad">
+          <div className="section-title"><h2>Evolução dos seguidores</h2></div>
+          {a.followerSeries.length ? <Lines series={a.followerSeries.map((s) => ({ ...s, color: PLATFORM_COLOR[s.name] ?? "#6e6e73" }))} /> : <Placeholder kind="line" />}
+        </div>
+        <div className="card pad">
+          <div className="section-title"><h2>Melhor altura para publicar</h2><span className="tiny muted">interação média por dia e hora</span></div>
+          {none ? <Placeholder kind="heat" /> : <Heatmap a={a} />}
+        </div>
+      </div>
 
-          <div className="grid g2">
-            <div className="card pad"><div className="section-title"><h2>Por formato</h2><span className="tiny muted">taxa de interação</span></div><GroupBars groups={a.byFormat} /></div>
-            <div className="card pad"><div className="section-title"><h2>Por pilar</h2><span className="tiny muted">taxa de interação</span></div><GroupBars groups={a.byPillar} /></div>
-          </div>
+      <div className="grid g2">
+        <div className="card pad"><div className="section-title"><h2>Por formato</h2><span className="tiny muted">taxa de interação</span></div>{none ? <Placeholder kind="hbars" /> : <GroupBars groups={a.byFormat} />}</div>
+        <div className="card pad"><div className="section-title"><h2>Por pilar</h2><span className="tiny muted">taxa de interação</span></div>{none ? <Placeholder kind="hbars" /> : <GroupBars groups={a.byPillar} />}</div>
+      </div>
 
-          <div className="card pad">
-            <div className="section-title"><h2>Publicações</h2><span className="spacer" />
-              <Seg value={best} onChange={setBest} options={[{ v: "melhores", label: "Melhores" }, { v: "piores", label: "Menos boas" }]} />
-            </div>
-            <PostTiles posts={best === "melhores" ? a.top : a.bottom} versions={db.versions} />
-          </div>
+      <div className="card pad">
+        <div className="section-title"><h2>Publicações</h2><span className="spacer" />
+          <Seg value={best} onChange={setBest} options={[{ v: "melhores", label: "Melhores" }, { v: "piores", label: "Menos boas" }]} />
+        </div>
+        {none ? <Placeholder kind="tiles" /> : <PostTiles posts={best === "melhores" ? a.top : a.bottom} versions={db.versions} />}
+      </div>
 
-          <div className="grid g2">
-            <div className="card pad">
-              <div className="section-title"><h2>Leitura do período</h2></div>
+      <div className="grid g2">
+        <div className="card pad">
+          <div className="section-title"><h2>Leitura do período</h2></div>
+          {none ? <Placeholder kind="text" /> : (
+            <>
               <p style={{ marginBottom: 14 }}>{ins.summary}</p>
               <div className="ins-cols">
                 <div><h4 className="sub">A correr bem</h4><ul className="ins-list">{ins.well.map((x) => <li key={x}>{x}</li>)}</ul></div>
                 <div><h4 className="sub">A correr menos bem</h4><ul className="ins-list bad">{ins.bad.map((x) => <li key={x}>{x}</li>)}</ul></div>
               </div>
-            </div>
-            <div className="card pad">
-              <div className="section-title"><h2>Público</h2></div>
-              <p className="small muted">Idade, género e cidades dos seguidores só a própria conta os vê (estatísticas da Meta ou do TikTok). Sem acesso às contas, esta parte fica vazia.</p>
-            </div>
-          </div>
-        </>
-      )}
+            </>
+          )}
+        </div>
+        <div className="card pad">
+          <div className="section-title"><h2>Público</h2><span className="tiny muted">idade, género e cidades</span></div>
+          <Placeholder kind="hbars" note="Só com acesso às estatísticas da conta (Meta ou TikTok)" />
+        </div>
+      </div>
       {adding && <FollowersModal onClose={() => setAdding(false)} />}
     </>
   );
