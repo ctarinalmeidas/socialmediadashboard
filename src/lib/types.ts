@@ -1,0 +1,189 @@
+export type Role = "cliente" | "criativo";
+
+export type PostStatus =
+  | "Ideia"
+  | "Briefing"
+  | "Em produção"
+  | "Revisão interna"
+  | "Para aprovação"
+  | "Alterações pedidas"
+  | "Aprovado"
+  | "Agendado"
+  | "Publicado";
+
+export type Approval = "" | "ok" | "chg";
+
+export interface BrandLinks {
+  site?: string;
+  instagram?: string;
+  facebook?: string;
+  tiktok?: string;
+  linkedin?: string;
+  youtube?: string;
+}
+
+/** Estado de cada ligação externa (Meta, TikTok, Slack...). Preparado para conectores futuros. */
+export interface Connection {
+  provider: "meta" | "tiktok" | "linkedin" | "slack";
+  status: "por_ligar" | "ligado" | "erro";
+  account?: string;
+  updated_at?: string;
+}
+
+export interface Brand {
+  id: string;
+  name: string;
+  color: string;
+  handle: string;
+  logo_url: string;
+  links: BrandLinks;
+  sector: string;
+  positioning: string;
+  audience: string;
+  tone: string;
+  pillars: string[];
+  hashtags: string;
+  visual: string;
+  palette: string[];
+  fonts: string;
+  dos: string;
+  donts: string;
+  strategy: string;
+  goals: string;
+  frequency: string;
+  competitors: string;
+  opportunities: string;
+  working: string;
+  notworking: string;
+  notes: string;
+  connections: Connection[];
+  placeholder: boolean;
+  created_at: string;
+}
+
+export interface Slide {
+  id: string;
+  text: string;
+}
+
+export interface Reference {
+  id: string;
+  url: string;
+  note: string;
+}
+
+export interface Post {
+  id: string;
+  brand_id: string;
+  title: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:MM
+  status: PostStatus;
+  format: string;
+  platforms: string[];
+  pillar: string;
+  objective: string;
+  kpi: string;
+  concept: string;
+  spec: string;
+  slides: Slide[];
+  script: string;
+  caption: string;
+  hashtags: string;
+  refs: Reference[];
+  moodboard_note: string;
+  owner: string;
+  due: string;
+  approve_by: string;
+  round: number;
+  sent_at: string;
+  apr_visual: Approval;
+  apr_copy: Approval;
+  approved_at: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Version {
+  id: string;
+  post_id: string;
+  url: string;
+  kind: "image" | "video" | "file";
+  name: string;
+  n: number;
+  note: string;
+  final: boolean;
+  by: string;
+  created_at: string;
+}
+
+export interface Comment {
+  id: string;
+  post_id: string;
+  author: string;
+  role: "cliente" | "equipa" | "criativo" | "sistema";
+  text: string;
+  created_at: string;
+}
+
+export interface ShareLink {
+  id: string; // é também o token do link
+  label: string;
+  role: Role;
+  brand_id: string;
+  /** null = todas as publicações da marca que façam sentido para o papel */
+  post_ids: string[] | null;
+  revoked: boolean;
+  expires_at: string;
+  created_at: string;
+}
+
+export interface BrandIntel {
+  id: string;
+  brand_id: string;
+  sources: string[];
+  summary: string;
+  proposal: Partial<Record<BrandField, string>>;
+  created_at: string;
+}
+
+export interface StrategyMessage {
+  id: string;
+  brand_id: string;
+  role: "user" | "assistant";
+  content: string;
+  created_at: string;
+}
+
+export type BrandField =
+  | "sector"
+  | "positioning"
+  | "audience"
+  | "tone"
+  | "pillars"
+  | "hashtags"
+  | "visual"
+  | "palette"
+  | "fonts"
+  | "dos"
+  | "donts"
+  | "strategy"
+  | "goals"
+  | "frequency"
+  | "competitors"
+  | "opportunities"
+  | "working"
+  | "notworking";
+
+export interface DB {
+  brands: Brand[];
+  posts: Post[];
+  versions: Version[];
+  comments: Comment[];
+  share_links: ShareLink[];
+  brand_intel: BrandIntel[];
+  strategy_messages: StrategyMessage[];
+}
+
+export type TableName = keyof DB;
+export type Row<T extends TableName> = DB[T][number];

@@ -1,0 +1,13 @@
+# Notas para o Claude Code
+
+@AGENTS.md
+
+- Produto: painel de social media de uma agência em Portugal. Toda a interface e mensagens em **português europeu**.
+- Documento de produto original: `docs/HANDOFF.md`; protótipo de referência: `docs/prototipo-index.html`.
+- Visual: estilo app nativa de macOS. Branco, vidro fosco (`backdrop-filter`), gradientes suaves em pêssego, verde-sálvia e rosa; botão principal preto em pílula; fonte do sistema. Nada de roxos néon, brilhos ou ar "gerado por IA". Espaços sem imagem usam arte gradiente (`<Media>`), nunca fotos inventadas.
+- Regra: nunca inventar métricas ou resultados. Sem dados reais, estado vazio.
+- O Claude propõe, a pessoa decide: propostas de IA são revistas campo a campo antes de aplicar.
+- Dados: `src/lib/types.ts` espelha `supabase/migrations/0001_init.sql` (mesmos nomes de colunas). Ao mudar um, muda o outro e volta a gerar `supabase/seed.sql` com `node scripts/seed-sql.ts` (troca temporariamente o import de `./types` para `./types.ts` em `src/lib/seed.ts`).
+- Dois backends com a mesma interface (`src/lib/backend.ts`): demonstração (localStorage) e live (Supabase + Realtime + Storage).
+- Links partilhados: regras em `src/lib/share.ts` (usadas no servidor e no modo demonstração). Cliente vê só estados de aprovação em diante e nunca o brief.
+- Claude API: `src/lib/claude.ts` (modelo `claude-opus-5-5`, fallbacks no servidor). Pesquisa de marca com `web_search`/`web_fetch` em `src/app/api/intel`.
