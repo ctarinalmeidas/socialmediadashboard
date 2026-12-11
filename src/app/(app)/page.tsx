@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CalendarDays, Clock, Layers, ThumbsUp } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { BrandAvatar, Media, StatusChip } from "@/components/ui";
+import { Media, StatusChip } from "@/components/ui";
+import { Panorama } from "@/components/panorama";
 import { FormatLine } from "@/components/brief";
 import { addDays, dayMonth, daysUntil, parseDate, today, uid, weekday } from "@/lib/format";
 import { coverOf } from "@/lib/posts";
@@ -15,7 +16,7 @@ function greeting() {
 }
 
 export default function Overview() {
-  const { visiblePosts, db, brand, brandId, brandOf, upsert, setBrandId } = useStore();
+  const { visiblePosts, db, brand, brandId, brandOf, upsert } = useStore();
   const router = useRouter();
   const t = today();
   const next30 = visiblePosts.filter((p) => p.date && daysUntil(p.date) >= 0 && daysUntil(p.date) <= 30);
@@ -31,8 +32,8 @@ export default function Overview() {
   const week = Array.from({ length: 7 }, (_, i) => addDays(t, i));
 
   const createOn = (date: string) => {
-    const b = brandId !== "all" ? brandId : db.brands[0]?.id;
-    if (!b) return;
+    const b = brandId;
+    if (!b || b === "all") return;
     const p = { ...emptyPost(uid("p_"), b, date), title: "Nova publicação" };
     upsert("posts", p);
     router.push(`/publicacao/${p.id}?editar=1`);
@@ -42,19 +43,19 @@ export default function Overview() {
     <>
       <div className="page-head">
         <div>
-          <h1>{greeting()}{brand ? `, ${brand.name}` : ""}</h1>
+          <h1>{brand?.name ?? greeting()}</h1>
           <p>
-            Tens {next30.length} {next30.length === 1 ? "publicação" : "publicações"} nos próximos 30 dias, {waiting.length} à espera do cliente
+            {greeting()}. Tens {next30.length} {next30.length === 1 ? "publicação" : "publicações"} nos próximos 30 dias, {waiting.length} à espera do cliente
             {late.length ? ` e ${late.length} em atraso` : ""}.
           </p>
         </div>
       </div>
 
-      <div className="grid g4">
-        <div className="kpi peach"><div className="k-label"><CalendarDays /> Próximos 30 dias</div><div className="k-value">{next30.length}</div><div className="k-sub">{pct}% já aprovadas</div><div className="progress" style={{ marginTop: 10 }}><i style={{ width: `${pct}%` }} /></div></div>
-        <div className="kpi sky"><div className="k-label"><ThumbsUp /> À espera do cliente</div><div className="k-value">{waiting.length}</div><div className="k-sub">{changes.length} com alterações pedidas</div></div>
-        <div className="kpi sage"><div className="k-label"><Layers /> Em produção</div><div className="k-value">{inProd.length}</div><div className="k-sub">briefs e criativos</div></div>
-        <div className="kpi rose"><div className="k-label"><AlertCircle /> Em atraso</div><div className="k-value">{late.length}</div><div className="k-sub">entregas ou datas passadas</div></div>
+      <div className="stats-row">
+        <Link href="/calendario" className="stat"><span className="s-label"><CalendarDays /> Próximos 30 dias</span><b>{next30.length}</b><span className="s-sub">{pct}% já aprovadas</span></Link>
+        <Link href="/calendario" className="stat"><span className="s-label"><ThumbsUp /> À espera do cliente</span><b>{waiting.length}</b><span className="s-sub">{changes.length ? `${changes.length} com alterações pedidas` : "sem alterações pedidas"}</span></Link>
+        <Link href="/producao" className="stat"><span className="s-label"><Layers /> Em produção</span><b>{inProd.length}</b><span className="s-sub">briefs e criativos</span></Link>
+        <Link href="/calendario" className={`stat ${late.length ? "warn" : ""}`}><span className="s-label"><AlertCircle /> Em atraso</span><b>{late.length}</b><span className="s-sub">entregas ou datas passadas</span></Link>
       </div>
 
       <div className="card pad">
@@ -76,6 +77,8 @@ export default function Overview() {
           })}
         </div>
       </div>
+
+      {brand && <Panorama brand={brand} />}
 
       <div className="grid g2">
         <div className="card pad">
@@ -113,25 +116,6 @@ export default function Overview() {
         </div>
       </div>
 
-      {brandId === "all" && (
-        <div>
-          <div className="section-title"><h2>Marcas</h2></div>
-          <div className="grid g3">
-            {db.brands.map((b) => {
-              const posts = db.posts.filter((p) => p.brand_id === b.id);
-              return (
-                <button key={b.id} className="card pad row" style={{ cursor: "pointer", textAlign: "left" }} onClick={() => setBrandId(b.id)}>
-                  <BrandAvatar brand={b} size="lg" />
-                  <div className="col" style={{ gap: 2, flex: 1 }}>
-                    <b>{b.name} {b.placeholder && <span className="faint tiny">· exemplo</span>}</b>
-                    <span className="small muted">{posts.length} publicações · {posts.filter((p) => p.status === "Para aprovação").length} no cliente</span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
     </>
   );
 }

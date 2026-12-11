@@ -1,4 +1,5 @@
 "use client";
+import { ShareButton } from "@/components/share-button";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CalendarClock, ChevronRight, Layers, Link2, MessageCircle, Paperclip } from "lucide-react";
@@ -39,7 +40,7 @@ export default function ProductionPage() {
           <p>Do brief à aprovação. Os criativos veem só os briefs que lhes partilhas.</p>
         </div>
         <span className="spacer" />
-        <Link href="/partilhar" className="btn"><Link2 /> Link para design e vídeo</Link>
+        <ShareButton label="a produção" />
       </div>
       <div className="grid g4">
         <div className="kpi peach"><div className="k-label"><Layers /> Em produção</div><div className="k-value">{active.filter((p) => p.status === "Em produção").length}</div><div className="k-sub">{active.filter((p) => p.status === "Em produção" && isVideo(p)).length} em vídeo</div></div>

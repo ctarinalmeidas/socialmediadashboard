@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { Bookmark, Heart, MessageCircle, Plus, Send, Trash2, Upload, Star } from "lucide-react";
 import { Media, RichLine } from "./ui";
 import { PlatformIcon, FormatIcon } from "./platform-icon";
-import { FORMATS, PLATFORMS, STATUSES } from "@/lib/constants";
 import { isVideo } from "@/lib/posts";
 import { monthName, parseDate, relTime, uid, weekday } from "@/lib/format";
 import type { Brand, Comment, Post, Project, Version } from "@/lib/types";
@@ -209,28 +208,12 @@ export function Brief({ post, brand, editable, onPatch, upload }: { post: Post; 
 export function Properties({ post, onPatch, brands, projects = [] }: { post: Post; onPatch: (p: Partial<Post>) => void; brands: Brand[]; projects?: Project[] }) {
   return (
     <details className="card pad details">
-      <summary><h2 style={{ display: "inline" }}>Detalhes da publicação</h2> <span className="muted small">marca, data, formato, plataformas, prazos</span></summary>
+      <summary><h2 style={{ display: "inline", fontSize: 15 }}>Mais detalhes</h2> <span className="muted small">responsável, prazos, projeto, marca</span></summary>
       <div className="grid g4" style={{ gap: 12, marginTop: 16 }}>
         <label className="field"><span>Marca</span>
           <select className="select" value={post.brand_id} onChange={(e) => onPatch({ brand_id: e.target.value })}>
             {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
-        </label>
-        <label className="field"><span>Estado</span>
-          <select className="select" value={post.status} onChange={(e) => onPatch({ status: e.target.value as Post["status"] })}>
-            {STATUSES.map((s) => <option key={s}>{s}</option>)}
-          </select>
-        </label>
-        <label className="field"><span>Data</span><input className="input" type="date" value={post.date} onChange={(e) => onPatch({ date: e.target.value })} /></label>
-        <label className="field"><span>Hora</span><input className="input" type="time" value={post.time} onChange={(e) => onPatch({ time: e.target.value })} /></label>
-        <label className="field"><span>Formato</span>
-          <select className="select" value={post.format} onChange={(e) => onPatch({ format: e.target.value })}>
-            {FORMATS.map((f) => <option key={f}>{f}</option>)}
-          </select>
-        </label>
-        <label className="field"><span>Pilar</span>
-          <input className="input" list="pillars" value={post.pillar} onChange={(e) => onPatch({ pillar: e.target.value })} />
-          <datalist id="pillars">{brands.find((b) => b.id === post.brand_id)?.pillars.map((p) => <option key={p} value={p} />)}</datalist>
         </label>
         <label className="field"><span>Responsável</span>
           <input className="input" list="owners" value={post.owner} placeholder="Design, Vídeo…" onChange={(e) => onPatch({ owner: e.target.value })} />
@@ -244,19 +227,6 @@ export function Properties({ post, onPatch, brands, projects = [] }: { post: Pos
             {projects.filter((p) => p.brand_id === post.brand_id).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
-        <div className="field" style={{ gridColumn: "span 2" }}><span>Plataformas</span>
-          <div className="row wrap" style={{ gap: 6 }}>
-            {PLATFORMS.map((pl) => {
-              const on = post.platforms.includes(pl);
-              return (
-                <button key={pl} className={`btn sm ${on ? "" : "ghost"}`} style={on ? { borderColor: "var(--ink)" } : {}} aria-pressed={on}
-                  onClick={() => onPatch({ platforms: on ? post.platforms.filter((x) => x !== pl) : [...post.platforms, pl] })}>
-                  <PlatformIcon name={pl} size={14} /> {pl}
-                </button>
-              );
-            })}
-          </div>
-        </div>
       </div>
     </details>
   );
@@ -326,6 +296,8 @@ export function VersionsPanel({
   );
 }
 
+const ROLE_NAME: Record<string, string> = { cliente: "cliente", criativo: "design e vídeo" };
+
 export function Conversation({ comments, me, onSend, title = "Conversa" }: { comments: Comment[]; me: Comment["role"]; onSend: (text: string) => void; title?: string }) {
   const [text, setText] = useState("");
   const list = [...comments].sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -336,7 +308,7 @@ export function Conversation({ comments, me, onSend, title = "Conversa" }: { com
         {list.length === 0 && <p className="muted small">Ainda sem mensagens.</p>}
         {list.map((c) => (
           <div key={c.id} className={`msg ${c.role === "sistema" ? "sys" : c.role === me ? "mine" : ""}`}>
-            {c.role !== "sistema" && <div className="who">{c.author} · {relTime(c.created_at)}</div>}
+            {c.role !== "sistema" && <div className="who">{c.author}{ROLE_NAME[c.role] ? ` (${ROLE_NAME[c.role]})` : ""} · {relTime(c.created_at)}</div>}
             {c.text}
           </div>
         ))}
@@ -358,38 +330,3 @@ export function FormatLine({ post }: { post: Post }) {
   );
 }
 
-const RESULT_FIELDS: { key: "views" | "reach" | "likes" | "comments" | "saves" | "shares" | "clicks"; label: string }[] = [
-  { key: "views", label: "Visualizações" },
-  { key: "reach", label: "Alcance" },
-  { key: "likes", label: "Gostos" },
-  { key: "comments", label: "Comentários" },
-  { key: "saves", label: "Guardados" },
-  { key: "shares", label: "Partilhas" },
-  { key: "clicks", label: "Cliques" },
-];
-
-/** Resultados da publicação, introduzidos à mão até haver ligação à Meta. */
-export function Results({ post, onPatch }: { post: Post; onPatch: (p: Partial<Post>) => void }) {
-  const has = RESULT_FIELDS.some((f) => typeof post[f.key] === "number");
-  return (
-    <details className="card pad details" open={has || post.status === "Publicado"}>
-      <summary><h2 style={{ display: "inline" }}>Resultados</h2> <span className="muted small">{post.id.startsWith("demo-") ? "dados fictícios (marca de exemplo)" : has ? "introduzidos à mão" : "preenche depois de publicar"}</span></summary>
-      <div className="grid g4" style={{ gap: 12, marginTop: 16 }}>
-        {RESULT_FIELDS.map((f) => (
-          <label key={f.key} className="field"><span>{f.label}</span>
-            <input className="input" inputMode="numeric" defaultValue={post[f.key] ?? ""} key={post.id + f.key + (post[f.key] ?? "")}
-              onBlur={(e) => {
-                const raw = e.target.value.replace(/\s|\./g, "").replace(",", ".");
-                const n = raw === "" ? null : Number(raw);
-                if (n !== null && (!isFinite(n) || n < 0)) return;
-                if (n !== post[f.key]) onPatch({ [f.key]: n } as Partial<Post>);
-              }} />
-          </label>
-        ))}
-        <label className="field"><span>Link da publicação</span>
-          <input className="input" placeholder="https://" defaultValue={post.url} key={post.id + "url" + post.url} onBlur={(e) => e.target.value !== post.url && onPatch({ url: e.target.value.trim() })} />
-        </label>
-      </div>
-    </details>
-  );
-}

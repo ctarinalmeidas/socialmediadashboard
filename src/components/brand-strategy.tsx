@@ -1,13 +1,15 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ExternalLink, Heart, MessageCircle, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ExternalLink, Eye, Heart, MessageCircle, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { AutoText } from "./brief";
 import { ConfirmButton, Media } from "./ui";
 import { PlatformIcon } from "./platform-icon";
 import { fmt } from "@/lib/metrics";
 import { relTime, uid } from "@/lib/format";
-import { isLive, authHeader } from "@/lib/supabase";
+import { isLive, LIVE_HINT, postApi } from "@/lib/api-client";
+import { fbUrl, igHandle, ttHandle } from "@/lib/handles";
+import { scorePosts } from "@/lib/outliers";
 import { emptyJourney } from "@/lib/seed";
 import type { Brand, Competitor, JourneyStage, Persona, PillarDetail, VoiceTrait } from "@/lib/types";
 
@@ -170,52 +172,99 @@ export function JourneySection({ brand, save }: P) {
 }
 
 /* ---------------- Concorrentes ---------------- */
+type Proposed = { name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string; source: string };
+
 export function CompetitorsSection({ brand }: { brand: Brand }) {
   const { db, upsert, remove, toast } = useStore();
-  const list = db.competitors.filter((c) => c.brand_id === brand.id);
+  const list = db.competitors.filter((c) => c.brand_id === brand.id && c.kind !== "marca");
   const [filter, setFilter] = useState<string>("");
   const [busy, setBusy] = useState(false);
-  const [f, setF] = useState({ name: "", instagram: "" });
-  const posts = useMemo(() => db.competitor_posts.filter((p) => p.brand_id === brand.id && (!filter || p.competitor_id === filter)).sort((a, b) => b.posted_at.localeCompare(a.posted_at)).slice(0, 24), [db.competitor_posts, brand.id, filter]);
+  const [finding, setFinding] = useState(false);
+  const [found, setFound] = useState<Proposed[] | null>(null);
+  const [pick, setPick] = useState<Set<number>>(new Set());
+  const [f, setF] = useState({ name: "", instagram: "", tiktok: "", facebook: "" });
+  const ids = new Set(list.map((c) => c.id));
+  const all = db.competitor_posts.filter((p) => ids.has(p.competitor_id));
+  const scored = useMemo(() => new Map(scorePosts(all).map((x) => [x.post.id, x])), [all]);
+  const posts = all.filter((p) => !filter || p.competitor_id === filter).sort((a, b) => b.posted_at.localeCompare(a.posted_at)).slice(0, 24);
   const lastSync = list.map((c) => c.synced_at).filter(Boolean).sort().at(-1) ?? "";
 
   const sync = useCallback(async (quiet = false) => {
-    if (!isLive) { if (!quiet) toast("Em modo demonstração não há ligação à Meta. Liga o Supabase e a Meta para atualizar."); return; }
+    if (!isLive) { if (!quiet) toast(LIVE_HINT); return; }
     setBusy(true);
     try {
-      const r = await fetch("/api/competitors/sync", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify({ brand_id: brand.id }) });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error);
-      if (!quiet) toast(`Atualizado: ${j.ok} de ${j.total} concorrentes.`);
+      const j = await postApi<{ posts: number; errors: string[] }>("/api/competitors/sync", { brand_id: brand.id });
+      if (!quiet) toast(j.errors.length ? `Atualizado com avisos: ${j.errors[0]}` : `Atualizado: ${j.posts} publicações.`);
     } catch (e) { if (!quiet) toast(e instanceof Error ? e.message : "Não foi possível atualizar."); }
     finally { setBusy(false); }
   }, [brand.id, toast]);
 
-  // enquanto a página está aberta: atualiza ao abrir (se tiver mais de 30 min) e a cada 15 min.
-  // As novas publicações chegam a toda a equipa pelo Realtime do Supabase.
   useEffect(() => {
-    if (!isLive || !list.some((c) => c.instagram)) return;
-    if (!lastSync || Date.now() - new Date(lastSync).getTime() > 30 * 60 * 1000) sync(true);
-    const t = setInterval(() => sync(true), 15 * 60 * 1000);
-    return () => clearInterval(t);
+    if (!isLive || !list.length) return;
+    if (!lastSync || Date.now() - new Date(lastSync).getTime() > 60 * 60 * 1000) sync(true);
   }, [brand.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const save = (x: { name: string; instagram: string; tiktok: string; facebook: string; website?: string; why?: string }) => {
+    const c: Competitor = {
+      id: uid("c_"), brand_id: brand.id, kind: "concorrente", name: x.name.trim() || igHandle(x.instagram) || ttHandle(x.tiktok),
+      instagram: igHandle(x.instagram), tiktok: ttHandle(x.tiktok), facebook: x.facebook ? fbUrl(x.facebook) : "", website: x.website ?? "",
+      notes: "", why: x.why ?? "", followers: null, tiktok_followers: null, media_count: null, synced_at: "", sync_error: "", created_at: new Date().toISOString(),
+    };
+    upsert("competitors", c);
+  };
   const add = (e: React.FormEvent) => {
     e.preventDefault();
-    const ig = f.instagram.trim().replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//, "").replace(/\/.*$/, "");
-    if (!f.name.trim() && !ig) return;
-    const c: Competitor = { id: uid("c_"), brand_id: brand.id, name: f.name.trim() || ig, instagram: ig, tiktok: "", website: "", notes: "", followers: null, media_count: null, synced_at: "", sync_error: "", created_at: new Date().toISOString() };
-    upsert("competitors", c);
-    setF({ name: "", instagram: "" });
+    if (!f.name.trim() && !f.instagram.trim() && !f.tiktok.trim()) return;
+    save(f);
+    setF({ name: "", instagram: "", tiktok: "", facebook: "" });
+  };
+  const discover = async () => {
+    if (!isLive) { toast(LIVE_HINT); return; }
+    setFinding(true);
+    try {
+      const j = await postApi<{ competitors: Proposed[] }>("/api/discover", { brand, exclude: list.map((c) => c.name) });
+      setFound(j.competitors);
+      setPick(new Set(j.competitors.map((_, i) => i)));
+    } catch (e) { toast(e instanceof Error ? e.message : "Não foi possível pesquisar."); }
+    finally { setFinding(false); }
   };
 
   return (
     <>
       <div className="row wrap">
-        <span className="small muted">{lastSync ? `Atualizado ${relTime(lastSync)}` : "Ainda não atualizado"} · atualiza sozinho com a página aberta e todos os dias de manhã.</span>
+        <span className="small muted">{lastSync ? `Atualizado ${relTime(lastSync)}` : "Ainda não atualizado"} · dados públicos, sem entrar nas contas. Atualiza ao abrir (se tiver mais de 1 hora) e todas as manhãs.</span>
         <span className="spacer" />
+        <button className="btn sm" onClick={discover} disabled={finding}><Sparkles className={finding ? "spin" : ""} /> {finding ? "A procurar…" : "Encontrar concorrentes"}</button>
         <button className="btn sm" onClick={() => sync()} disabled={busy}><RefreshCw className={busy ? "spin" : ""} /> Atualizar agora</button>
       </div>
+
+      {found && (
+        <div className="card pad col rise" style={{ gap: 10 }}>
+          <div className="section-title"><h2>O Claude propõe {found.length} concorrentes em {brand.country || "PT"}</h2><span className="spacer" /><button className="btn ghost sm" onClick={() => setFound(null)}>Fechar</button></div>
+          {found.length === 0 && <p className="small muted">Não encontrou concorrentes com contas confirmadas. Acrescenta-os à mão.</p>}
+          {found.map((x, i) => (
+            <label key={i} className="proposal">
+              <input type="checkbox" checked={pick.has(i)} onChange={() => { const n = new Set(pick); if (n.has(i)) n.delete(i); else n.add(i); setPick(n); }} />
+              <div className="col" style={{ gap: 2, flex: 1 }}>
+                <b>{x.name}</b>
+                <span className="small muted">{x.why}</span>
+                <span className="tiny muted row wrap" style={{ gap: 10 }}>
+                  {x.instagram && <span className="row" style={{ gap: 3 }}><PlatformIcon name="Instagram" size={11} />@{x.instagram}</span>}
+                  {x.tiktok && <span className="row" style={{ gap: 3 }}><PlatformIcon name="TikTok" size={11} />@{x.tiktok}</span>}
+                  {x.facebook && <span className="row" style={{ gap: 3 }}><PlatformIcon name="Facebook" size={11} />Facebook</span>}
+                  {x.source && <a href={x.source} target="_blank" rel="noreferrer">fonte</a>}
+                </span>
+              </div>
+            </label>
+          ))}
+          {found.length > 0 && (
+            <div className="row"><span className="spacer" />
+              <button className="btn primary" onClick={() => { found.forEach((x, i) => pick.has(i) && save(x)); setFound(null); toast(`${pick.size} concorrentes acrescentados.`); setTimeout(() => sync(true), 300); }}>Acompanhar {pick.size}</button>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="grid comp-grid">
         <div className="col" style={{ gap: 12 }}>
           {list.map((c) => (
@@ -224,10 +273,14 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
                 <span className="persona-av">{c.name.slice(0, 1).toUpperCase()}</span>
                 <div className="col" style={{ gap: 0, flex: 1, minWidth: 0 }}>
                   <b className="ellipsis">{c.name}</b>
-                  {c.instagram && <span className="tiny muted row" style={{ gap: 4 }}><PlatformIcon name="Instagram" size={11} />@{c.instagram}</span>}
+                  <span className="tiny muted row wrap" style={{ gap: 8 }}>
+                    {c.instagram && <span className="row" style={{ gap: 3 }}><PlatformIcon name="Instagram" size={11} />{c.followers === null ? `@${c.instagram}` : fmt(c.followers)}</span>}
+                    {c.tiktok && <span className="row" style={{ gap: 3 }}><PlatformIcon name="TikTok" size={11} />{c.tiktok_followers === null ? `@${c.tiktok}` : fmt(c.tiktok_followers)}</span>}
+                    {c.facebook && <PlatformIcon name="Facebook" size={11} />}
+                  </span>
                 </div>
-                <div className="col" style={{ gap: 0, alignItems: "flex-end" }}><b>{c.followers === null ? "–" : fmt(c.followers)}</b><span className="tiny muted">seguidores</span></div>
               </div>
+              {c.why && <span className="tiny muted">{c.why}</span>}
               {c.sync_error && <span className="tiny" style={{ color: "var(--rose-ink)" }}>{c.sync_error}</span>}
               <div className="row" style={{ justifyContent: "space-between" }}>
                 <span className="tiny muted">{db.competitor_posts.filter((p) => p.competitor_id === c.id).length} publicações</span>
@@ -238,27 +291,31 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
           <form className="card pad col" style={{ gap: 8 }} onSubmit={add}>
             <b className="small">Acompanhar concorrente</b>
             <input className="input" placeholder="Nome" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-            <input className="input" placeholder="@instagram" value={f.instagram} onChange={(e) => setF({ ...f, instagram: e.target.value })} />
+            <input className="input" placeholder="@instagram ou link" value={f.instagram} onChange={(e) => setF({ ...f, instagram: e.target.value })} />
+            <input className="input" placeholder="@tiktok ou link" value={f.tiktok} onChange={(e) => setF({ ...f, tiktok: e.target.value })} />
+            <input className="input" placeholder="Página de Facebook (link)" value={f.facebook} onChange={(e) => setF({ ...f, facebook: e.target.value })} />
             <button className="btn sm" type="submit"><Plus /> Acrescentar</button>
-            <span className="tiny muted">Só contas profissionais (empresa ou criador) aparecem pela Meta.</span>
           </form>
         </div>
         <div className="card pad">
           <div className="section-title"><h2>Últimas publicações</h2>{filter && <button className="btn ghost sm" onClick={() => setFilter("")}>Ver todas</button>}</div>
-          {posts.length === 0 ? <p className="small muted">{list.length ? "Ainda sem publicações. Carrega em “Atualizar agora” depois de ligares a Meta." : "Acrescenta concorrentes para ver aqui o que publicam."}</p> : (
+          {posts.length === 0 ? <p className="small muted">{list.length ? "Ainda sem publicações. Carrega em “Atualizar agora”." : "Acrescenta concorrentes, ou carrega em “Encontrar concorrentes”, para ver aqui o que publicam."}</p> : (
             <div className="cfeed">
               {posts.map((p) => {
                 const c = list.find((x) => x.id === p.competitor_id);
+                const sc = scored.get(p.id);
                 return (
                   <div key={p.id} className="cpost">
                     <Media url={p.media_url || undefined} kind="image" seed={p.id} className="cp-media" />
                     <div className="cp-body">
-                      <div className="row tiny muted" style={{ gap: 6 }}><b style={{ color: "var(--ink)" }}>{c?.name}</b><span>· {relTime(p.posted_at)}</span><span className="spacer" />{p.url && <a href={p.url} target="_blank" rel="noreferrer" aria-label="Abrir no Instagram"><ExternalLink size={13} /></a>}</div>
+                      <div className="row tiny muted" style={{ gap: 6 }}><PlatformIcon name={p.platform} size={11} /><b style={{ color: "var(--ink)" }}>{c?.name}</b><span>· {relTime(p.posted_at)}</span><span className="spacer" />{p.url && <a href={p.url} target="_blank" rel="noreferrer" aria-label="Abrir publicação"><ExternalLink size={13} /></a>}</div>
+                      {sc && sc.ratio >= 2.5 && <span className="chip t-peach tiny" style={{ alignSelf: "flex-start" }}>Fora do normal · {sc.ratio.toFixed(1)}× o habitual</span>}
                       <p className="small cp-cap">{p.caption || "Sem legenda"}</p>
                       <div className="row tiny muted" style={{ gap: 12 }}>
                         <span className="row" style={{ gap: 4 }}><Heart size={12} />{p.likes === null ? "–" : fmt(p.likes)}</span>
                         <span className="row" style={{ gap: 4 }}><MessageCircle size={12} />{p.comments === null ? "–" : fmt(p.comments)}</span>
-                        <span>{p.media_type === "CAROUSEL_ALBUM" ? "Carrossel" : p.media_type === "VIDEO" ? "Vídeo" : p.media_type === "IMAGE" ? "Imagem" : p.media_type}</span>
+                        {p.views !== null && <span className="row" style={{ gap: 4 }}><Eye size={12} />{fmt(p.views)}</span>}
+                        <span>{p.media_type}</span>
                       </div>
                     </div>
                   </div>

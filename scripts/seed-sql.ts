@@ -13,7 +13,7 @@ const q = (v: unknown, col = ""): string => {
   return `'${String(v).replace(/'/g, "''")}'`;
 };
 
-const lines: string[] = ["-- Dados de exemplo (Damatta + duas marcas fictícias). Corre depois das migrações (0001, 0002 e 0003).", "-- Atelier Sal e Lume Café têm resultados FICTÍCIOS (ids demo-*), só para demonstração. Apagar com: delete from posts where id like 'demo-%'; delete from stats where id like 'demo-%'; delete from competitors where id like 'demo-%';", ""];
+const lines: string[] = ["-- Dados iniciais: só a Damatta, a partir do material da agência. Nenhum número inventado. Corre depois das migrações (0001 a 0004).", ""];
 for (const table of ["brands", "posts", "comments", "ideas", "trends", "projects", "goals", "stats", "competitors", "competitor_posts"] as const) {
   for (const row of SEED[table] as unknown as Record<string, unknown>[]) {
     const cols = Object.keys(row);

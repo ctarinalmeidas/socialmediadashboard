@@ -1,5 +1,3 @@
-import { demoCompetitors, demoData, DEMO_EXTRAS } from "./demo-data";
-import { addDays, today } from "./format";
 import type { Brand, DB, JourneyStage, Goal, Idea, Post, Project, Trend } from "./types";
 
 const now = "2026-12-11T10:00:00.000Z";
@@ -19,6 +17,7 @@ export function emptyBrand(id: string, name: string, color: string): Brand {
       { provider: "tiktok", status: "por_ligar" },
       { provider: "linkedin", status: "por_ligar" },
     ],
+    country: "PT",
     placeholder: false,
     created_at: now,
   };
@@ -67,26 +66,6 @@ const damatta: Brand = {
     { id: "pe1", name: "Quem faz as compras da casa", age: "45+ (maior peso a partir dos 55)", description: "Público atual: responsável pelas compras do lar.", needs: "", pains: "", channels: "Facebook, Instagram" },
     { id: "pe2", name: "Longe de casa", age: "25 a 40", description: "Público da campanha 2027: vive longe de onde cresceu.", needs: "", pains: "", channels: "Instagram" },
   ],
-};
-
-const atelier: Brand = {
-  ...emptyBrand("atelier-sal", "Atelier Sal", "#3d6b5c"),
-  handle: "ateliersal",
-  sector: "Cerâmica de autor (marca de exemplo)",
-  tone: "Calmo, sensorial, artesanal.",
-  pillars: ["Processo", "Produto", "Casa"],
-  placeholder: true,
-  ...DEMO_EXTRAS["atelier-sal"],
-};
-
-const lume: Brand = {
-  ...emptyBrand("lume", "Lume Café", "#b5652b"),
-  handle: "lumecafe",
-  sector: "Café de especialidade (marca de exemplo)",
-  tone: "Descontraído e curioso.",
-  pillars: ["Origem", "Ritual", "Comunidade"],
-  placeholder: true,
-  ...DEMO_EXTRAS.lume,
 };
 
 const posts: Post[] = [
@@ -172,26 +151,6 @@ const posts: Post[] = [
     owner: "Design / fotografia",
     due: "2027-01-06",
   },
-  {
-    ...emptyPost("atelier-processo", "atelier-sal", "2027-01-06"),
-    title: "Do barro à mesa em 30 segundos",
-    time: "19:00",
-    status: "Briefing",
-    format: "Reel",
-    pillar: "Processo",
-    concept: "Timelapse de uma taça a ser torneada, vidrada e posta à mesa.",
-    owner: "Vídeo",
-    due: "2027-01-03",
-  },
-  {
-    ...emptyPost("lume-origem", "lume", "2027-01-08"),
-    title: "De onde vem o café desta semana",
-    time: "09:00",
-    status: "Ideia",
-    format: "Carrossel",
-    pillar: "Origem",
-    concept: "Mapa e notas de prova do lote da semana.",
-  },
 ];
 
 const steps = (list: string[]) => list.map((text, i) => ({ id: `st${i + 1}`, text, done: false }));
@@ -234,25 +193,9 @@ const trends: Trend[] = [
   { id: "h3", brand_id: "damatta", kind: "Hashtag", title: "#presunto", heat: "Estável", platforms: "Instagram", link: "", notes: "", created_at: now },
 ];
 
-const demo = demoData(emptyPost);
-const demoComp = demoCompetitors();
-const lastIg = (b: string) => demo.stats.filter((x) => x.brand_id === b && x.platform === "Instagram").sort((a, c) => a.date.localeCompare(c.date)).at(-1)?.followers ?? null;
-const doneUpTo = (list: string[], n: number) => steps(list).map((x, i) => ({ ...x, done: i < n }));
-// objetivos e projetos FICTÍCIOS das marcas de exemplo (ids demo-*)
-const demoGoals: Goal[] = [
-  { id: "demo-g-lume-ig", brand_id: "lume", name: "Chegar aos 18.000 seguidores no Instagram", current: lastIg("lume"), target: 18000, unit: "seguidores", due: addDays(today(), 80), description: "Dados fictícios.", created_at: now },
-  { id: "demo-g-lume-prova", brand_id: "lume", name: "40 inscrições nas provas de café", current: 23, target: 40, unit: "inscrições", due: addDays(today(), 20), description: "Dados fictícios.", created_at: now },
-  { id: "demo-g-atelier-ig", brand_id: "atelier-sal", name: "Chegar aos 11.000 seguidores no Instagram", current: lastIg("atelier-sal"), target: 11000, unit: "seguidores", due: addDays(today(), 110), description: "Dados fictícios.", created_at: now },
-];
-const demoProjects: Project[] = [
-  { id: "demo-p-lume-origens", brand_id: "lume", name: "Série “De onde vem o teu café”", type: "Rubrica", status: "Em dia", due: addDays(today(), 25), description: "Um vídeo por origem, com quem a torra. Projeto fictício.", steps: doneUpTo(["Escolher as 4 origens", "Gravar com o Rui na torrefação", "Editar o episódio 1", "Publicar e medir guardados"], 2), created_at: now },
-  { id: "demo-p-lume-natal", brand_id: "lume", name: "Campanha de Natal: cabaz Lume", type: "Campanha", status: "Em risco", due: addDays(today(), 6), description: "Projeto fictício.", steps: doneUpTo(["Fotografar o cabaz", "Carrossel com o conteúdo do cabaz", "Stories com contagem decrescente", "Anúncio de remarketing"], 1), created_at: now },
-  { id: "demo-p-atelier-oficina", brand_id: "atelier-sal", name: "Oficinas de sábado", type: "Lançamento", status: "Em curso", due: addDays(today(), 30), description: "Projeto fictício.", steps: doneUpTo(["Definir datas e preço", "Reel do espaço", "Página de inscrições", "Publicação de lançamento"], 2), created_at: now },
-];
-
 export const SEED: DB = {
-  brands: [damatta, atelier, lume],
-  posts: [...posts, ...demo.posts],
+  brands: [damatta],
+  posts,
   versions: [],
   comments: [
     {
@@ -267,12 +210,13 @@ export const SEED: DB = {
   share_links: [],
   brand_intel: [],
   strategy_messages: [],
-  stats: demo.stats,
+  stats: [],
   ideas,
   trends,
-  projects: [...projects, ...demoProjects],
-  goals: [...goals, ...demoGoals],
+  projects,
+  goals,
   log: [],
-  competitors: demoComp.competitors,
-  competitor_posts: demoComp.posts,
+  competitors: [],
+  competitor_posts: [],
+  insights: [],
 };

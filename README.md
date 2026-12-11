@@ -4,20 +4,14 @@ App web para planear conteúdo de várias marcas, entregar briefs a designers e 
 
 ## O que tem
 
-- **Calendário** em lista (por semana, como na apresentação: data, post, legenda, formato, pilar) e em mês. Cada publicação abre o **briefing**: referências visuais e moodboard, legenda no formato do Instagram, conceito, objetivo, indicadores, formato e o texto de cada imagem.
-- **Produção**: quadro Por briefar → Design → Vídeo → Revisão interna → No cliente, com o que falta a cada brief.
-- **Versões**: os criativos carregam V1, V2… (arrastar e largar) e a equipa marca a final.
-- **Aprovação do cliente** separada e mais leve: só a versão final, a legenda e as hashtags. O visual e o texto são aprovados em separado, com conversa por publicação.
-- **Links partilhados** por marca e por papel (cliente ou design e vídeo), com escolha das publicações, validade e desativação. Quem abre não precisa de conta.
-- **Trocar de marca** sempre no topo do menu. Há a Damatta e duas marcas de exemplo.
-- **Ficha da marca** e **Inteligência e estratégia**: colas os links, o Claude pesquisa o site e as redes, propõe o conteúdo da ficha campo a campo (tu escolhes o que aplicar) e depois conversa contigo sobre estratégia com tudo o que sabe da marca.
-- **Desempenho**: seguidores e novos seguidores, alcance, visualizações, interações (gostos, comentários, guardados, partilhas), taxa de interação, cliques, comparação com o período anterior, por plataforma, evolução dos seguidores, melhor altura para publicar, por formato e pilar, melhores e piores publicações, leitura automática e público (idade, género, cidades, quando houver ligação à Meta).
-- **Relatório** por semana, mês, 3 meses ou datas à escolha, gerado automaticamente a partir dos resultados (resumo, indicadores, gráficos, publicações em destaque, o que corre bem e menos bem face à estratégia, próximos passos). Exporta em PDF (A4).
-- **Registo diário**, **Banco de ideias**, **Tendências**, **Projetos** (com passos) e **Objetivos** (com linha temporal).
-- **Dados fictícios**: as marcas de exemplo Atelier Sal e Lume Café têm resultados inventados (ids `demo-*`), sempre com o aviso "Dados fictícios", só para mostrar o painel a funcionar. A Damatta e as marcas reais nunca têm números inventados.
-- **Ficha da marca** em separadores: Geral, Brand voice (traços com exemplos, palavras a usar e a evitar), Pilares (descrição, % planeada vs. calendário), Público-alvo (personas), Customer journey (5 fases) e Concorrentes. Tudo isto alimenta a página de estratégia do Claude.
-- **Concorrentes**: últimas publicações de cada concorrente no Instagram (gostos, comentários, legenda, link), vindas da Meta (Business Discovery). Atualizam ao abrir a página, a cada 15 minutos enquanto está aberta e todos os dias às 7h (cron da Vercel); chegam a toda a equipa em tempo real pelo Supabase. Precisa de `META_ACCESS_TOKEN` e `META_IG_USER_ID` (uma conta profissional de Instagram da agência ligada a uma página do Facebook) e de `CRON_SECRET`. O TikTok não tem API para contas de terceiros, por isso fica só o link.
-- **Integrações**: Slack (avisos no canal) já funciona com um webhook. Meta, TikTok e LinkedIn têm o lugar e o modelo de dados prontos (`brands.connections`, tabela `metrics`) para quando houver acessos.
+- **Entrar escolhendo a marca.** O primeiro ecrã pergunta em que marca vamos trabalhar. Nova marca: nome, links (site, Instagram, TikTok, Facebook) e país. O Claude lê os links e propõe a ficha campo a campo; tu escolhes o que entra.
+- **Visão geral** da marca: o que está para sair, o que espera o cliente, o que está atrasado e o **Panorama**: números públicos da marca e dos concorrentes nos últimos 30 dias, publicações fora do normal (2,5× ou mais o habitual da própria conta), tendências do nicho (TikTok no país + pesquisa na web) e ideias que passam ao calendário com um clique.
+- **Calendário** em lista (por semana: data, post, legenda, formato, aprovação) e em mês. Em cada linha: "Enviar para aprovação", o estado do cliente (imagem e texto em separado) e os comentários. Cada publicação abre o brief, as versões e a aprovação com comentários.
+- **Partilhar** em cada página (calendário ou uma publicação): link para o cliente (vê o calendário com a versão final, a legenda e as hashtags; aprova, pede alterações ou comenta) ou para design e vídeo (vê os briefs, carrega versões e comenta). Ninguém precisa de conta.
+- **Produção**: quadro Por briefar → Design → Vídeo → Revisão interna → No cliente.
+- **Desempenho** e **Relatório em PDF** a partir dos números públicos da marca (gostos, comentários, partilhas, visualizações, seguidores), sem entrar nas contas. Alcance, guardados e público só aparecem se forem registados à mão.
+- **Ficha da marca**: Geral, Brand voice, Pilares, Público-alvo, Customer journey, Concorrentes (o Claude encontra concorrentes diretos no mesmo país; tu escolhes quais acompanhar) e Ligações.
+- **Sem dados inventados.** Sem dados reais, cada bloco mostra o que falta ligar.
 
 ## Modo demonstração
 
@@ -27,7 +21,7 @@ Sem variáveis de ambiente a app arranca em modo demonstração: os dados ficam 
 
 ### 1. Supabase (base de dados, ficheiros, login, tempo real)
 1. Cria uma conta em [supabase.com](https://supabase.com) e um projeto novo (região: Europa, por exemplo `eu-west`).
-2. Em **SQL Editor**, corre por ordem os ficheiros de [`supabase/migrations/`](supabase/migrations) (0001, 0002 e 0003) e depois [`supabase/seed.sql`](supabase/seed.sql) (dados de exemplo).
+2. Em **SQL Editor**, corre por ordem os ficheiros de [`supabase/migrations/`](supabase/migrations) (0001 a 0004) e depois [`supabase/seed.sql`](supabase/seed.sql) (dados de exemplo).
 3. Ainda no SQL Editor, acrescenta os emails da equipa que podem entrar:
    ```sql
    insert into public.team_members (email, name) values ('o-teu-email@exemplo.pt', 'Cat');
@@ -49,6 +43,8 @@ Cria uma chave em [console.anthropic.com](https://console.anthropic.com) → API
 | `SUPABASE_SERVICE_ROLE_KEY` | idem (`service_role`, nunca a partilhes) |
 | `ANTHROPIC_API_KEY` | Anthropic Console |
 | `NEXT_PUBLIC_SITE_URL` | o endereço final, ex. `https://painel.vercel.app` |
+| `APIFY_TOKEN` | apify.com → Settings → API & Integrations (dados públicos das redes e tendências) |
+| `CRON_SECRET` | um texto aleatório longo (atualização automática todas as manhãs) |
 | `SLACK_WEBHOOK_URL` (opcional) | Slack → Apps → Incoming Webhooks → canal |
 
 3. **Deploy**. Cada PR passa a ter um link de pré-visualização automático.
@@ -64,9 +60,9 @@ npm run dev
 ## Estrutura
 
 ```
-src/app/(app)/        páginas da equipa (visão geral, calendário, publicação, produção, aprovações, marca, partilhar, integrações)
+src/app/(app)/        páginas da equipa (visão geral, calendário, publicação, produção, desempenho, relatório, marca)
 src/app/s/[token]/    páginas públicas dos links partilhados (cliente / criativos)
-src/app/api/          share (links), intel (pesquisa de marca), strategy (conversa), notify (Slack)
+src/app/api/          share (links), intel (ficha da marca), discover (concorrentes), panorama, competitors/sync (Apify), notify (Slack)
 src/lib/              tipos, dados, regras de partilha, ligação ao Supabase e ao Claude
 supabase/             esquema SQL com segurança por linha (RLS) e dados de exemplo
 docs/                 documento de passagem e protótipo original

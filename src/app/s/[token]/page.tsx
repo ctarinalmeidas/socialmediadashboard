@@ -73,54 +73,104 @@ function Header({ data, subtitle }: { data: SharePayload; subtitle: string }) {
 }
 
 function ClientView(props: ViewProps) {
-  return <ClientApprovals {...props} />;
+  return <ClientCalendar {...props} />;
 }
 
-function ClientApprovals({ data, api, refresh, embedded }: ViewProps & { embedded?: boolean }) {
+/** O cliente vê o calendário. Cada publicação abre no próprio sítio, com aprovar, pedir alterações e comentar. */
+function ClientCalendar({ data, api, refresh }: ViewProps) {
   const [name, setName] = useName("cliente");
-  const [filter, setFilter] = useState<"pendentes" | "aprovadas" | "todas">("pendentes");
-  const pending = data.posts.filter((p) => p.status === "Para aprovação" || p.status === "Alterações pedidas");
-  const list = filter === "pendentes" ? pending : filter === "aprovadas" ? data.posts.filter((p) => !pending.includes(p)) : data.posts;
-  const late = data.posts.filter((p) => p.status === "Para aprovação" && p.approve_by && daysUntil(p.approve_by) < 0).length;
-  const next = data.posts.find((p) => p.date && daysUntil(p.date) >= 0);
-  if (!name) return embedded ? <NameGate role="cliente" onSave={setName} /> : <div className="public"><Header data={data} subtitle="Aprovação de conteúdo" /><NameGate role="cliente" onSave={setName} /></div>;
-  const Wrap = embedded ? Fragment : "div";
+  const [open, setOpen] = useState<string | null>(null);
+  const [only, setOnly] = useState(false);
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get("p");
+    if (id) setOpen(id);
+  }, []);
+  const single = data.link.post_ids?.length === 1 ? data.posts[0] ?? null : null;
+  const waiting = data.posts.filter((p) => p.status === "Para aprovação");
+  const list = only ? data.posts.filter((p) => p.status === "Para aprovação" || p.status === "Alterações pedidas") : data.posts;
+  const weeks = new Map<string, Post[]>();
+  for (const p of [...list].sort((a, b) => (a.date || "9").localeCompare(b.date || "9"))) {
+    const w = p.date ? weekStart(p.date) : "";
+    weeks.set(w, [...(weeks.get(w) ?? []), p]);
+  }
+  const subtitle = single ? "Publicação para aprovar" : "Calendário de conteúdo";
+  if (!name) return <div className="public"><Header data={data} subtitle={subtitle} /><NameGate role="cliente" onSave={setName} /></div>;
+
+  const card = (p: Post) => (
+    <ClientPostCard
+      post={p}
+      brand={data.brand ?? undefined}
+      version={data.versions.filter((v) => v.post_id === p.id).sort((a, b) => b.n - a.n)[0]}
+      comments={data.comments.filter((c) => c.post_id === p.id)}
+      canAct
+      onDecide={async (part, value) => { await api.decide(p.id, part, value, name); refresh(); }}
+      onComment={async (text) => { await api.comment(p.id, text, name); refresh(); }}
+    />
+  );
+
+  if (single)
+    return (
+      <div className="public">
+        <Header data={data} subtitle={subtitle} />
+        <div className="single-post page">{card(single)}</div>
+      </div>
+    );
+
   return (
-    <Wrap {...(embedded ? {} : { className: "public" })}>
-      {!embedded && <Header data={data} subtitle="Aprovação de conteúdo" />}
-      <div className="grid g4">
-        <div className="kpi sky"><div className="k-label">À espera da sua aprovação</div><div className="k-value">{data.posts.filter((p) => p.status === "Para aprovação").length}</div><div className="k-sub">{late ? `${late} com o prazo passado` : "dentro do prazo"}</div></div>
-        <div className="kpi rose"><div className="k-label">Alterações pedidas</div><div className="k-value">{data.posts.filter((p) => p.status === "Alterações pedidas").length}</div><div className="k-sub">a agência está a tratar</div></div>
-        <div className="kpi sage"><div className="k-label">Aprovadas</div><div className="k-value">{data.posts.filter((p) => ["Aprovado", "Agendado", "Publicado"].includes(p.status)).length}</div><div className="k-sub">obrigado!</div></div>
-        <div className="kpi sand"><div className="k-label">Próxima publicação</div><div className="k-value" style={{ fontSize: 20 }}>{next ? dayMonth(next.date) : "—"}</div><div className="k-sub">{next?.title ?? ""}</div></div>
-      </div>
-      <div className="row">
-        <Seg value={filter} onChange={setFilter} options={[{ v: "pendentes", label: "Por aprovar" }, { v: "aprovadas", label: "Aprovadas" }, { v: "todas", label: "Todas" }]} />
+    <div className="public">
+      <Header data={data} subtitle={subtitle} />
+      <div className="row wrap">
+        <p className="muted" style={{ margin: 0 }}>
+          {waiting.length ? <><b style={{ color: "var(--ink)" }}>{waiting.length} {waiting.length === 1 ? "publicação espera" : "publicações esperam"}</b> a sua aprovação. </> : "Está tudo aprovado. "}
+          Abra uma publicação para aprovar a imagem e o texto, ou para deixar um comentário.
+        </p>
         <span className="spacer" />
-        <span className="small muted">Aprove a imagem e o texto em separado. Se algo não estiver bem, carregue em “Alterar” e diga-nos o quê.</span>
+        <label className="row small muted" style={{ cursor: "pointer" }}>
+          <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> Só o que falta aprovar
+        </label>
       </div>
-      {list.length === 0 ? (
-        <div className="card empty"><h3>Está tudo em dia</h3><p>Não há publicações à espera da sua aprovação.</p></div>
-      ) : (
-        <div className="grid g3">
-          {list.map((p) => (
-            <div key={p.id} className="col" style={{ gap: 6 }}>
-              <span className="small muted">{longDate(p.date)}{p.approve_by && p.status === "Para aprovação" ? ` · aprovar até ${dayMonth(p.approve_by)}` : ""}</span>
-              <ClientPostCard
-                post={p}
-                brand={data.brand ?? undefined}
-                version={data.versions.find((v) => v.post_id === p.id)}
-                comments={data.comments.filter((c) => c.post_id === p.id)}
-                canAct
-                onDecide={async (part, value) => { await api.decide(p.id, part, value, name); refresh(); }}
-                onComment={async (text) => { await api.comment(p.id, text, name); refresh(); }}
-              />
-            </div>
+      <div className="card">
+        {list.length === 0 && <div className="empty"><h3>Está tudo em dia</h3><p>Não há publicações à espera da sua aprovação.</p></div>}
+        <div className="client-cal">
+          {[...weeks.entries()].map(([w, posts]) => (
+            <Fragment key={w}>
+              <div className="week">{w ? weekLabel(w) : "Sem data"}</div>
+              {posts.map((p) => {
+                const v = data.versions.filter((x) => x.post_id === p.id).sort((a, b) => b.n - a.n)[0];
+                const n = data.comments.filter((c) => c.post_id === p.id && c.role !== "sistema").length;
+                const isOpen = open === p.id;
+                return (
+                  <div key={p.id} className={`cc-row ${isOpen ? "open" : ""}`}>
+                    <button className="cc-head" onClick={() => setOpen(isOpen ? null : p.id)} aria-expanded={isOpen}>
+                      <span className="cc-date"><b>{p.date ? dayMonth(p.date) : "—"}</b><span className="muted tiny">{p.time}</span></span>
+                      <Media url={v?.url} kind={v?.kind} seed={p.id} className="cc-thumb" />
+                      <span className="col" style={{ gap: 2, minWidth: 0, flex: 1, textAlign: "left" }}>
+                        <b className="ellipsis">{p.title}</b>
+                        <span className="muted small ellipsis">{p.caption ? p.caption.split("\n")[0] : p.format}</span>
+                      </span>
+                      {n > 0 && <span className="small muted">{n} coment.</span>}
+                      <ApprovalBadge post={p} />
+                    </button>
+                    {isOpen && <div className="cc-body">{card(p)}</div>}
+                  </div>
+                );
+              })}
+            </Fragment>
           ))}
         </div>
-      )}
-    </Wrap>
+      </div>
+    </div>
   );
+}
+
+function ApprovalBadge({ post }: { post: Post }) {
+  if (post.status === "Para aprovação") {
+    const late = post.approve_by && daysUntil(post.approve_by) < 0;
+    return <span className={`chip ${late ? "t-rose" : "t-peach"}`}>Aprovar{post.approve_by ? ` até ${dayMonth(post.approve_by)}` : ""}</span>;
+  }
+  if (post.status === "Alterações pedidas") return <span className="chip t-rose">Alterações pedidas</span>;
+  if (["Aprovado", "Agendado", "Publicado"].includes(post.status)) return <span className="chip t-sage">{post.status}</span>;
+  return <span className="chip">Em preparação</span>;
 }
 
 function CreativeView({ data, api, refresh }: ViewProps) {

@@ -1,4 +1,5 @@
 "use client";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { STATUS_TONE } from "@/lib/constants";
@@ -74,7 +75,7 @@ export function Sheet({ title, onClose, children, actions }: { title: React.Reac
     window.addEventListener("keydown", fn);
     return () => window.removeEventListener("keydown", fn);
   }, [onClose]);
-  return (
+  return createPortal(
     <>
       <div className="scrim" onClick={onClose} />
       <aside className="sheet" role="dialog" aria-modal="true">
@@ -88,7 +89,8 @@ export function Sheet({ title, onClose, children, actions }: { title: React.Reac
         </div>
         <div className="sheet-body">{children}</div>
       </aside>
-    </>
+    </>,
+    document.body,
   );
 }
 
@@ -98,13 +100,15 @@ export function Modal({ onClose, children }: { onClose: () => void; children: Re
     window.addEventListener("keydown", fn);
     return () => window.removeEventListener("keydown", fn);
   }, [onClose]);
-  return (
+  // num portal: assim nunca fica preso dentro de um bloco animado ou com overflow
+  return createPortal(
     <>
       <div className="scrim" onClick={onClose} />
       <div className="modal" role="dialog" aria-modal="true">
         {children}
       </div>
-    </>
+    </>,
+    document.body,
   );
 }
 
