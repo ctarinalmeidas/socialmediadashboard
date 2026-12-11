@@ -261,6 +261,14 @@ export interface Goal {
   unit: string;
   due: string;
   description: string;
+  /** Objetivo de negócio: Notoriedade, Consideração, Conversão ou Fidelização. */
+  kind?: string;
+  /** Métrica que mede o objetivo (ver GOAL_METRICS). Vazio = valor atual escrito à mão. */
+  metric?: string;
+  /** Rede. Vazio = todas. */
+  platform?: string;
+  /** Ponto de partida. null = ainda por medir (objetivo de aprendizagem). */
+  baseline?: number | null;
   created_at: string;
 }
 
@@ -294,6 +302,8 @@ export interface Comment {
   author: string;
   role: "cliente" | "equipa" | "criativo" | "sistema";
   text: string;
+  /** Só a equipa vê. */
+  internal?: boolean;
   created_at: string;
 }
 

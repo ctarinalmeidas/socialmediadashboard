@@ -150,9 +150,9 @@ export function References({ post, editable, onPatch, upload }: { post: Post; ed
         )}
       </div>
       {post.refs.length === 0 ? (
-        <div className="dropzone" onClick={() => editable && fileRef.current?.click()}>
-          {editable ? "Carrega imagens de referência ou acrescenta notas para o moodboard." : "Sem referências visuais."}
-        </div>
+        editable ? (
+          <button type="button" className="dropzone" onClick={() => fileRef.current?.click()}>Carrega imagens de referência ou acrescenta notas para o moodboard.</button>
+        ) : <div className="dropzone">Sem referências visuais.</div>
       ) : (
         <div className="refs">
           {post.refs.map((r, i) => (
@@ -406,24 +406,34 @@ export function VersionsPanel({
 
 const ROLE_NAME: Record<string, string> = { cliente: "cliente", criativo: "design e vídeo" };
 
-export function Conversation({ comments, me, onSend, title = "Conversa" }: { comments: Comment[]; me: Comment["role"]; onSend: (text: string) => void; title?: string }) {
+export function Conversation({ comments, me, onSend, title = "Conversa", allowInternal = false }: { comments: Comment[]; me: Comment["role"]; onSend: (text: string, internal: boolean) => void; title?: string; allowInternal?: boolean }) {
   const [text, setText] = useState("");
+  const [internal, setInternal] = useState(false);
   const list = [...comments].sort((a, b) => a.created_at.localeCompare(b.created_at));
   return (
     <div className="card pad col" style={{ gap: 12 }}>
       <h2>{title}</h2>
-      <div className="thread">
+      <div className="thread" role="log" aria-live="polite" aria-label={title}>
         {list.length === 0 && <p className="muted small">Ainda sem mensagens.</p>}
         {list.map((c) => (
-          <div key={c.id} className={`msg ${c.role === "sistema" ? "sys" : c.role === me ? "mine" : ""}`}>
-            {c.role !== "sistema" && <div className="who">{c.author}{ROLE_NAME[c.role] ? ` (${ROLE_NAME[c.role]})` : ""} · {relTime(c.created_at)}</div>}
+          <div key={c.id} className={`msg ${c.role === "sistema" ? "sys" : c.role === me ? "mine" : ""} ${c.internal ? "internal" : ""}`}>
+            {c.role !== "sistema" && <div className="who">{c.author}{ROLE_NAME[c.role] ? ` (${ROLE_NAME[c.role]})` : ""} · {relTime(c.created_at)}{c.internal && <span className="int-tag">Só equipa</span>}</div>}
             {c.text}
           </div>
         ))}
       </div>
-      <form className="row" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend(text.trim()); setText(""); } }}>
-        <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Escreve uma mensagem" />
-        <button className="btn primary" type="submit">Enviar</button>
+      <form className="col" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend(text.trim(), allowInternal && internal); setText(""); } }}>
+        <div className="row">
+          <label className="sr-only" htmlFor={`msg-${me}`}>Mensagem</label>
+          <input id={`msg-${me}`} className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder={internal ? "Nota só para a equipa" : "Escreve uma mensagem"} />
+          <button className="btn primary" type="submit">Enviar</button>
+        </div>
+        {allowInternal && (
+          <label className="row small muted" style={{ gap: 6, cursor: "pointer" }}>
+            <input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} />
+            Nota interna: o cliente e os criativos não a veem
+          </label>
+        )}
       </form>
     </div>
   );

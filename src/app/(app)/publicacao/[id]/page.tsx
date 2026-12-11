@@ -2,16 +2,16 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ChevronLeft, Copy, CopyPlus, MoreHorizontal, Send, Trash2 } from "lucide-react";
+import { BellRing, ChevronLeft, Copy, CopyPlus, MoreHorizontal, Send, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { AutoText, Brief, CaptionEditor, Conversation, Properties, VersionsPanel } from "@/components/brief";
 import { NetSwitch, NetworkPreview } from "@/components/network-preview";
 import { Seg, useCopy } from "@/components/ui";
 import { PlatformIcon } from "@/components/platform-icon";
 import { FORMATS, PLATFORMS, STATUSES, STATUS_TONE } from "@/lib/constants";
-import { addDays, dayMonth, today, uid, weekday } from "@/lib/format";
+import { addDays, dayMonth, daysUntil, today, uid, weekday } from "@/lib/format";
 import { briefGaps, briefText, variantOf, versionsOf } from "@/lib/posts";
-import { useSendForApproval, useTeamDecide } from "@/lib/send-approval";
+import { useSendForApproval, useRemindClient, useTeamDecide } from "@/lib/send-approval";
 import { DecisionBox } from "@/components/decision";
 import { ShareButton } from "@/components/share-button";
 import type { Post } from "@/lib/types";
@@ -54,6 +54,7 @@ export default function PostPage() {
   const { db, upsert, remove, upload, brandOf, toast, userEmail } = useStore();
   const copy = useCopy();
   const send = useSendForApproval();
+  const remind = useRemindClient();
   const decide = useTeamDecide();
   const [tab, setTab] = useState<Tab>("briefing");
   const [netPick, setNet] = useState("");
@@ -192,8 +193,15 @@ export default function PostPage() {
                 <div className="row">
                   <h2>Aprovação do cliente</h2>
                   <span className="spacer" />
-                  {post.round > 0 && <span className="tiny muted">Ronda {post.round}{post.approve_by && post.status === "Para aprovação" ? ` · até ${dayMonth(post.approve_by)}` : ""}</span>}
+                  {post.round > 0 && <span className="tiny muted">Ronda {post.round}</span>}
                 </div>
+                {post.status !== "Aprovado" && post.status !== "Publicado" && (
+                  <label className="row small" style={{ gap: 8 }}>
+                    <span className="muted">Responder até</span>
+                    <input type="date" className="input sm" style={{ width: "auto" }} value={post.approve_by} onChange={(e) => patch({ approve_by: e.target.value })} />
+                    {post.status === "Para aprovação" && post.approve_by && daysUntil(post.approve_by) < 0 && <span className="chip t-rose">Prazo passou</span>}
+                  </label>
+                )}
                 {NOT_SENT.includes(post.status) ? (
                   <>
                     <p className="small muted" style={{ margin: 0 }}>Ainda não foi enviada. O cliente vê a versão final, a legenda e as hashtags, e responde com uma de três opções: aprovar, aprovar com alterações ou rejeitar.</p>
@@ -202,7 +210,12 @@ export default function PostPage() {
                   </>
                 ) : (
                   <>
-                    {post.status === "Para aprovação" && <p className="small muted" style={{ margin: 0 }}>À espera da resposta do cliente. Se a resposta chegou por email ou numa reunião, regista-a aqui.</p>}
+                    {post.status === "Para aprovação" && (
+                      <div className="row wrap" style={{ gap: 8 }}>
+                        <p className="small muted" style={{ margin: 0, flex: "1 1 200px" }}>À espera da resposta do cliente. Se a resposta chegou por email ou numa reunião, regista-a aqui.</p>
+                        <button className="btn sm" onClick={() => remind([post])}><BellRing /> Lembrar cliente</button>
+                      </div>
+                    )}
                     <DecisionBox post={post} who="equipa" onDecide={(v, t) => decide(post, v, t)} />
                     {(post.status === "Alterações pedidas" || post.status === "Rejeitado") && (
                       <div className="next-step">
@@ -217,7 +230,8 @@ export default function PostPage() {
                 title="Comentários"
                 comments={comments}
                 me="equipa"
-                onSend={(text) => upsert("comments", { id: uid("c_"), post_id: post.id, author: me, role: "equipa", text, created_at: new Date().toISOString() })}
+                allowInternal
+                onSend={(text, internal) => upsert("comments", { id: uid("c_"), post_id: post.id, author: me, role: "equipa", text, ...(internal ? { internal: true } : {}), created_at: new Date().toISOString() })}
               />
             </div>
           </div>

@@ -22,6 +22,7 @@ export default function Overview() {
   const next30 = visiblePosts.filter((p) => p.date && daysUntil(p.date) >= 0 && daysUntil(p.date) <= 30);
   const ready = next30.filter((p) => ["Aprovado", "Agendado", "Publicado"].includes(p.status));
   const waiting = visiblePosts.filter((p) => p.status === "Para aprovação");
+  const overdue = waiting.filter((p) => p.approve_by && daysUntil(p.approve_by) < 0);
   const changes = visiblePosts.filter((p) => p.status === "Alterações pedidas" || p.status === "Rejeitado");
   const inProd = visiblePosts.filter((p) => p.status === "Em produção" || p.status === "Briefing");
   const late = visiblePosts.filter(
@@ -53,7 +54,7 @@ export default function Overview() {
 
       <div className="stats-row">
         <Link href="/calendario" className="stat"><span className="s-label"><CalendarDays /> Próximos 30 dias</span><b>{next30.length}</b><span className="s-sub">{pct}% já aprovadas</span></Link>
-        <Link href="/calendario" className="stat"><span className="s-label"><ThumbsUp /> À espera do cliente</span><b>{waiting.length}</b><span className="s-sub">{changes.length ? `${changes.length} com alterações pedidas` : "sem alterações pedidas"}</span></Link>
+        <Link href="/calendario" className="stat"><span className="s-label"><ThumbsUp /> À espera do cliente</span><b>{waiting.length}</b><span className="s-sub">{[overdue.length ? `${overdue.length} fora de prazo` : "", changes.length ? `${changes.length} com alterações pedidas` : ""].filter(Boolean).join(" · ") || "sem alterações pedidas"}</span></Link>
         <Link href="/producao" className="stat"><span className="s-label"><Layers /> Em produção</span><b>{inProd.length}</b><span className="s-sub">briefs e criativos</span></Link>
         <Link href="/calendario" className={`stat ${late.length ? "warn" : ""}`}><span className="s-label"><AlertCircle /> Em atraso</span><b>{late.length}</b><span className="s-sub">entregas ou datas passadas</span></Link>
       </div>
@@ -64,15 +65,17 @@ export default function Overview() {
           {week.map((d) => {
             const list = visiblePosts.filter((p) => p.date === d);
             return (
-              <button key={d} onClick={() => createOn(d)} className="card" style={{ padding: 10, textAlign: "left", cursor: "pointer", minHeight: 110, background: d === t ? "linear-gradient(160deg,#fff4ec,#fff)" : undefined }}>
-                <div className="tiny muted">{weekday(d).slice(0, 3)}</div>
-                <div style={{ fontSize: 22, fontWeight: 600 }}>{parseDate(d).getDate()}</div>
+              <div key={d} className="card day-card" style={{ background: d === t ? "linear-gradient(160deg,#fff4ec,#fff)" : undefined }}>
+                <button className="day-add" onClick={() => createOn(d)} aria-label={`Criar publicação a ${weekday(d)}, ${parseDate(d).getDate()}`}>
+                  <span className="tiny muted">{weekday(d).slice(0, 3)}</span>
+                  <span style={{ fontSize: 22, fontWeight: 600 }}>{parseDate(d).getDate()}</span>
+                </button>
                 {list.map((p) => (
-                  <div key={p.id} className="ev" onClick={(e) => { e.stopPropagation(); router.push(`/publicacao/${p.id}`); }}>
+                  <Link key={p.id} className="ev" href={`/publicacao/${p.id}`}>
                     <span className="dot" style={{ background: brandOf(p.brand_id)?.color }} /><span className="t">{p.title}</span>
-                  </div>
+                  </Link>
                 ))}
-              </button>
+              </div>
             );
           })}
         </div>

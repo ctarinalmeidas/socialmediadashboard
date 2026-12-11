@@ -41,7 +41,8 @@ export default function LogPage() {
           const b = brandOf(l.brand_id);
           const go = l.post_id && db.posts.some((p) => p.id === l.post_id);
           return (
-            <div key={l.id} className="list-row" style={{ cursor: go ? "pointer" : "default" }} onClick={() => go && router.push(`/publicacao/${l.post_id}`)}>
+            <div key={l.id} className="list-row" style={{ cursor: go ? "pointer" : "default" }} role={go ? "link" : undefined} tabIndex={go ? 0 : undefined}
+              onClick={() => go && router.push(`/publicacao/${l.post_id}`)} onKeyDown={(e) => go && e.key === "Enter" && router.push(`/publicacao/${l.post_id}`)}>
               <span className="small muted" style={{ width: 44, fontVariantNumeric: "tabular-nums" }}>{String(t.getHours()).padStart(2, "0")}:{String(t.getMinutes()).padStart(2, "0")}</span>
               <span style={{ flex: 1 }}>{l.text}</span>
               {b && <span className="chip"><span className="dot" style={{ background: b.color }} />{b.name}</span>}

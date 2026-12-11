@@ -1,6 +1,6 @@
 "use client";
 import { ShareButton } from "@/components/share-button";
-import Link from "next/link";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CalendarClock, ChevronRight, Layers, Link2, MessageCircle, Paperclip } from "lucide-react";
 import { useStore } from "@/lib/store";
@@ -21,7 +21,9 @@ const LANES: { key: string; title: string; tone: string; match: (p: Post) => boo
 export default function ProductionPage() {
   const { visiblePosts, db, brandOf, brandId, upsert, toast } = useStore();
   const router = useRouter();
-  const active = visiblePosts.filter((p) => LANES.some((l) => l.match(p)));
+  const [owner, setOwner] = useState("");
+  const owners = [...new Set(visiblePosts.map((p) => p.owner.trim()).filter(Boolean))].sort();
+  const active = visiblePosts.filter((p) => LANES.some((l) => l.match(p)) && (!owner || p.owner.trim() === owner));
   const late = active.filter((p) => p.due && daysUntil(p.due) < 0 && ["Briefing", "Em produção"].includes(p.status));
   const thisWeek = active.filter((p) => p.due && daysUntil(p.due) >= 0 && daysUntil(p.due) <= 7);
   const incomplete = active.filter((p) => ["Ideia", "Briefing"].includes(p.status) && briefGaps(p).length > 0);
@@ -39,6 +41,15 @@ export default function ProductionPage() {
           <h1>Produção</h1>
         </div>
         <span className="spacer" />
+        {owners.length > 0 && (
+          <label className="row small" style={{ gap: 6 }}>
+            <span className="muted">Responsável</span>
+            <select className="input sm" style={{ width: "auto" }} value={owner} onChange={(e) => setOwner(e.target.value)}>
+              <option value="">Todos</option>
+              {owners.map((o) => <option key={o}>{o}</option>)}
+            </select>
+          </label>
+        )}
         <ShareButton label="a produção" />
       </div>
       <div className="grid g4">
@@ -62,7 +73,7 @@ export default function ProductionPage() {
                 const nC = db.comments.filter((c) => c.post_id === p.id && c.role !== "sistema").length;
                 const overdue = p.due && daysUntil(p.due) < 0 && lane.key !== "client";
                 return (
-                  <div key={p.id} className="card task" onClick={() => router.push(`/publicacao/${p.id}`)}>
+                  <div key={p.id} className="card task" role="link" tabIndex={0} aria-label={`Abrir “${p.title}”`} onClick={() => router.push(`/publicacao/${p.id}`)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); router.push(`/publicacao/${p.id}`); } }}>
                     <div className="row wrap" style={{ gap: 6 }}>
                       <span className={`chip ${lane.tone}`}><FormatIcon format={p.format} /> {p.format}</span>
                       {brandId === "all" && b && <span className="chip"><span className="dot" style={{ background: b.color }} />{b.name}</span>}
@@ -75,6 +86,7 @@ export default function ProductionPage() {
                     <div className="row small muted" style={{ gap: 12 }}>
                       {p.due && <span className="chip" style={overdue ? { background: "var(--rose)", color: "var(--rose-ink)" } : {}}><CalendarClock /> {dayMonth(p.due)}</span>}
                       <span className="spacer" />
+                      {p.owner && <span className="tiny">{p.owner}</span>}
                       {nC > 0 && <span className="row" style={{ gap: 3 }}><MessageCircle size={14} /> {nC}</span>}
                       {nV > 0 && <span className="row" style={{ gap: 3 }}><Paperclip size={14} /> V{nV}</span>}
                     </div>
