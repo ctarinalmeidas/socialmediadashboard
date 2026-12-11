@@ -7,11 +7,13 @@ export type PostStatus =
   | "Revisão interna"
   | "Para aprovação"
   | "Alterações pedidas"
+  | "Rejeitado"
   | "Aprovado"
   | "Agendado"
   | "Publicado";
 
-export type Approval = "" | "ok" | "chg";
+/** ok = aprovado, chg = aprovado com alterações, no = rejeitado. */
+export type Approval = "" | "ok" | "chg" | "no";
 
 export interface BrandLinks {
   site?: string;
@@ -149,6 +151,15 @@ export interface Reference {
   note: string;
 }
 
+/** O que muda numa rede: tamanho, legenda e notas para o designer. Vazio = usa a base. */
+export interface Variant {
+  platform: string;
+  ratio: string;
+  caption: string;
+  hashtags: string;
+  note: string;
+}
+
 export interface Post {
   id: string;
   brand_id: string;
@@ -164,6 +175,8 @@ export interface Post {
   concept: string;
   spec: string;
   slides: Slide[];
+  /** Uma entrada por rede que tenha tamanho ou legenda própria. */
+  variants: Variant[];
   script: string;
   caption: string;
   hashtags: string;
@@ -269,6 +282,8 @@ export interface Version {
   n: number;
   note: string;
   final: boolean;
+  /** Rede a que se destina; vazio = serve para todas. */
+  platform: string;
   by: string;
   created_at: string;
 }

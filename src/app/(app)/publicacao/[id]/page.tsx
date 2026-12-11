@@ -2,21 +2,21 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Check, ChevronLeft, Copy, CopyPlus, MoreHorizontal, Send, Trash2 } from "lucide-react";
+import { ChevronLeft, Copy, CopyPlus, MoreHorizontal, Send, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { AutoText, Brief, Conversation, Properties, VersionsPanel } from "@/components/brief";
 import { Seg, useCopy } from "@/components/ui";
 import { PlatformIcon } from "@/components/platform-icon";
 import { FORMATS, PLATFORMS, STATUSES, STATUS_TONE } from "@/lib/constants";
 import { addDays, dayMonth, today, uid, weekday } from "@/lib/format";
-import { briefGaps, briefText, versionsOf } from "@/lib/posts";
-import { useSendForApproval } from "@/lib/send-approval";
+import { briefGaps, briefText, variantOf, versionsOf } from "@/lib/posts";
+import { useSendForApproval, useTeamDecide } from "@/lib/send-approval";
+import { DecisionBox } from "@/components/decision";
 import { ShareButton } from "@/components/share-button";
-import type { Approval, Post } from "@/lib/types";
+import type { Post } from "@/lib/types";
 
-function aprLabel(a: Approval) {
-  return a === "ok" ? "Aprovado" : a === "chg" ? "Pediu alterações" : "Por responder";
-}
+const NOT_SENT = ["Ideia", "Briefing", "Em produção", "Revisão interna"];
+
 
 /** Menu "…" com as ações menos usadas. */
 function MoreMenu({ items }: { items: { icon: React.ReactNode; label: string; onClick: () => void; danger?: boolean }[] }) {
@@ -45,7 +45,7 @@ function MoreMenu({ items }: { items: { icon: React.ReactNode; label: string; on
   );
 }
 
-type Tab = "brief" | "versoes" | "aprovacao";
+type Tab = "briefing" | "final";
 
 export default function PostPage() {
   const { id } = useParams<{ id: string }>();
@@ -53,10 +53,11 @@ export default function PostPage() {
   const { db, upsert, remove, upload, brandOf, toast, userEmail } = useStore();
   const copy = useCopy();
   const send = useSendForApproval();
-  const [tab, setTab] = useState<Tab>("brief");
+  const decide = useTeamDecide();
+  const [tab, setTab] = useState<Tab>("briefing");
   useEffect(() => {
     const t = new URLSearchParams(location.search).get("tab");
-    if (t === "aprovacao" || t === "versoes") setTab(t);
+    if (t === "final" || t === "aprovacao" || t === "versoes") setTab("final");
   }, []);
   const post = db.posts.find((p) => p.id === id);
   if (!post) {
@@ -77,17 +78,17 @@ export default function PostPage() {
   const patch = (p: Partial<Post>) => upsert("posts", { ...post, ...p });
   const sys = (text: string) => upsert("comments", { id: uid("c_"), post_id: post.id, author: "Sistema", role: "sistema", text, created_at: new Date().toISOString() });
 
-  const sendToClient = async () => { await send(post); setTab("aprovacao"); };
+  const sendToClient = async () => { await send(post); setTab("final"); };
 
-  const addVersion = async (file: File, note: string) => {
+  const addVersion = async (file: File, note: string, platform: string) => {
     const url = await upload(file, `versions/${post.id}`);
     const n = (versions[0]?.n ?? 0) + 1;
     await upsert("versions", {
-      id: uid("v_"), post_id: post.id, url, name: file.name, n, note, final: false, by: me,
+      id: uid("v_"), post_id: post.id, url, name: file.name, n, note, final: false, platform, by: me,
       kind: file.type.startsWith("video") ? "video" : file.type.startsWith("image") ? "image" : "file",
       created_at: new Date().toISOString(),
     });
-    sys(`V${n} carregada por ${me}.`);
+    sys(`V${n} carregada por ${me}${platform ? ` (para ${platform})` : ""}.`);
   };
 
   const duplicate = () => {
@@ -109,7 +110,7 @@ export default function PostPage() {
           { icon: <Trash2 size={15} />, label: "Apagar", danger: true, onClick: () => { remove("posts", post.id); router.push("/calendario"); } },
         ]} />
         <ShareButton postId={post.id} label="esta publicação" />
-        <button className="btn primary" onClick={sendToClient}><Send /> {post.round ? "Reenviar ao cliente" : "Enviar ao cliente"}</button>
+        <button className="btn primary" onClick={sendToClient}><Send /> <span>{post.round ? "Reenviar" : "Enviar"}<span className="hide-s"> ao cliente</span></span></button>
       </div>
 
       <div className="post-head">
@@ -149,58 +150,64 @@ export default function PostPage() {
 
       <div className="row wrap">
         <Seg value={tab} onChange={setTab} options={[
-          { v: "brief", label: "Brief" },
-          { v: "versoes", label: `Versões${versions.length ? ` · ${versions.length}` : ""}` },
-          { v: "aprovacao", label: `Aprovação e comentários${talk ? ` · ${talk}` : ""}` },
+          { v: "briefing", label: "Briefing" },
+          { v: "final", label: `Versão final${talk ? ` · ${talk} coment.` : ""}` },
         ]} />
-        {tab === "brief" && gaps.length > 0 && <span className="small muted">Falta: {gaps.join(", ")}</span>}
+        {tab === "briefing" && gaps.length > 0 && <span className="small muted">Falta: {gaps.join(", ")}</span>}
       </div>
 
       <div className="tab-pane" key={tab}>
-        {tab === "brief" && (
+        {tab === "briefing" && (
           <>
             <Brief post={post} brand={brand} editable onPatch={patch} upload={(f) => upload(f, `refs/${post.id}`)} />
             <Properties post={post} brands={db.brands} projects={db.projects} onPatch={patch} />
           </>
         )}
-        {tab === "versoes" && (
-          <VersionsPanel
-            versions={versions} seed={post.id} canUpload onUpload={addVersion}
-            onToggleFinal={(v) => {
-              for (const x of versions) if (x.final && x.id !== v.id) upsert("versions", { ...x, final: false });
-              upsert("versions", { ...v, final: !v.final });
-            }}
-            onRemove={(v) => remove("versions", v.id)}
-          />
-        )}
-        {tab === "aprovacao" && (
-          <div className="grid g2" style={{ alignItems: "start" }}>
-            <div className="card pad col" style={{ gap: 14 }}>
-              <h2>Aprovação</h2>
-              <div className="apr-row">
-                {(["visual", "copy"] as const).map((part) => {
-                  const v = part === "visual" ? post.apr_visual : post.apr_copy;
-                  return (
-                    <div key={part} className={`apr-box ${v}`}>
-                      <span className="small muted">{part === "visual" ? "Imagem / vídeo" : "Texto"}</span>
-                      <b className="row" style={{ gap: 6 }}>{v === "ok" && <Check size={15} />}{aprLabel(v)}</b>
-                    </div>
-                  );
-                })}
-              </div>
-              <p className="small muted">{post.round ? `Ronda ${post.round}${post.approve_by ? ` · aprovar até ${dayMonth(post.approve_by)}` : ""}. ` : "Ainda não foi enviado ao cliente. "}O cliente vê só a versão final, a legenda e as hashtags, e pode aprovar, pedir alterações ou comentar.</p>
-              {post.status !== "Aprovado" && post.status !== "Publicado" && post.status !== "Agendado" && (
-                <button className="btn sm" style={{ alignSelf: "flex-start" }} onClick={() => { patch({ status: "Aprovado", apr_visual: "ok", apr_copy: "ok", approved_at: new Date().toISOString() }); sys(`${me} marcou como aprovado.`); }}>
-                  <Check /> Marcar como aprovado
-                </button>
-              )}
-            </div>
-            <Conversation
-              title="Comentários"
-              comments={comments}
-              me="equipa"
-              onSend={(text) => upsert("comments", { id: uid("c_"), post_id: post.id, author: me, role: "equipa", text, created_at: new Date().toISOString() })}
+        {tab === "final" && (
+          <div className="final-grid">
+            <VersionsPanel
+              versions={versions} seed={post.id} canUpload onUpload={addVersion}
+              platforms={post.platforms} ratioOf={(pl) => variantOf(post, pl).ratio}
+              onToggleFinal={(v) => {
+                for (const x of versions) if (x.final && x.id !== v.id && (x.platform || "") === (v.platform || "")) upsert("versions", { ...x, final: false });
+                upsert("versions", { ...v, final: !v.final });
+              }}
+              onSetPlatform={(v, platform) => upsert("versions", { ...v, platform, final: false })}
+              onRemove={(v) => remove("versions", v.id)}
             />
+            <div className="col" style={{ gap: 16 }}>
+              <div className="card pad col" style={{ gap: 12 }}>
+                <div className="row">
+                  <h2>Aprovação do cliente</h2>
+                  <span className="spacer" />
+                  {post.round > 0 && <span className="tiny muted">Ronda {post.round}{post.approve_by && post.status === "Para aprovação" ? ` · até ${dayMonth(post.approve_by)}` : ""}</span>}
+                </div>
+                {NOT_SENT.includes(post.status) ? (
+                  <>
+                    <p className="small muted" style={{ margin: 0 }}>Ainda não foi enviada. O cliente vê a versão final, a legenda e as hashtags, e responde com uma de três opções: aprovar, aprovar com alterações ou rejeitar.</p>
+                    <button className="btn primary sm" style={{ alignSelf: "flex-start" }} onClick={sendToClient} disabled={!versions.length && !post.caption}><Send /> Enviar ao cliente</button>
+                    {!versions.length && !post.caption && <span className="tiny muted">Carrega a versão final ou escreve a legenda antes de enviar.</span>}
+                  </>
+                ) : (
+                  <>
+                    {post.status === "Para aprovação" && <p className="small muted" style={{ margin: 0 }}>À espera da resposta do cliente. Se a resposta chegou por email ou numa reunião, regista-a aqui.</p>}
+                    <DecisionBox post={post} who="equipa" onDecide={(v, t) => decide(post, v, t)} />
+                    {(post.status === "Alterações pedidas" || post.status === "Rejeitado") && (
+                      <div className="next-step">
+                        <span className="small">Próximo passo: carrega a nova versão ou corrige a legenda e volta a enviar.</span>
+                        <button className="btn sm" onClick={sendToClient}><Send /> Reenviar ao cliente</button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+              <Conversation
+                title="Comentários"
+                comments={comments}
+                me="equipa"
+                onSend={(text) => upsert("comments", { id: uid("c_"), post_id: post.id, author: me, role: "equipa", text, created_at: new Date().toISOString() })}
+              />
+            </div>
           </div>
         )}
       </div>

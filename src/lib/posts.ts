@@ -1,5 +1,5 @@
-import { VIDEO_FORMATS } from "./constants";
-import type { Post, Version } from "./types";
+import { VIDEO_FORMATS, defaultRatio } from "./constants";
+import type { Post, Variant, Version } from "./types";
 
 export function versionsOf(post: Post, versions: Version[]): Version[] {
   return versions.filter((v) => v.post_id === post.id).sort((a, b) => b.n - a.n);
@@ -51,4 +51,38 @@ export function briefText(post: Post, brandName: string): string {
     post.hashtags,
   ];
   return lines.filter((l) => typeof l === "string").join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/** O que vale para uma rede: a variante, com o que estiver vazio a vir da base. */
+export function variantOf(post: Post, platform: string): Variant & { own: boolean } {
+  const v = (post.variants ?? []).find((x) => x.platform === platform);
+  return {
+    platform,
+    ratio: v?.ratio || defaultRatio(platform, post.format),
+    caption: v?.caption ?? "",
+    hashtags: v?.hashtags ?? "",
+    note: v?.note ?? "",
+    own: !!(v?.caption || v?.hashtags),
+  };
+}
+
+export function captionFor(post: Post, platform: string) {
+  const v = variantOf(post, platform);
+  return { caption: v.caption || post.caption, hashtags: v.hashtags || post.hashtags, own: v.own };
+}
+
+/** Atualiza a variante de uma rede (cria-a se não existir). */
+export function withVariant(post: Post, platform: string, patch: Partial<Variant>): Variant[] {
+  const list = post.variants ?? [];
+  const cur = list.find((x) => x.platform === platform) ?? { platform, ratio: "", caption: "", hashtags: "", note: "" };
+  const next = { ...cur, ...patch };
+  return [...list.filter((x) => x.platform !== platform), next];
+}
+
+/** Versão a mostrar para uma rede: a final dessa rede, senão a final geral, senão a mais recente. */
+export function finalFor(post: Post, versions: Version[], platform: string): Version | undefined {
+  const list = versionsOf(post, versions);
+  const mine = list.filter((v) => v.platform === platform);
+  const all = list.filter((v) => !v.platform);
+  return mine.find((v) => v.final) ?? mine[0] ?? all.find((v) => v.final) ?? all[0] ?? list[0];
 }

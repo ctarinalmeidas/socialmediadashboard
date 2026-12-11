@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { Bookmark, Heart, MessageCircle, Plus, Send, Trash2, Upload, Star } from "lucide-react";
 import { Media, RichLine } from "./ui";
 import { PlatformIcon, FormatIcon } from "./platform-icon";
-import { isVideo } from "@/lib/posts";
+import { isVideo, variantOf, withVariant } from "@/lib/posts";
+import { RATIOS, defaultRatio } from "@/lib/constants";
 import { monthName, parseDate, relTime, uid, weekday } from "@/lib/format";
-import type { Brand, Comment, Post, Project, Version } from "@/lib/types";
+import type { Brand, Comment, Post, Project, Variant, Version } from "@/lib/types";
 
 /** Texto que se edita no sítio (como nas Notas), ou só se lê. */
 export function AutoText({
@@ -64,22 +65,70 @@ export function DateChip({ post }: { post: Post }) {
   );
 }
 
-export function InstagramCaption({ brand, post, editable, onPatch }: { brand?: Brand; post: Post; editable: boolean; onPatch: (p: Partial<Post>) => void }) {
+const CAPTION_LIMIT: Record<string, number> = { Instagram: 2200, Facebook: 63206, TikTok: 4000, LinkedIn: 3000, YouTube: 5000, Pinterest: 500 };
+
+/** Pré-visualização da legenda, com um separador por rede. Cada rede usa a legenda base ou a sua própria. */
+export function PlatformCopy({ brand, post, editable, onPatch }: { brand?: Brand; post: Post; editable: boolean; onPatch: (p: Partial<Post>) => void }) {
+  const platforms = post.platforms.length ? post.platforms : ["Instagram"];
+  const [pl, setPl] = useState(platforms[0]);
+  const cur = platforms.includes(pl) ? pl : platforms[0];
+  const v = variantOf(post, cur);
+  const own = v.own;
+  const caption = own ? v.caption : post.caption;
+  const hashtags = own ? v.hashtags : post.hashtags;
+  const sharing = platforms.filter((x) => !variantOf(post, x).own);
+  const setOwn = (patch: Partial<Variant>) => onPatch({ variants: withVariant(post, cur, patch) });
+  const limit = CAPTION_LIMIT[cur];
+  const len = (caption + (hashtags ? " " + hashtags : "")).length;
   return (
-    <div className="ig-card">
-      <div className="ig-icons">
-        <Heart /><MessageCircle /><Send /><span className="spacer" /><Bookmark />
+    <div className="col" style={{ gap: 8 }}>
+      {platforms.length > 1 && (
+        <div className="pl-tabs" role="tablist" aria-label="Legenda por rede">
+          {platforms.map((x) => (
+            <button key={x} role="tab" aria-selected={x === cur} className={x === cur ? "on" : ""} onClick={() => setPl(x)}>
+              <PlatformIcon name={x} size={13} /> {x}{variantOf(post, x).own && <span className="own-dot" title="Legenda própria" />}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="ig-card">
+        <div className="ig-icons">
+          <Heart /><MessageCircle /><Send /><span className="spacer" /><Bookmark />
+        </div>
+        <div className="ig-caption">
+          <b>{brand?.name ?? ""}</b>{" "}
+          <AutoText key={cur + own} value={caption} editable={editable} placeholder="Escreve a legenda…"
+            onCommit={(t) => (own ? setOwn({ caption: t }) : onPatch({ caption: t }))} />
+        </div>
+        <div className="row" style={{ borderTop: "1px solid var(--line)", marginTop: 12, paddingTop: 8, alignItems: "baseline" }}>
+          <b className="small muted">Hashtags</b>
+          <AutoText key={cur + own + "h"} value={hashtags} editable={editable} placeholder="#marca #tema"
+            onCommit={(t) => (own ? setOwn({ hashtags: t }) : onPatch({ hashtags: t }))} className="muted" />
+        </div>
       </div>
-      <div className="ig-caption">
-        <b>{brand?.name ?? ""}</b>{" "}
-        <AutoText value={post.caption} editable={editable} placeholder="Escreve a legenda…" onCommit={(caption) => onPatch({ caption })} />
-      </div>
-      <div className="row" style={{ borderTop: "1px solid var(--line)", marginTop: 12, paddingTop: 8, alignItems: "baseline" }}>
-        <b className="small muted">Hashtags</b>
-        <AutoText value={post.hashtags} editable={editable} placeholder="#marca #tema" onCommit={(hashtags) => onPatch({ hashtags })} className="muted" />
+      <div className="row wrap tiny muted" style={{ gap: 8 }}>
+        <span>
+          {own ? `Legenda própria para ${cur}.` : platforms.length > 1 ? `Legenda base, usada em ${sharing.join(", ")}.` : "Legenda"}
+          {limit ? ` ${len.toLocaleString("pt-PT")} de ${limit.toLocaleString("pt-PT")} caracteres.` : ""}
+        </span>
+        <span className="spacer" />
+        {editable && platforms.length > 1 && (own ? (
+          <button className="linklike tiny" onClick={() => setOwn({ caption: "", hashtags: "" })}>Voltar à legenda base</button>
+        ) : (
+          <button className="linklike tiny" onClick={() => setOwn({ caption: post.caption, hashtags: post.hashtags })}>Escrever legenda própria para {cur}</button>
+        ))}
       </div>
     </div>
   );
+}
+
+/** Caixa com a proporção certa, para o designer ver o formato de relance. */
+function RatioBox({ ratio, size = 26 }: { ratio: string; size?: number }) {
+  const [w, h] = ratio.split(":").map(Number);
+  const r = w / (h || 1);
+  const bw = r >= 1 ? size : Math.round(size * r);
+  const bh = r >= 1 ? Math.round(size / r) : size;
+  return <span className="ratio-box" style={{ width: bw, height: bh }} aria-hidden />;
 }
 
 export function References({ post, editable, onPatch, upload }: { post: Post; editable: boolean; onPatch: (p: Partial<Post>) => void; upload?: (f: File) => Promise<string> }) {
@@ -149,55 +198,104 @@ export function References({ post, editable, onPatch, upload }: { post: Post; ed
   );
 }
 
-function KV({ k, children }: { k: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <>
-      <div className="k">{k}</div>
-      <div className="v">{children}</div>
-    </>
-  );
-}
-
-/** O briefing completo, com o mesmo desenho da apresentação. */
+/** O briefing completo. À esquerda o que inspira (referências e legenda), à direita o guia para o designer. */
 export function Brief({ post, brand, editable, onPatch, upload }: { post: Post; brand?: Brand; editable: boolean; onPatch: (p: Partial<Post>) => void; upload?: (f: File) => Promise<string> }) {
   const video = isVideo(post);
+  const platforms = post.platforms.length ? post.platforms : [];
+  const main = platforms[0] ? variantOf(post, platforms[0]).ratio : defaultRatio("Instagram", post.format);
+  const [w, h] = main.split(":").map(Number);
   const setSlide = (id: string, text: string) => onPatch({ slides: post.slides.map((s) => (s.id === id ? { ...s, text } : s)) });
   return (
     <div className="card pad">
       <div className="brief-grid">
         <div className="col" style={{ gap: 18 }}>
           <References post={post} editable={editable} onPatch={onPatch} upload={upload} />
-          <InstagramCaption brand={brand} post={post} editable={editable} onPatch={onPatch} />
+          <PlatformCopy brand={brand} post={post} editable={editable} onPatch={onPatch} />
         </div>
-        <div className="col" style={{ gap: 22 }}>
-          <div>
-            <h2 style={{ marginBottom: 10 }}>Conceito criativo e objetivo estratégico</h2>
-            <div className="kv">
-              <KV k="Conceito"><AutoText value={post.concept} editable={editable} placeholder="A ideia em duas frases" onCommit={(concept) => onPatch({ concept })} /></KV>
-              <KV k="Objetivo"><AutoText value={post.objective} editable={editable} placeholder="Para que serve esta publicação" onCommit={(objective) => onPatch({ objective })} /></KV>
-              <KV k="Indicadores"><AutoText value={post.kpi} editable={editable} placeholder="Guardados, partilhas, cliques…" onCommit={(kpi) => onPatch({ kpi })} /></KV>
+        <div className="col brief-guide">
+          <section>
+            <div className="guide-head"><span className="step">1</span><h2>A ideia</h2></div>
+            <div className="idea">
+              <AutoText value={post.concept} editable={editable} placeholder="O conceito em duas frases: o que se vê e porquê." onCommit={(concept) => onPatch({ concept })} className="idea-text" />
             </div>
-          </div>
-          <div>
-            <h2 style={{ marginBottom: 10 }}>Formato e copy</h2>
-            <div className="kv">
-              <KV k="Formato"><AutoText value={post.spec} editable={editable} placeholder="Ex.: Carrossel de 5 imagens, 4:5 (1080×1350)" onCommit={(spec) => onPatch({ spec })} /></KV>
-              {post.slides.map((s, i) => (
-                <KV key={s.id} k={<span className="row" style={{ gap: 4 }}>{video ? `Texto ${i + 1}` : `Imagem ${i + 1}`}{editable && <button className="btn ghost sm icon-btn" style={{ height: 22, width: 22 }} aria-label="Remover" onClick={() => onPatch({ slides: post.slides.filter((x) => x.id !== s.id) })}><Trash2 size={12} /></button>}</span>}>
-                  <AutoText rich value={s.text} editable={editable} placeholder="**Título** e texto da imagem" onCommit={(t) => setSlide(s.id, t)} />
-                </KV>
+            <div className="idea-meta">
+              <div><span className="lbl">Objetivo</span><AutoText value={post.objective} editable={editable} placeholder="Para que serve esta publicação" onCommit={(objective) => onPatch({ objective })} /></div>
+              <div><span className="lbl">Como medimos</span><AutoText value={post.kpi} editable={editable} placeholder="Guardados, partilhas, cliques…" onCommit={(kpi) => onPatch({ kpi })} /></div>
+            </div>
+          </section>
+
+          <section>
+            <div className="guide-head"><span className="step">2</span><h2>O que entregar</h2><span className="spacer" /><span className="small muted"><FormatIcon format={post.format} /> {post.format}</span></div>
+            {platforms.length === 0 ? (
+              <p className="small muted">Escolhe as redes no topo da página para ver os tamanhos a entregar.</p>
+            ) : (
+              <div className="deliver">
+                {platforms.map((pl) => {
+                  const v = variantOf(post, pl);
+                  const size = RATIOS.find((r) => r.v === v.ratio)?.size ?? "";
+                  return (
+                    <div key={pl} className="deliver-row">
+                      <span className="pl"><PlatformIcon name={pl} size={15} /> {pl}</span>
+                      <span className="size">
+                        <RatioBox ratio={v.ratio} />
+                        {editable ? (
+                          <select className="select sm-select" value={v.ratio} aria-label={`Tamanho para ${pl}`}
+                            onChange={(e) => onPatch({ variants: withVariant(post, pl, { ratio: e.target.value }) })}>
+                            {RATIOS.map((r) => <option key={r.v} value={r.v}>{r.label} · {r.size}</option>)}
+                          </select>
+                        ) : (
+                          <b>{v.ratio} · {size}</b>
+                        )}
+                      </span>
+                      <span className="copy-tag">{v.own ? "Legenda própria" : "Legenda base"}</span>
+                      <div className="note">
+                        <AutoText value={v.note} editable={editable} placeholder="Notas só para esta rede (ex.: logótipo mais pequeno, sem texto no terço de cima)"
+                          onCommit={(note) => onPatch({ variants: withVariant(post, pl, { note }) })} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <div className="spec">
+              <span className="lbl">Notas de produção</span>
+              <AutoText value={post.spec} editable={editable} placeholder="Ex.: 5 imagens, fotografia real do produto, tipografia da marca, logótipo no fim" onCommit={(spec) => onPatch({ spec })} />
+            </div>
+          </section>
+
+          <section>
+            <div className="guide-head">
+              <span className="step">3</span><h2>{video ? "Guião e texto no ecrã" : "Imagem a imagem"}</h2>
+              <span className="spacer" />
+              {post.slides.length > 0 && <span className="small muted">{post.slides.length} {video ? "textos" : post.slides.length === 1 ? "imagem" : "imagens"}</span>}
+            </div>
+            {(video || post.script) && (
+              <div className="spec" style={{ marginBottom: 12 }}>
+                <span className="lbl">Guião</span>
+                <AutoText value={post.script} editable={editable} placeholder="Planos, tempos e falas" onCommit={(script) => onPatch({ script })} />
+              </div>
+            )}
+            <div className="story" style={{ ["--ar" as string]: `${w} / ${h}` }}>
+              {post.slides.map((sl, i) => (
+                <div key={sl.id} className="frame">
+                  <div className="frame-box">
+                    <span className="n">{i + 1}</span>
+                    {editable && (
+                      <button className="btn ghost sm icon-btn x" aria-label={`Remover ${video ? "texto" : "imagem"} ${i + 1}`} onClick={() => onPatch({ slides: post.slides.filter((x) => x.id !== sl.id) })}><Trash2 size={12} /></button>
+                    )}
+                    <AutoText rich value={sl.text} editable={editable} placeholder="Título e texto desta imagem" onCommit={(t) => setSlide(sl.id, t)} className="frame-text" />
+                  </div>
+                </div>
               ))}
-              {(video || post.script) && (
-                <KV k="Guião"><AutoText value={post.script} editable={editable} placeholder="Planos, tempos e falas" onCommit={(script) => onPatch({ script })} /></KV>
+              {editable && (
+                <button className="frame add" onClick={() => onPatch({ slides: [...post.slides, { id: uid("s"), text: "" }] })}>
+                  <span className="frame-box"><Plus /> {video ? "Texto no ecrã" : "Imagem"}</span>
+                </button>
               )}
             </div>
-            {editable && (
-              <button className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => onPatch({ slides: [...post.slides, { id: uid("s"), text: "" }] })}>
-                <Plus /> {video ? "Texto no ecrã" : "Imagem"}
-              </button>
-            )}
-            {editable && <p className="tiny faint" style={{ marginTop: 6 }}>Dica: escreve **assim** para pôr o título de cada imagem a negrito.</p>}
-          </div>
+            {post.slides.length === 0 && !editable && <p className="small muted">Sem textos definidos.</p>}
+            {editable && <p className="tiny faint" style={{ marginTop: 8 }}>Cada cartão tem a proporção de {platforms[0] ?? "Instagram"} ({main}). Escreve **assim** para pôr o título a negrito.</p>}
+          </section>
         </div>
       </div>
     </div>
@@ -233,25 +331,41 @@ export function Properties({ post, onPatch, brands, projects = [] }: { post: Pos
 }
 
 export function VersionsPanel({
-  versions, canUpload, onUpload, onToggleFinal, onRemove, seed,
+  versions, canUpload, onUpload, onToggleFinal, onRemove, onSetPlatform, seed, platforms = [], ratioOf,
 }: {
-  versions: Version[]; canUpload: boolean; onUpload?: (f: File, note: string) => Promise<void>;
-  onToggleFinal?: (v: Version) => void; onRemove?: (v: Version) => void; seed: string;
+  versions: Version[]; canUpload: boolean; onUpload?: (f: File, note: string, platform: string) => Promise<void>;
+  onToggleFinal?: (v: Version) => void; onRemove?: (v: Version) => void; onSetPlatform?: (v: Version, platform: string) => void;
+  seed: string; platforms?: string[]; ratioOf?: (platform: string) => string;
 }) {
   const [over, setOver] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [target, setTarget] = useState("");
+  const [show, setShow] = useState<string>("todas");
   const fileRef = useRef<HTMLInputElement>(null);
+  const multi = platforms.length > 1;
   const send = async (files: FileList | null) => {
     if (!files?.length || !onUpload) return;
     setBusy(true);
-    for (const f of Array.from(files)) await onUpload(f, note);
+    for (const f of Array.from(files)) await onUpload(f, note, target);
     setNote("");
     setBusy(false);
   };
+  const ratio = (pl: string) => (ratioOf && pl ? ratioOf(pl) : "4:5").replace(":", " / ").replace("1.91 / 1", "1.91 / 1");
+  const list = show === "todas" ? versions : versions.filter((v) => (v.platform || "") === show || (!v.platform && show !== "todas"));
   return (
     <div className="card pad col" style={{ gap: 14 }}>
       <div className="row"><h2>Versões</h2><span className="muted small">{versions.length || ""}</span></div>
+      {multi && versions.length > 0 && (
+        <div className="pl-tabs" role="tablist" aria-label="Rede">
+          <button role="tab" aria-selected={show === "todas"} className={show === "todas" ? "on" : ""} onClick={() => setShow("todas")}>Todas</button>
+          {platforms.map((pl) => (
+            <button key={pl} role="tab" aria-selected={show === pl} className={show === pl ? "on" : ""} onClick={() => setShow(pl)}>
+              <PlatformIcon name={pl} size={13} /> {pl}
+            </button>
+          ))}
+        </div>
+      )}
       {canUpload && (
         <div
           className={`dropzone ${over ? "over" : ""}`}
@@ -264,22 +378,40 @@ export function VersionsPanel({
           <input ref={fileRef} type="file" accept="image/*,video/*,application/pdf" multiple hidden onChange={(e) => send(e.target.files)} />
         </div>
       )}
-      {canUpload && <input className="input" placeholder="Nota para esta versão (opcional)" value={note} onChange={(e) => setNote(e.target.value)} />}
-      {versions.length === 0 ? (
-        <p className="muted small">Ainda não há versões carregadas.</p>
+      {canUpload && (
+        <div className="row wrap" style={{ gap: 8 }}>
+          {multi && (
+            <select className="select" style={{ width: "auto" }} value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Para que rede">
+              <option value="">Para todas as redes</option>
+              {platforms.map((pl) => <option key={pl} value={pl}>Só para {pl}{ratioOf ? ` (${ratioOf(pl)})` : ""}</option>)}
+            </select>
+          )}
+          <input className="input" style={{ flex: 1, minWidth: 180 }} placeholder="Nota para esta versão (opcional)" value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+      )}
+      {list.length === 0 ? (
+        <p className="muted small">{versions.length ? "Ainda não há versões para esta rede. As versões “para todas” aparecem aqui também." : "Ainda não há versões carregadas."}</p>
       ) : (
         <div className="grid g3" style={{ gap: 12 }}>
-          {versions.map((v) => (
+          {list.map((v) => (
             <div key={v.id} className="col" style={{ gap: 6 }}>
               <a href={v.url} target="_blank" rel="noreferrer">
-                <Media url={v.url} kind={v.kind} seed={seed + v.n} style={{ aspectRatio: "4 / 5" }} controls />
+                <Media url={v.url} kind={v.kind} seed={seed + v.n} style={{ aspectRatio: ratio(v.platform || platforms[0] || "") }} controls />
               </a>
-              <div className="row small">
+              <div className="row small" style={{ gap: 6 }}>
                 <b>V{v.n}</b>
                 {v.final && <span className="chip t-sage"><Star /> Final</span>}
                 <span className="spacer" />
                 <span className="faint tiny">{relTime(v.created_at)}</span>
               </div>
+              {multi && (onSetPlatform ? (
+                <select className="select sm-select" value={v.platform || ""} onChange={(e) => onSetPlatform(v, e.target.value)} aria-label="Rede desta versão">
+                  <option value="">Todas as redes</option>
+                  {platforms.map((pl) => <option key={pl} value={pl}>{pl}</option>)}
+                </select>
+              ) : (
+                <span className="tiny muted">{v.platform || "Todas as redes"}</span>
+              ))}
               {v.note && <div className="small muted">{v.note}</div>}
               <div className="tiny faint">{v.by}</div>
               {(onToggleFinal || onRemove) && (

@@ -22,7 +22,7 @@ export default function Overview() {
   const next30 = visiblePosts.filter((p) => p.date && daysUntil(p.date) >= 0 && daysUntil(p.date) <= 30);
   const ready = next30.filter((p) => ["Aprovado", "Agendado", "Publicado"].includes(p.status));
   const waiting = visiblePosts.filter((p) => p.status === "Para aprovação");
-  const changes = visiblePosts.filter((p) => p.status === "Alterações pedidas");
+  const changes = visiblePosts.filter((p) => p.status === "Alterações pedidas" || p.status === "Rejeitado");
   const inProd = visiblePosts.filter((p) => p.status === "Em produção" || p.status === "Briefing");
   const late = visiblePosts.filter(
     (p) => (p.due && daysUntil(p.due) < 0 && ["Ideia", "Briefing", "Em produção"].includes(p.status)) || (p.date && daysUntil(p.date) < 0 && !["Publicado", "Agendado"].includes(p.status)),
@@ -107,7 +107,7 @@ export default function Overview() {
               <div className="col" style={{ gap: 2, flex: 1 }}>
                 <b>{p.title}</b>
                 <span className="small muted">
-                  {p.status === "Alterações pedidas" ? "O cliente pediu alterações" : p.due && daysUntil(p.due) < 0 ? `Entrega era a ${dayMonth(p.due)}` : `Data passou (${dayMonth(p.date)})`}
+                  {p.status === "Rejeitado" ? "O cliente rejeitou" : p.status === "Alterações pedidas" ? "O cliente pediu alterações" : p.due && daysUntil(p.due) < 0 ? `Entrega era a ${dayMonth(p.due)}` : `Data passou (${dayMonth(p.date)})`}
                 </span>
               </div>
               <StatusChip status={p.status} />

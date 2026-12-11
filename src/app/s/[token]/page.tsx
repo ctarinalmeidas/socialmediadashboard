@@ -5,6 +5,7 @@ import { ChevronLeft } from "lucide-react";
 import { shareApi } from "@/lib/share-client";
 import type { SharePayload } from "@/lib/share";
 import { ClientPostCard } from "@/components/client-card";
+import { variantOf } from "@/lib/posts";
 import { Brief, Conversation, DateChip, FormatLine, VersionsPanel } from "@/components/brief";
 import { BrandAvatar, Media, Seg, StatusChip } from "@/components/ui";
 import { daysUntil, dayMonth, longDate, weekLabel, weekStart } from "@/lib/format";
@@ -100,10 +101,10 @@ function ClientCalendar({ data, api, refresh }: ViewProps) {
     <ClientPostCard
       post={p}
       brand={data.brand ?? undefined}
-      version={data.versions.filter((v) => v.post_id === p.id).sort((a, b) => b.n - a.n)[0]}
+      versions={data.versions.filter((v) => v.post_id === p.id)}
       comments={data.comments.filter((c) => c.post_id === p.id)}
       canAct
-      onDecide={async (part, value) => { await api.decide(p.id, part, value, name); refresh(); }}
+      onDecide={async (value, text) => { await api.decide(p.id, value, text, name); refresh(); }}
       onComment={async (text) => { await api.comment(p.id, text, name); refresh(); }}
     />
   );
@@ -122,7 +123,7 @@ function ClientCalendar({ data, api, refresh }: ViewProps) {
       <div className="row wrap">
         <p className="muted" style={{ margin: 0 }}>
           {waiting.length ? <><b style={{ color: "var(--ink)" }}>{waiting.length} {waiting.length === 1 ? "publicação espera" : "publicações esperam"}</b> a sua aprovação. </> : "Está tudo aprovado. "}
-          Abra uma publicação para aprovar a imagem e o texto, ou para deixar um comentário.
+          Abra uma publicação para aprovar, aprovar com alterações ou rejeitar. Também pode deixar comentários.
         </p>
         <span className="spacer" />
         <label className="row small muted" style={{ cursor: "pointer" }}>
@@ -168,7 +169,8 @@ function ApprovalBadge({ post }: { post: Post }) {
     const late = post.approve_by && daysUntil(post.approve_by) < 0;
     return <span className={`chip ${late ? "t-rose" : "t-peach"}`}>Aprovar{post.approve_by ? ` até ${dayMonth(post.approve_by)}` : ""}</span>;
   }
-  if (post.status === "Alterações pedidas") return <span className="chip t-rose">Alterações pedidas</span>;
+  if (post.status === "Alterações pedidas") return <span className="chip t-peach">Aprovado com alterações</span>;
+  if (post.status === "Rejeitado") return <span className="chip t-rose">Rejeitado</span>;
   if (["Aprovado", "Agendado", "Publicado"].includes(post.status)) return <span className="chip t-sage">{post.status}</span>;
   return <span className="chip">Em preparação</span>;
 }
@@ -205,7 +207,7 @@ function CreativeView({ data, api, refresh }: ViewProps) {
         </div>
         <Brief post={post} brand={data.brand ?? undefined} editable={false} onPatch={() => {}} />
         <div className="grid g2">
-          <VersionsPanel versions={versions} seed={post.id} canUpload onUpload={async (f, note) => { await api.addVersion(post.id, f, note, name); refresh(); }} />
+          <VersionsPanel versions={versions} seed={post.id} canUpload platforms={post.platforms} ratioOf={(pl) => variantOf(post, pl).ratio} onUpload={async (f, note, platform) => { await api.addVersion(post.id, f, note, name, platform); refresh(); }} />
           <Conversation comments={data.comments.filter((c) => c.post_id === post.id)} me="criativo" title="Conversa com a equipa" onSend={async (t) => { await api.comment(post.id, t, name); refresh(); }} />
         </div>
       </div>

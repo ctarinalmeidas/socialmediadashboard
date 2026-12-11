@@ -2,7 +2,7 @@
 // Uso: node scripts/seed-sql.ts > supabase/seed.sql
 import { SEED } from "../src/lib/seed.ts";
 
-const JSONB = new Set(["links", "connections", "slides", "refs", "proposal", "steps", "voice_traits", "pillar_details", "personas", "journey"]);
+const JSONB = new Set(["links", "connections", "slides", "variants", "refs", "proposal", "steps", "voice_traits", "pillar_details", "personas", "journey"]);
 
 const q = (v: unknown, col = ""): string => {
   if (JSONB.has(col)) return `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`;

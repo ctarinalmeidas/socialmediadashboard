@@ -6,7 +6,7 @@ App web para planear conteúdo de várias marcas, entregar briefs a designers e 
 
 - **Entrar escolhendo a marca.** O primeiro ecrã pergunta em que marca vamos trabalhar. Nova marca: nome, links (site, Instagram, TikTok, Facebook) e país. O Claude lê os links e propõe a ficha campo a campo; tu escolhes o que entra.
 - **Visão geral** da marca: o que está para sair, o que espera o cliente, o que está atrasado e o **Panorama**: números públicos da marca e dos concorrentes nos últimos 30 dias, publicações fora do normal (2,5× ou mais o habitual da própria conta), tendências do nicho (TikTok no país + pesquisa na web) e ideias que passam ao calendário com um clique.
-- **Calendário** em lista (por semana: data, post, legenda, formato, aprovação) e em mês. Em cada linha: "Enviar para aprovação", o estado do cliente (imagem e texto em separado) e os comentários. Cada publicação abre o brief, as versões e a aprovação com comentários.
+- **Calendário** em lista (por semana: data, post, legenda, formato, aprovação) e em mês. Em cada linha: "Enviar para aprovação" e depois três respostas (aprovar, aprovar com alterações com comentário, rejeitar), com filtros por resposta. Cada publicação tem dois separadores: **Briefing** (referências, legenda por rede e o guia para o designer: ideia, o que entregar por rede com o tamanho certo, imagem a imagem) e **Versão final** (versões por rede, aprovação e comentários).
 - **Partilhar** em cada página (calendário ou uma publicação): link para o cliente (vê o calendário com a versão final, a legenda e as hashtags; aprova, pede alterações ou comenta) ou para design e vídeo (vê os briefs, carrega versões e comenta). Ninguém precisa de conta.
 - **Produção**: quadro Por briefar → Design → Vídeo → Revisão interna → No cliente.
 - **Desempenho** e **Relatório em PDF** a partir dos números públicos da marca (gostos, comentários, partilhas, visualizações, seguidores), sem entrar nas contas. Alcance, guardados e público só aparecem se forem registados à mão.
@@ -21,7 +21,7 @@ Sem variáveis de ambiente a app arranca em modo demonstração: os dados ficam 
 
 ### 1. Supabase (base de dados, ficheiros, login, tempo real)
 1. Cria uma conta em [supabase.com](https://supabase.com) e um projeto novo (região: Europa, por exemplo `eu-west`).
-2. Em **SQL Editor**, corre por ordem os ficheiros de [`supabase/migrations/`](supabase/migrations) (0001 a 0004) e depois [`supabase/seed.sql`](supabase/seed.sql) (dados de exemplo).
+2. Em **SQL Editor**, corre por ordem os ficheiros de [`supabase/migrations/`](supabase/migrations) (0001 a 0005) e depois [`supabase/seed.sql`](supabase/seed.sql) (dados de exemplo).
 3. Ainda no SQL Editor, acrescenta os emails da equipa que podem entrar:
    ```sql
    insert into public.team_members (email, name) values ('o-teu-email@exemplo.pt', 'Cat');

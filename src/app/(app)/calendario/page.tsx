@@ -8,11 +8,19 @@ import { FormatIcon, PlatformIcon } from "@/components/platform-icon";
 import { addDays, dayMonth, daysUntil, monthName, parseDate, today, toISODate, uid, weekLabel, weekStart, weekday } from "@/lib/format";
 import { coverOf } from "@/lib/posts";
 import { emptyPost } from "@/lib/seed";
-import type { Post } from "@/lib/types";
-import { useSendForApproval } from "@/lib/send-approval";
+import type { Approval, Post } from "@/lib/types";
+import { useSendForApproval, useTeamDecide } from "@/lib/send-approval";
+import { DecisionBox } from "@/components/decision";
 import { ShareButton } from "@/components/share-button";
 import { MessageCircle, Send } from "lucide-react";
 
+
+type Filter = "todas" | "espera" | "alteracoes" | "rejeitadas";
+const FILTERS: Record<Exclude<Filter, "todas">, (p: Post) => boolean> = {
+  espera: (p) => p.status === "Para aprovação",
+  alteracoes: (p) => p.status === "Alterações pedidas",
+  rejeitadas: (p) => p.status === "Rejeitado",
+};
 
 function firstLine(s: string, n = 70) {
   const t = s.split("\n")[0];
@@ -23,6 +31,8 @@ export default function CalendarPage() {
   const { visiblePosts, db, brandOf, brandId, upsert } = useStore();
   const router = useRouter();
   const send = useSendForApproval();
+  const decide = useTeamDecide();
+  const [filter, setFilter] = useState<Filter>("todas");
   const [view, setView] = useState<"lista" | "mes">("lista");
   const [past, setPast] = useState(false);
   const [cursor, setCursor] = useState(() => {
@@ -31,8 +41,8 @@ export default function CalendarPage() {
   });
 
   const listPosts = useMemo(
-    () => visiblePosts.filter((p) => p.date && (past || p.date >= weekStart(today()))),
-    [visiblePosts, past],
+    () => visiblePosts.filter((p) => p.date && (filter !== "todas" ? FILTERS[filter](p) : past || p.date >= weekStart(today()))),
+    [visiblePosts, past, filter],
   );
   const undated = visiblePosts.filter((p) => !p.date);
 
@@ -77,12 +87,37 @@ export default function CalendarPage() {
         />
       </div>
 
+      {view === "lista" && (
+        <div className="row wrap" style={{ gap: 8 }}>
+          <Seg value={filter} onChange={setFilter} options={[
+            { v: "todas", label: "Todas" },
+            ...(([
+              ["espera", "À espera do cliente"],
+              ["alteracoes", "Com alterações"],
+              ["rejeitadas", "Rejeitadas"],
+            ] as const).map(([v, label]) => {
+              const n = visiblePosts.filter(FILTERS[v]).length;
+              return { v, label: n ? `${label} · ${n}` : label };
+            })),
+          ]} />
+        </div>
+      )}
+
       {view === "lista" ? (
         <div className="card" style={{ overflow: "visible" }}>
           {weeks.length === 0 ? (
             <div className="empty">
-              <h3>Sem publicações planeadas</h3>
-              <p>Cria a primeira com “Nova publicação”, ou ativa “Mostrar semanas passadas”.</p>
+              {filter === "todas" ? (
+                <>
+                  <h3>Sem publicações planeadas</h3>
+                  <p>Cria a primeira com “Nova publicação”, ou ativa “Mostrar semanas passadas”.</p>
+                </>
+              ) : (
+                <>
+                  <h3>Nada aqui</h3>
+                  <p>Não há publicações com esta resposta.</p>
+                </>
+              )}
             </div>
           ) : (
             <table className="cal-table">
@@ -92,7 +127,7 @@ export default function CalendarPage() {
                   <th>Post</th>
                   <th>Legenda</th>
                   <th style={{ width: 170 }}>Formato</th>
-                  <th style={{ width: 220 }}>Aprovação</th>
+                  <th style={{ width: 290 }}>Aprovação</th>
                 </tr>
               </thead>
               <tbody>
@@ -162,7 +197,7 @@ export default function CalendarPage() {
                 ))}
               </td>
               <td onClick={(e) => e.stopPropagation()} style={{ cursor: "default" }}>
-                <ApprovalCell post={p} comments={db.comments.filter((c) => c.post_id === p.id && c.role !== "sistema").length} onSend={() => send(p)} onOpen={() => router.push(`/publicacao/${p.id}?tab=aprovacao`)} />
+                <ApprovalCell post={p} comments={db.comments.filter((c) => c.post_id === p.id && c.role !== "sistema").length} onSend={() => send(p)} onDecide={(v, t) => decide(p, v, t)} onOpen={() => router.push(`/publicacao/${p.id}?tab=final`)} />
               </td>
             </tr>
           );
@@ -211,27 +246,24 @@ function MonthView({ cursor, setCursor, posts, onCreate }: { cursor: Date; setCu
 
 const BEFORE = ["Ideia", "Briefing", "Em produção", "Revisão interna"];
 
-function ApprovalCell({ post, comments, onSend, onOpen }: { post: Post; comments: number; onSend: () => void; onOpen: () => void }) {
+function ApprovalCell({ post, comments, onSend, onDecide, onOpen }: { post: Post; comments: number; onSend: () => void; onDecide: (v: Approval, t: string) => void | Promise<void>; onOpen: () => void }) {
   const late = post.status === "Para aprovação" && post.approve_by && daysUntil(post.approve_by) < 0;
   return (
     <div className="col" style={{ gap: 6, alignItems: "flex-start" }}>
       {BEFORE.includes(post.status) ? (
         <button className="btn sm" onClick={onSend}><Send /> Enviar para aprovação</button>
-      ) : post.status === "Para aprovação" ? (
-        <button className={`chip ${late ? "t-rose" : "t-peach"}`} onClick={onOpen}>
-          À espera do cliente{post.approve_by ? ` · até ${dayMonth(post.approve_by)}` : ""}
-        </button>
-      ) : post.status === "Alterações pedidas" ? (
-        <button className="chip t-rose" onClick={onOpen}>Alterações pedidas</button>
       ) : (
-        <span className="chip t-sage">Aprovado</span>
-      )}
-      {post.round > 0 && post.status !== "Publicado" && (
-        <span className="tiny muted">
-          {post.apr_visual === "ok" ? "Imagem ✓" : post.apr_visual === "chg" ? "Imagem: mudar" : "Imagem: por ver"}
-          {" · "}
-          {post.apr_copy === "ok" ? "Texto ✓" : post.apr_copy === "chg" ? "Texto: mudar" : "Texto: por ver"}
-        </span>
+        <>
+          {post.status === "Para aprovação" && (
+            <span className={`tiny ${late ? "late-ink" : "muted"}`}>
+              À espera do cliente{post.approve_by ? ` · até ${dayMonth(post.approve_by)}` : ""}
+            </span>
+          )}
+          <DecisionBox post={post} who="equipa" compact onDecide={onDecide} />
+          {(post.status === "Alterações pedidas" || post.status === "Rejeitado") && (
+            <button className="btn sm" onClick={onSend}><Send /> Reenviar</button>
+          )}
+        </>
       )}
       {comments > 0 && (
         <button className="row tiny muted linklike" onClick={onOpen}><MessageCircle size={13} /> {comments} {comments === 1 ? "comentário" : "comentários"}</button>

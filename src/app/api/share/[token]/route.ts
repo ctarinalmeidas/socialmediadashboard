@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { admin, liveServer, SUPABASE_URL } from "@/lib/server";
-import { applyDecisionServer } from "@/lib/decide";
+import { applyDecisionServer, decisionLine } from "@/lib/decide";
 import { buildPayload, linkValid, scopePosts, type ShareAction } from "@/lib/share";
 import type { Brand, Comment, Post, ShareLink, Version } from "@/lib/types";
 import { postSlack } from "@/lib/slack";
@@ -52,14 +52,17 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
   const brandName = s.brand?.name ?? "";
 
   if (body.action === "decide" && link.role === "cliente") {
-    if (!["ok", "chg"].includes(body.value) || !["visual", "copy"].includes(body.part)) return NextResponse.json({ error: "Valor inválido." }, { status: 400 });
-    const next = applyDecisionServer(post, body.part, body.value);
-    await sb.from("posts").update({ status: next.status, apr_visual: next.apr_visual, apr_copy: next.apr_copy, approved_at: next.approved_at, updated_at: now }).eq("id", post.id);
-    const what = body.part === "visual" ? "o visual" : "o texto";
-    const text = body.value === "ok" ? `${name} aprovou ${what}.` : `${name} pediu alterações ${body.part === "visual" ? "ao visual" : "ao texto"}.`;
+    const part = body.part ?? "all";
+    if (!["ok", "chg", "no"].includes(body.value) || !["visual", "copy", "all"].includes(part)) return NextResponse.json({ error: "Valor inválido." }, { status: 400 });
+    const note = clean(body.text ?? "");
+    if (body.value === "chg" && !note) return NextResponse.json({ error: "Diga que alterações quer." }, { status: 400 });
+    const next = applyDecisionServer(post, part, body.value);
+    await sb.from("posts").update({ status: next.status, apr_visual: next.apr_visual, apr_copy: next.apr_copy, approved_at: next.approved_at || null, updated_at: now }).eq("id", post.id);
+    const text = decisionLine(name, body.value);
     await sb.from("comments").insert({ id: crypto.randomUUID(), post_id: post.id, author: "Sistema", role: "sistema", text, created_at: now });
-    await sb.from("log").insert({ id: crypto.randomUUID(), brand_id: post.brand_id, post_id: post.id, text: `${text.replace(/\.$/, "")} em “${post.title}” (cliente)`, by: name, created_at: now });
-    await postSlack(`${body.value === "ok" ? "✅" : "✏️"} ${brandName}: ${text} (“${post.title}”)`);
+    if (note) await sb.from("comments").insert({ id: crypto.randomUUID(), post_id: post.id, author: name, role: "cliente", text: note, created_at: new Date(Date.now() + 1).toISOString() });
+    await sb.from("log").insert({ id: crypto.randomUUID(), brand_id: post.brand_id, post_id: post.id, text: `${text.replace(/\.$/, "")} “${post.title}” (cliente)`, by: name, created_at: now });
+    await postSlack(`${body.value === "ok" ? "✅" : body.value === "chg" ? "✏️" : "⛔"} ${brandName}: ${text} (“${post.title}”)${note ? `\n> ${note.slice(0, 300)}` : ""}`);
     return NextResponse.json({ ok: true });
   }
 
@@ -86,7 +89,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     const n = ((last?.[0]?.n as number) ?? 0) + 1;
     const url = `${SUPABASE_URL}/storage/v1/object/public/media/${body.path}`;
     const kind = ["image", "video", "file"].includes(body.kind) ? body.kind : "file";
-    await sb.from("versions").insert({ id: crypto.randomUUID(), post_id: post.id, url, kind, name: clean(body.filename, 120), n, note: clean(body.note, 500), final: false, by: name, created_at: now });
+    await sb.from("versions").insert({ id: crypto.randomUUID(), post_id: post.id, url, kind, name: clean(body.filename, 120), n, note: clean(body.note, 500), final: false, platform: clean(body.platform ?? "", 30), by: name, created_at: now });
     await sb.from("comments").insert({ id: crypto.randomUUID(), post_id: post.id, author: "Sistema", role: "sistema", text: `V${n} carregada por ${name}.`, created_at: now });
     await sb.from("log").insert({ id: crypto.randomUUID(), brand_id: post.brand_id, post_id: post.id, text: `Carregou a V${n} de “${post.title}” (criativo)`, by: name, created_at: now });
     await postSlack(`🎨 ${brandName}: ${name} carregou a V${n} de “${post.title}”.`);

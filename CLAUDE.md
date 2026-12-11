@@ -12,4 +12,6 @@
 - Links partilhados: regras em `src/lib/share.ts` (usadas no servidor e no modo demonstração). Cliente vê só estados de aprovação em diante e nunca o brief.
 - Claude API: `src/lib/claude.ts` e `src/lib/claude-run.ts` (modelo `claude-opus-5-5`, fallbacks no servidor). Pesquisa de marca em `api/intel`, concorrentes em `api/discover`, panorama em `api/panorama`.
 - Dados públicos das redes (sem login nas contas): Apify em `src/lib/apify.ts` e `src/lib/social-sync.ts`. A própria marca é uma linha de `competitors` com `kind = 'marca'` e id `self-<marca>`. Publicações fora do normal: `src/lib/outliers.ts`.
+- Aprovação: uma resposta por publicação, `ok` (aprovar), `chg` (aprovar com alterações, comentário obrigatório) e `no` (rejeitar, estado "Rejeitado"). Regra em `src/lib/decide.ts`; caixa única `<DecisionBox>` usada no calendário, na publicação e no link do cliente.
+- Conteúdo por rede: `posts.variants` (tamanho, legenda e notas por rede; vazio = usa a base) e `versions.platform`. Ajudas em `src/lib/posts.ts` (`variantOf`, `captionFor`, `finalFor`).
 - Navegação: entra-se pela escolha da marca. Sem página de estratégia nem de links partilhados: partilha-se cada página com `<ShareButton>`; as aprovações vivem no calendário.
