@@ -1,0 +1,323 @@
+export type Role = "cliente" | "criativo";
+
+export type PostStatus =
+  | "Ideia"
+  | "Briefing"
+  | "Em produção"
+  | "Revisão interna"
+  | "Para aprovação"
+  | "Alterações pedidas"
+  | "Aprovado"
+  | "Agendado"
+  | "Publicado";
+
+export type Approval = "" | "ok" | "chg";
+
+export interface BrandLinks {
+  site?: string;
+  instagram?: string;
+  facebook?: string;
+  tiktok?: string;
+  linkedin?: string;
+  youtube?: string;
+}
+
+/** Estado de cada ligação externa (Meta, TikTok, Slack...). Preparado para conectores futuros. */
+export interface Connection {
+  provider: "meta" | "tiktok" | "linkedin" | "slack";
+  status: "por_ligar" | "ligado" | "erro";
+  account?: string;
+  updated_at?: string;
+}
+
+export interface Brand {
+  id: string;
+  name: string;
+  color: string;
+  handle: string;
+  logo_url: string;
+  links: BrandLinks;
+  sector: string;
+  positioning: string;
+  audience: string;
+  tone: string;
+  pillars: string[];
+  hashtags: string;
+  visual: string;
+  palette: string[];
+  fonts: string;
+  dos: string;
+  donts: string;
+  strategy: string;
+  goals: string;
+  frequency: string;
+  competitors: string;
+  opportunities: string;
+  working: string;
+  notworking: string;
+  notes: string;
+  /** Brand voice: traços com descrição e exemplo, palavras a usar e a evitar */
+  voice_traits: VoiceTrait[];
+  words_use: string;
+  words_avoid: string;
+  /** Detalhe de cada pilar (o nome é o de `pillars`) */
+  pillar_details: PillarDetail[];
+  /** Público-alvo em personas */
+  personas: Persona[];
+  /** Customer journey: uma linha por fase */
+  journey: JourneyStage[];
+  connections: Connection[];
+  placeholder: boolean;
+  created_at: string;
+}
+
+export interface VoiceTrait { id: string; trait: string; description: string; example: string }
+export interface PillarDetail { name: string; description: string; share: number | null; examples: string }
+export interface Persona { id: string; name: string; age: string; description: string; needs: string; pains: string; channels: string }
+export interface JourneyStage { stage: string; goal: string; content: string; channels: string; kpi: string }
+
+/** Concorrente acompanhado por marca. */
+export interface Competitor {
+  id: string;
+  brand_id: string;
+  name: string;
+  instagram: string; // username sem @
+  tiktok: string;
+  website: string;
+  notes: string;
+  followers: number | null;
+  media_count: number | null;
+  synced_at: string;
+  sync_error: string;
+  created_at: string;
+}
+
+/** Publicação recente de um concorrente (vinda da Meta, Business Discovery). */
+export interface CompetitorPost {
+  id: string; // id da publicação no Instagram
+  competitor_id: string;
+  brand_id: string;
+  platform: string;
+  url: string;
+  caption: string;
+  media_type: string;
+  media_url: string;
+  posted_at: string;
+  likes: number | null;
+  comments: number | null;
+  fetched_at: string;
+}
+
+export interface Slide {
+  id: string;
+  text: string;
+}
+
+export interface Reference {
+  id: string;
+  url: string;
+  note: string;
+}
+
+export interface Post {
+  id: string;
+  brand_id: string;
+  title: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:MM
+  status: PostStatus;
+  format: string;
+  platforms: string[];
+  pillar: string;
+  objective: string;
+  kpi: string;
+  concept: string;
+  spec: string;
+  slides: Slide[];
+  script: string;
+  caption: string;
+  hashtags: string;
+  refs: Reference[];
+  moodboard_note: string;
+  owner: string;
+  due: string;
+  approve_by: string;
+  round: number;
+  sent_at: string;
+  apr_visual: Approval;
+  apr_copy: Approval;
+  approved_at: string;
+  project_id: string;
+  /** Resultados (introduzidos à mão até haver ligação à Meta). null = sem dados. */
+  views: number | null;
+  reach: number | null;
+  likes: number | null;
+  comments: number | null;
+  saves: number | null;
+  shares: number | null;
+  clicks: number | null;
+  url: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Stat {
+  id: string;
+  brand_id: string;
+  platform: string;
+  date: string;
+  followers: number;
+  created_at: string;
+}
+
+export type IdeaSource = "Equipa" | "Cliente" | "Tendência" | "Comentários" | "Concorrência" | "Claude";
+
+export interface Idea {
+  id: string;
+  brand_id: string;
+  title: string;
+  source: IdeaSource;
+  pillar: string;
+  format: string;
+  link: string;
+  notes: string;
+  used: boolean;
+  created_at: string;
+}
+
+export interface Trend {
+  id: string;
+  brand_id: string;
+  kind: "Tema" | "Hashtag";
+  title: string;
+  heat: "Em alta" | "A subir" | "Estável";
+  platforms: string;
+  link: string;
+  notes: string;
+  created_at: string;
+}
+
+export interface Project {
+  id: string;
+  brand_id: string;
+  name: string;
+  type: string;
+  status: "Em curso" | "Em dia" | "Em risco" | "Em pausa" | "Concluído";
+  due: string;
+  description: string;
+  steps: { id: string; text: string; done: boolean }[];
+  created_at: string;
+}
+
+export interface Goal {
+  id: string;
+  brand_id: string;
+  name: string;
+  current: number | null;
+  target: number;
+  unit: string;
+  due: string;
+  description: string;
+  created_at: string;
+}
+
+export interface LogEntry {
+  id: string;
+  brand_id: string;
+  post_id: string;
+  text: string;
+  by: string;
+  created_at: string;
+}
+
+export interface Version {
+  id: string;
+  post_id: string;
+  url: string;
+  kind: "image" | "video" | "file";
+  name: string;
+  n: number;
+  note: string;
+  final: boolean;
+  by: string;
+  created_at: string;
+}
+
+export interface Comment {
+  id: string;
+  post_id: string;
+  author: string;
+  role: "cliente" | "equipa" | "criativo" | "sistema";
+  text: string;
+  created_at: string;
+}
+
+export interface ShareLink {
+  id: string; // é também o token do link
+  label: string;
+  role: Role;
+  brand_id: string;
+  /** null = todas as publicações da marca que façam sentido para o papel */
+  post_ids: string[] | null;
+  revoked: boolean;
+  expires_at: string;
+  created_at: string;
+}
+
+export interface BrandIntel {
+  id: string;
+  brand_id: string;
+  sources: string[];
+  summary: string;
+  proposal: Partial<Record<BrandField, string>>;
+  created_at: string;
+}
+
+export interface StrategyMessage {
+  id: string;
+  brand_id: string;
+  role: "user" | "assistant";
+  content: string;
+  created_at: string;
+}
+
+export type BrandField =
+  | "sector"
+  | "positioning"
+  | "audience"
+  | "tone"
+  | "pillars"
+  | "hashtags"
+  | "visual"
+  | "palette"
+  | "fonts"
+  | "dos"
+  | "donts"
+  | "strategy"
+  | "goals"
+  | "frequency"
+  | "competitors"
+  | "opportunities"
+  | "working"
+  | "notworking";
+
+export interface DB {
+  brands: Brand[];
+  posts: Post[];
+  versions: Version[];
+  comments: Comment[];
+  share_links: ShareLink[];
+  brand_intel: BrandIntel[];
+  strategy_messages: StrategyMessage[];
+  stats: Stat[];
+  ideas: Idea[];
+  trends: Trend[];
+  projects: Project[];
+  goals: Goal[];
+  log: LogEntry[];
+  competitors: Competitor[];
+  competitor_posts: CompetitorPost[];
+}
+
+export type TableName = keyof DB;
+export type Row<T extends TableName> = DB[T][number];

@@ -1,0 +1,78 @@
+import type { BrandField, PostStatus } from "./types";
+
+export const STATUSES: PostStatus[] = [
+  "Ideia",
+  "Briefing",
+  "Em produção",
+  "Revisão interna",
+  "Para aprovação",
+  "Alterações pedidas",
+  "Aprovado",
+  "Agendado",
+  "Publicado",
+];
+
+/** Estados que o cliente pode ver na vista de aprovação. */
+export const CLIENT_STATUSES: PostStatus[] = [
+  "Para aprovação",
+  "Alterações pedidas",
+  "Aprovado",
+  "Agendado",
+  "Publicado",
+];
+
+/** Estados em que o brief interessa aos criativos. */
+export const CREATIVE_STATUSES: PostStatus[] = [
+  "Briefing",
+  "Em produção",
+  "Revisão interna",
+  "Alterações pedidas",
+];
+
+export const FORMATS = [
+  "Carrossel",
+  "Reel",
+  "Imagem única",
+  "Stories",
+  "Vídeo",
+  "TikTok",
+  "Live",
+  "Texto / LinkedIn",
+];
+
+export const VIDEO_FORMATS = ["Reel", "Vídeo", "TikTok", "Stories", "Live"];
+
+export const PLATFORMS = ["Instagram", "Facebook", "TikTok", "LinkedIn", "YouTube", "Pinterest"];
+
+export const STATUS_TONE: Record<PostStatus, string> = {
+  Ideia: "neutral",
+  Briefing: "sand",
+  "Em produção": "peach",
+  "Revisão interna": "lilac",
+  "Para aprovação": "sky",
+  "Alterações pedidas": "rose",
+  Aprovado: "sage",
+  Agendado: "sage",
+  Publicado: "ink",
+};
+
+export const BRAND_FIELDS: { key: BrandField; label: string; long?: boolean; group: string }[] = [
+  { key: "sector", label: "Setor", group: "Identidade" },
+  { key: "positioning", label: "Posicionamento", long: true, group: "Identidade" },
+  { key: "audience", label: "Público", long: true, group: "Identidade" },
+  { key: "tone", label: "Tom de voz", long: true, group: "Identidade" },
+  { key: "visual", label: "Linha visual", long: true, group: "Identidade" },
+  { key: "palette", label: "Paleta (hex, separados por vírgula)", group: "Identidade" },
+  { key: "fonts", label: "Tipografia", group: "Identidade" },
+  { key: "dos", label: "Fazer", long: true, group: "Identidade" },
+  { key: "donts", label: "Evitar", long: true, group: "Identidade" },
+  { key: "pillars", label: "Pilares (separados por vírgula)", group: "Estratégia" },
+  { key: "strategy", label: "Estratégia", long: true, group: "Estratégia" },
+  { key: "goals", label: "Objetivos", long: true, group: "Estratégia" },
+  { key: "frequency", label: "Frequência", group: "Estratégia" },
+  { key: "hashtags", label: "Hashtags", group: "Estratégia" },
+  { key: "competitors", label: "Concorrência", long: true, group: "Estratégia" },
+  { key: "opportunities", label: "Oportunidades", long: true, group: "Estratégia" },
+  { key: "working", label: "O que resulta", long: true, group: "Aprendizagens" },
+  { key: "notworking", label: "O que não resulta", long: true, group: "Aprendizagens" },
+];
