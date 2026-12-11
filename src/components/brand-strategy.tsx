@@ -32,7 +32,7 @@ export function VoiceSection({ brand, save }: P) {
         <div className="grid g3">
           {traits.map((t) => (
             <div key={t.id} className="card pad col" style={{ gap: 8 }}>
-              <div className="row"><input className="inline-input trait-name" defaultValue={t.trait} key={t.id + t.trait} placeholder="Traço" onBlur={(e) => e.target.value !== t.trait && patch(t.id, { trait: e.target.value })} /><ConfirmButton className="btn ghost sm icon-btn" label="Apagar" confirmLabel="Apagar?" onConfirm={() => set(traits.filter((x) => x.id !== t.id))}><Trash2 /></ConfirmButton></div>
+              <div className="row"><input className="inline-input trait-name" defaultValue={t.trait} key={t.id + t.trait} placeholder="Traço" aria-label="Traço" onBlur={(e) => e.target.value !== t.trait && patch(t.id, { trait: e.target.value })} /><ConfirmButton className="btn ghost sm icon-btn" label="Apagar" confirmLabel="Apagar?" onConfirm={() => set(traits.filter((x) => x.id !== t.id))}><Trash2 /></ConfirmButton></div>
               <T value={t.description} placeholder="O que significa na prática" onCommit={(description) => patch(t.id, { description })} />
               <div className="quote"><T value={t.example} placeholder="Exemplo de frase" onCommit={(example) => patch(t.id, { example })} /></div>
             </div>
@@ -103,7 +103,7 @@ export function PillarsSection({ brand, save }: P) {
           );
         })}
         <form className="card pad col" style={{ gap: 8, justifyContent: "center", borderStyle: "dashed" }} onSubmit={(e) => { e.preventDefault(); if (n.trim() && !brand.pillars.includes(n.trim())) { save({ ...brand, pillars: [...brand.pillars, n.trim()] }); setN(""); } }}>
-          <input className="input" value={n} onChange={(e) => setN(e.target.value)} placeholder="Novo pilar" />
+          <input className="input" value={n} onChange={(e) => setN(e.target.value)} placeholder="Novo pilar" aria-label="Novo pilar" />
           <button className="btn sm" type="submit"><Plus /> Acrescentar</button>
         </form>
       </div>
@@ -122,27 +122,61 @@ export function AudienceSection({ brand, save }: P) {
         <div className="section-title"><h2>Em resumo</h2></div>
         <T value={brand.audience} placeholder="A quem a marca fala." onCommit={(audience) => save({ ...brand, audience })} className="lead-text" />
       </div>
-      <div className="section-title" style={{ marginBottom: -8 }}><h2>Personas</h2><span className="spacer" /><button className="btn sm" onClick={() => set([...list, { id: uid("pe"), name: "", age: "", description: "", needs: "", pains: "", channels: "" }])}><Plus /> Persona</button></div>
-      {list.length === 0 && <div className="card empty"><p>Cria uma ou duas personas: quem são, o que procuram, o que as incomoda e onde estão.</p></div>}
+      <div className="section-title" style={{ marginBottom: -8 }}>
+        <h2>Segmentos do público</h2>
+        <span className="tiny muted">1 a 3, pelo que querem conseguir e não pela idade</span>
+        <span className="spacer" />
+        <button className="btn sm" onClick={() => set([...list, { id: uid("pe"), name: "", age: "", description: "", needs: "", pains: "", channels: "", role: "", job: "", objections: "", beliefs: "", level: "", language: "", source: "", evidence: "" }])} disabled={list.length >= 3}><Plus /> Segmento</button>
+      </div>
+      {list.length === 0 && <div className="card empty"><p>Começa pelo segmento que mais conta para a marca agora. O que tenta conseguir, o que o impede e as palavras que usa valem mais do que idade e localização.</p></div>}
       <div className="grid g2">
-        {list.map((x) => (
-          <div key={x.id} className="card pad col" style={{ gap: 10 }}>
-            <div className="row" style={{ gap: 12 }}>
-              <span className="persona-av">{(x.name || "?").slice(0, 1).toUpperCase()}</span>
-              <div className="col" style={{ flex: 1, gap: 0 }}>
-                <input className="inline-input trait-name" defaultValue={x.name} key={x.id + x.name} placeholder="Nome da persona" onBlur={(e) => e.target.value !== x.name && patch(x.id, { name: e.target.value })} />
-                <input className="inline-input small muted" defaultValue={x.age} key={x.id + x.age} placeholder="Idade" onBlur={(e) => e.target.value !== x.age && patch(x.id, { age: e.target.value })} />
+        {list.map((x) => {
+          const confirmed = x.evidence === "confirmado";
+          return (
+            <div key={x.id} className="card pad col persona" style={{ gap: 12 }}>
+              <div className="row" style={{ gap: 12 }}>
+                <span className="persona-av" aria-hidden>{(x.name || "?").slice(0, 1).toUpperCase()}</span>
+                <div className="col" style={{ flex: 1, gap: 0 }}>
+                  <label className="sr-only" htmlFor={`pn-${x.id}`}>Nome do segmento</label>
+                  <input id={`pn-${x.id}`} className="inline-input trait-name" defaultValue={x.name} key={x.id + x.name} aria-label="Nome do segmento" placeholder="Nome do segmento, ex.: Quem recebe a família ao domingo" onBlur={(e) => e.target.value !== x.name && patch(x.id, { name: e.target.value })} />
+                  <label className="sr-only" htmlFor={`pa-${x.id}`}>Quem são</label>
+                  <input id={`pa-${x.id}`} className="inline-input small muted" defaultValue={x.age} key={x.id + x.age} aria-label="Quem são" placeholder="Quem são, em poucas palavras (só o que muda o conteúdo)" onBlur={(e) => e.target.value !== x.age && patch(x.id, { age: e.target.value })} />
+                </div>
+                <ConfirmButton className="btn ghost sm icon-btn" label="Apagar segmento" confirmLabel="Apagar?" onConfirm={() => set(list.filter((y) => y.id !== x.id))}><Trash2 /></ConfirmButton>
               </div>
-              <ConfirmButton className="btn ghost sm icon-btn" label="Apagar" confirmLabel="Apagar?" onConfirm={() => set(list.filter((y) => y.id !== x.id))}><Trash2 /></ConfirmButton>
+              <div className="row wrap" style={{ gap: 8 }}>
+                <label className="row tiny" style={{ gap: 6 }}><span className="muted">Papel</span>
+                  <select className="input sm" style={{ width: "auto" }} value={x.role ?? ""} onChange={(e) => patch(x.id, { role: e.target.value as Persona["role"] })}>
+                    <option value="">Por definir</option><option value="segue">Segue e partilha</option><option value="decide">Decide a compra</option><option value="ambos">Os dois</option>
+                  </select>
+                </label>
+                <label className="row tiny" style={{ gap: 6 }}><span className="muted">Nível</span>
+                  <select className="input sm" style={{ width: "auto" }} value={x.level ?? ""} onChange={(e) => patch(x.id, { level: e.target.value as Persona["level"] })}>
+                    <option value="">Por definir</option><option value="iniciante">Iniciante</option><option value="intermédio">Intermédio</option><option value="especialista">Especialista</option>
+                  </select>
+                </label>
+                <span className="spacer" />
+                <button className={`chip ${confirmed ? "t-sage" : "t-sand"}`} onClick={() => patch(x.id, { evidence: confirmed ? "" : "confirmado" })} aria-pressed={confirmed} title="Muda entre hipótese e confirmado">
+                  {confirmed ? "Confirmado com fontes" : "Hipótese por validar"}
+                </button>
+              </div>
+              <div className="kv2">
+                <span>Quer conseguir</span><T value={x.job ?? ""} placeholder="O trabalho a fazer: o que tenta resolver (prático e emocional)" onCommit={(job) => patch(x.id, { job })} />
+                <span>O que impede</span><T value={x.pains} placeholder="Dores, o que bloqueia" onCommit={(pains) => patch(x.id, { pains })} />
+                <span>O que deseja</span><T value={x.needs} placeholder="O resultado que quer ter" onCommit={(needs) => patch(x.id, { needs })} />
+                <span>Porque hesita</span><T value={x.objections ?? ""} placeholder="Objeções que o conteúdo deve responder" onCommit={(objections) => patch(x.id, { objections })} />
+                <span>O que já acredita</span><T value={x.beliefs ?? ""} placeholder="Ideias feitas que o conteúdo pode confirmar ou desafiar" onCommit={(beliefs) => patch(x.id, { beliefs })} />
+                <span>Onde está</span><T value={x.channels} placeholder="Redes e em que modo (inspirar-se, aprender, comprar)" onCommit={(channels) => patch(x.id, { channels })} />
+                <span>Quem é</span><T value={x.description} placeholder="Notas que mudam a forma de escrever" onCommit={(description) => patch(x.id, { description })} />
+              </div>
+              <div className="col lang-bank" style={{ gap: 6 }}>
+                <span className="lbl">Nas palavras deles</span>
+                <T value={x.language ?? ""} placeholder="Frases reais, tal e qual, uma por linha (comentários, avaliações, mensagens, reuniões)" onCommit={(language) => patch(x.id, { language })} />
+                <T value={x.source ?? ""} placeholder="De onde vêm estas frases" onCommit={(source) => patch(x.id, { source })} />
+              </div>
             </div>
-            <T value={x.description} placeholder="Quem é" onCommit={(description) => patch(x.id, { description })} />
-            <div className="kv2">
-              <span>Procura</span><T value={x.needs} placeholder="Necessidades" onCommit={(needs) => patch(x.id, { needs })} />
-              <span>Incomoda</span><T value={x.pains} placeholder="Dores e objeções" onCommit={(pains) => patch(x.id, { pains })} />
-              <span>Onde está</span><T value={x.channels} placeholder="Redes e canais" onCommit={(channels) => patch(x.id, { channels })} />
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </>
   );
