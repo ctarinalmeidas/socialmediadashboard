@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { requireTeam } from "@/lib/server";
-import { anthropic, BETAS, brandContext, MODEL, postsContext, PT_STYLE } from "@/lib/claude";
+import { anthropic, BETAS, brandContext, competitorsContext, MODEL, postsContext, PT_STYLE } from "@/lib/claude";
 import type { Brand, Post } from "@/lib/types";
 
 export const maxDuration = 300;
@@ -11,6 +11,7 @@ export async function POST(req: Request) {
   if (!process.env.ANTHROPIC_API_KEY) return new Response("Falta configurar a chave da Anthropic (ANTHROPIC_API_KEY).", { status: 503 });
 
   const body = (await req.json().catch(() => ({}))) as {
+    competitors?: Parameters<typeof competitorsContext>[0];
     brand?: Partial<Brand>; research?: string; posts?: Partial<Post>[]; messages?: { role: "user" | "assistant"; content: string }[];
   };
   const history = (body.messages ?? [])
@@ -27,7 +28,8 @@ export async function POST(req: Request) {
     "Quando propuseres publicações, usa uma lista com: data sugerida, formato, pilar, título, conceito em uma frase e objetivo. Sê concreta e evita generalidades.\n\n" +
     `# Ficha da marca\n${brandContext(body.brand)}\n\n` +
     (body.research ? `# Pesquisa mais recente\n${body.research.slice(0, 30000)}\n\n` : "") +
-    (body.posts?.length ? `# Publicações planeadas\n${postsContext(body.posts)}\n` : "");
+    (body.posts?.length ? `# Publicações planeadas\n${postsContext(body.posts)}\n\n` : "") +
+    (body.competitors?.length ? `# Concorrentes e últimas publicações\n${competitorsContext(body.competitors)}\n` : "");
 
   const client = anthropic();
   const stream = client.beta.messages.stream({

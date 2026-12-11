@@ -56,9 +56,56 @@ export interface Brand {
   working: string;
   notworking: string;
   notes: string;
+  /** Brand voice: traços com descrição e exemplo, palavras a usar e a evitar */
+  voice_traits: VoiceTrait[];
+  words_use: string;
+  words_avoid: string;
+  /** Detalhe de cada pilar (o nome é o de `pillars`) */
+  pillar_details: PillarDetail[];
+  /** Público-alvo em personas */
+  personas: Persona[];
+  /** Customer journey: uma linha por fase */
+  journey: JourneyStage[];
   connections: Connection[];
   placeholder: boolean;
   created_at: string;
+}
+
+export interface VoiceTrait { id: string; trait: string; description: string; example: string }
+export interface PillarDetail { name: string; description: string; share: number | null; examples: string }
+export interface Persona { id: string; name: string; age: string; description: string; needs: string; pains: string; channels: string }
+export interface JourneyStage { stage: string; goal: string; content: string; channels: string; kpi: string }
+
+/** Concorrente acompanhado por marca. */
+export interface Competitor {
+  id: string;
+  brand_id: string;
+  name: string;
+  instagram: string; // username sem @
+  tiktok: string;
+  website: string;
+  notes: string;
+  followers: number | null;
+  media_count: number | null;
+  synced_at: string;
+  sync_error: string;
+  created_at: string;
+}
+
+/** Publicação recente de um concorrente (vinda da Meta, Business Discovery). */
+export interface CompetitorPost {
+  id: string; // id da publicação no Instagram
+  competitor_id: string;
+  brand_id: string;
+  platform: string;
+  url: string;
+  caption: string;
+  media_type: string;
+  media_url: string;
+  posted_at: string;
+  likes: number | null;
+  comments: number | null;
+  fetched_at: string;
 }
 
 export interface Slide {
@@ -268,6 +315,8 @@ export interface DB {
   projects: Project[];
   goals: Goal[];
   log: LogEntry[];
+  competitors: Competitor[];
+  competitor_posts: CompetitorPost[];
 }
 
 export type TableName = keyof DB;

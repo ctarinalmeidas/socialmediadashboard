@@ -28,12 +28,14 @@ export const TABLES: TableName[] = [
   "projects",
   "goals",
   "log",
+  "competitors",
+  "competitor_posts",
 ];
 
 /* ---------------- Modo demonstração: localStorage + BroadcastChannel ---------------- */
 
 // v2: inclui dados fictícios das marcas de exemplo
-const KEY = "smd-db-v2";
+const KEY = "smd-db-v3";
 
 export function readLocal(): DB {
   if (typeof window === "undefined") return structuredClone(SEED);

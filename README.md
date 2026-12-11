@@ -15,6 +15,8 @@ App web para planear conteúdo de várias marcas, entregar briefs a designers e 
 - **Relatório** por semana, mês, 3 meses ou datas à escolha, gerado automaticamente a partir dos resultados (resumo, indicadores, gráficos, publicações em destaque, o que corre bem e menos bem face à estratégia, próximos passos). Exporta em PDF (A4).
 - **Registo diário**, **Banco de ideias**, **Tendências**, **Projetos** (com passos) e **Objetivos** (com linha temporal).
 - **Dados fictícios**: as marcas de exemplo Atelier Sal e Lume Café têm resultados inventados (ids `demo-*`), sempre com o aviso "Dados fictícios", só para mostrar o painel a funcionar. A Damatta e as marcas reais nunca têm números inventados.
+- **Ficha da marca** em separadores: Geral, Brand voice (traços com exemplos, palavras a usar e a evitar), Pilares (descrição, % planeada vs. calendário), Público-alvo (personas), Customer journey (5 fases) e Concorrentes. Tudo isto alimenta a página de estratégia do Claude.
+- **Concorrentes**: últimas publicações de cada concorrente no Instagram (gostos, comentários, legenda, link), vindas da Meta (Business Discovery). Atualizam ao abrir a página, a cada 15 minutos enquanto está aberta e todos os dias às 7h (cron da Vercel); chegam a toda a equipa em tempo real pelo Supabase. Precisa de `META_ACCESS_TOKEN` e `META_IG_USER_ID` (uma conta profissional de Instagram da agência ligada a uma página do Facebook) e de `CRON_SECRET`. O TikTok não tem API para contas de terceiros, por isso fica só o link.
 - **Integrações**: Slack (avisos no canal) já funciona com um webhook. Meta, TikTok e LinkedIn têm o lugar e o modelo de dados prontos (`brands.connections`, tabela `metrics`) para quando houver acessos.
 
 ## Modo demonstração
@@ -25,7 +27,7 @@ Sem variáveis de ambiente a app arranca em modo demonstração: os dados ficam 
 
 ### 1. Supabase (base de dados, ficheiros, login, tempo real)
 1. Cria uma conta em [supabase.com](https://supabase.com) e um projeto novo (região: Europa, por exemplo `eu-west`).
-2. Em **SQL Editor**, corre por ordem os ficheiros de [`supabase/migrations/`](supabase/migrations) (0001 e 0002) e depois [`supabase/seed.sql`](supabase/seed.sql) (dados de exemplo).
+2. Em **SQL Editor**, corre por ordem os ficheiros de [`supabase/migrations/`](supabase/migrations) (0001, 0002 e 0003) e depois [`supabase/seed.sql`](supabase/seed.sql) (dados de exemplo).
 3. Ainda no SQL Editor, acrescenta os emails da equipa que podem entrar:
    ```sql
    insert into public.team_members (email, name) values ('o-teu-email@exemplo.pt', 'Cat');

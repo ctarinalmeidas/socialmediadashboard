@@ -17,6 +17,31 @@ const PROMPTS = [
   "Como é que os concorrentes comunicam e onde é que esta marca se pode diferenciar?",
 ];
 
+/** O que o Claude sabe da marca antes de falar de estratégia (vem da ficha). */
+function Foundations() {
+  const { db, brand } = useStore();
+  if (!brand) return null;
+  const comps = db.competitors.filter((c) => c.brand_id === brand.id);
+  const cposts = db.competitor_posts.filter((p) => p.brand_id === brand.id).length;
+  const items = [
+    { tab: "voz", label: "Brand voice", ok: Boolean(brand.tone || brand.voice_traits?.length), detail: brand.voice_traits?.length ? `${brand.voice_traits.length} traços` : brand.tone ? "resumo" : "por definir" },
+    { tab: "pilares", label: "Pilares", ok: brand.pillars.length > 0, detail: brand.pillars.length ? brand.pillars.join(", ") : "por definir" },
+    { tab: "publico", label: "Público-alvo", ok: Boolean(brand.personas?.length || brand.audience), detail: brand.personas?.length ? `${brand.personas.length} ${brand.personas.length === 1 ? "persona" : "personas"}` : brand.audience ? "resumo" : "por definir" },
+    { tab: "jornada", label: "Customer journey", ok: (brand.journey ?? []).some((j) => j.goal || j.content), detail: `${(brand.journey ?? []).filter((j) => j.goal || j.content).length} de ${(brand.journey ?? []).length || 5} fases` },
+    { tab: "concorrentes", label: "Concorrentes", ok: comps.length > 0, detail: comps.length ? `${comps.length} · ${cposts} publicações recentes` : "nenhum" },
+  ];
+  return (
+    <div className="card found">
+      {items.map((i) => (
+        <Link key={i.tab} href={`/marca?tab=${i.tab}`} className="found-i">
+          <span className={`found-dot ${i.ok ? "ok" : ""}`} />
+          <div className="col" style={{ gap: 1, minWidth: 0 }}><b className="small">{i.label}</b><span className="tiny muted ellipsis">{i.detail}</span></div>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 export default function IntelPage() {
   const { brand, db, upsert, toast, mode } = useStore();
   const [urls, setUrls] = useState("");
@@ -106,6 +131,11 @@ export default function IntelPage() {
           brand, research: latest?.summary,
           posts: db.posts.filter((p) => p.brand_id === brand.id).map(({ date, format, pillar, status, title }) => ({ date, format, pillar, status, title })),
           messages: [...chat, userMsg].map(({ role, content }) => ({ role, content })),
+          competitors: db.competitors.filter((c) => c.brand_id === brand.id).map((c) => ({
+            name: c.name, instagram: c.instagram, followers: c.followers,
+            posts: db.competitor_posts.filter((p) => p.competitor_id === c.id).sort((a, b) => b.posted_at.localeCompare(a.posted_at)).slice(0, 8)
+              .map((p) => ({ date: p.posted_at, caption: p.caption, type: p.media_type, likes: p.likes, comments: p.comments })),
+          })),
         }),
       });
       if (!r.ok || !r.body) throw new Error(await r.text());
@@ -143,6 +173,8 @@ export default function IntelPage() {
           Em modo demonstração esta página só funciona a correr localmente com a chave da Anthropic. Depois do deploy com Supabase fica disponível para a equipa.
         </div>
       )}
+
+      <Foundations />
 
       <div className="grid g2" style={{ alignItems: "start" }}>
         <div className="col" style={{ gap: 16 }}>
@@ -196,7 +228,7 @@ export default function IntelPage() {
 
         <div className="card pad col" style={{ gap: 12, position: "sticky", top: 80, maxHeight: "calc(100vh - 110px)" }}>
           <div className="row"><h2>2. Estratégia com Claude</h2><span className="spacer" /><Link href="/marca" className="small muted">Ver ficha</Link></div>
-          <p className="small muted">O Claude conhece a ficha, a pesquisa mais recente e o que já está no calendário da {brand.name}.</p>
+          <p className="small muted">O Claude conhece a ficha (voz, pilares, público, customer journey), os concorrentes e as últimas publicações deles, a pesquisa mais recente e o calendário da {brand.name}.</p>
           <div className="thread" style={{ overflowY: "auto", flex: 1, minHeight: 200 }}>
             {chat.length === 0 && !thinking && (
               <div className="col" style={{ gap: 6 }}>

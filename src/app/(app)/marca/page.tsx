@@ -4,7 +4,8 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { Globe, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { AutoText } from "@/components/brief";
-import { BrandAvatar, ConfirmButton, Modal } from "@/components/ui";
+import { BrandAvatar, ConfirmButton, Modal, Seg } from "@/components/ui";
+import { AudienceSection, CompetitorsSection, JourneySection, PillarsSection, VoiceSection } from "@/components/brand-strategy";
 import { PlatformIcon } from "@/components/platform-icon";
 import { BRAND_FIELDS } from "@/lib/constants";
 import { emptyBrand } from "@/lib/seed";
@@ -49,9 +50,19 @@ function NewBrand({ onClose }: { onClose: () => void }) {
   );
 }
 
+type Tab = "geral" | "voz" | "pilares" | "publico" | "jornada" | "concorrentes";
+const TABS: { v: Tab; label: string }[] = [
+  { v: "geral", label: "Geral" }, { v: "voz", label: "Brand voice" }, { v: "pilares", label: "Pilares" },
+  { v: "publico", label: "Público-alvo" }, { v: "jornada", label: "Customer journey" }, { v: "concorrentes", label: "Concorrentes" },
+];
+const ELSEWHERE = new Set(["tone", "audience", "pillars", "dos", "donts"]);
+
 export default function BrandPage() {
   const { brand, db, setBrandId, upsert, remove, upload } = useStore();
   const [creating, setCreating] = useState(false);
+  const [tab, setTabState] = useState<Tab>("geral");
+  const setTab = (t: Tab) => { setTabState(t); const u = new URL(location.href); u.searchParams.set("tab", t); history.replaceState(null, "", u); };
+  useEffect(() => { const t = new URLSearchParams(location.search).get("tab") as Tab | null; if (t && TABS.some((x) => x.v === t)) setTabState(t); }, []);
   const logoRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (new URLSearchParams(location.search).get("nova")) setCreating(true); }, []);
 
@@ -75,7 +86,8 @@ export default function BrandPage() {
   const filled = BRAND_FIELDS.filter((f) => fieldValue(brand, f.key).trim()).length;
   const pct = Math.round((filled / BRAND_FIELDS.length) * 100);
   const save = (b: Brand) => upsert("brands", b);
-  const groups = [...new Set(BRAND_FIELDS.map((f) => f.group))];
+  const generalFields = BRAND_FIELDS.filter((f) => !ELSEWHERE.has(f.key));
+  const groups = [...new Set(generalFields.map((f) => f.group))];
 
   return (
     <>
@@ -106,6 +118,14 @@ export default function BrandPage() {
         )}
       </div>
 
+      <div className="row"><Seg value={tab} onChange={setTab} options={TABS} /></div>
+      {tab === "voz" && <VoiceSection brand={brand} save={save} />}
+      {tab === "pilares" && <PillarsSection brand={brand} save={save} />}
+      {tab === "publico" && <AudienceSection brand={brand} save={save} />}
+      {tab === "jornada" && <JourneySection brand={brand} save={save} />}
+      {tab === "concorrentes" && <CompetitorsSection brand={brand} />}
+      {tab === "geral" && (
+        <>
       <div className="card pad">
         <div className="section-title"><h2>Links</h2><span className="muted small">o Claude usa-os para pesquisar a marca</span></div>
         <div className="grid g3" style={{ gap: 12 }}>
@@ -123,7 +143,7 @@ export default function BrandPage() {
         <div key={g} className="card pad">
           <div className="section-title"><h2>{g}</h2></div>
           <div className="kv">
-            {BRAND_FIELDS.filter((f) => f.group === g).map((f) => (
+            {generalFields.filter((f) => f.group === g).map((f) => (
               <Fragment key={f.key}>
                 <div className="k">{f.label.replace(/ \(.*\)$/, "")}</div>
                 <div className="v"><AutoText value={fieldValue(brand, f.key)} editable placeholder={f.label} onCommit={(v) => save(setField(brand, f.key, v))} /></div>
@@ -137,6 +157,9 @@ export default function BrandPage() {
         <div className="section-title"><h2>Notas do cliente</h2></div>
         <AutoText value={brand.notes} editable placeholder="Contactos, orçamento, campanhas, ficheiros…" onCommit={(notes) => save({ ...brand, notes })} />
       </div>
+
+        </>
+      )}
 
       <div className="row">
         <label className="row small muted" style={{ cursor: "pointer" }}><input type="checkbox" checked={brand.placeholder} onChange={(e) => save({ ...brand, placeholder: e.target.checked })} /> Marca de exemplo</label>

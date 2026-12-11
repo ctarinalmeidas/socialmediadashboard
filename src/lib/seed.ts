@@ -1,8 +1,11 @@
-import { demoData } from "./demo-data";
+import { demoCompetitors, demoData, DEMO_EXTRAS } from "./demo-data";
 import { addDays, today } from "./format";
-import type { Brand, DB, Goal, Idea, Post, Project, Trend } from "./types";
+import type { Brand, DB, JourneyStage, Goal, Idea, Post, Project, Trend } from "./types";
 
 const now = "2026-12-11T10:00:00.000Z";
+
+export const JOURNEY_STAGES = ["Descoberta", "Consideração", "Compra", "Experiência", "Fidelização"];
+export const emptyJourney = (): JourneyStage[] => JOURNEY_STAGES.map((stage) => ({ stage, goal: "", content: "", channels: "", kpi: "" }));
 
 export function emptyBrand(id: string, name: string, color: string): Brand {
   return {
@@ -10,6 +13,7 @@ export function emptyBrand(id: string, name: string, color: string): Brand {
     sector: "", positioning: "", audience: "", tone: "", pillars: [], hashtags: "",
     visual: "", palette: [], fonts: "", dos: "", donts: "", strategy: "", goals: "",
     frequency: "", competitors: "", opportunities: "", working: "", notworking: "", notes: "",
+    voice_traits: [], words_use: "", words_avoid: "", pillar_details: [], personas: [], journey: emptyJourney(),
     connections: [
       { provider: "meta", status: "por_ligar" },
       { provider: "tiktok", status: "por_ligar" },
@@ -54,6 +58,15 @@ const damatta: Brand = {
   competitors: "Meios de comunicação, entidades de consumidores e criadores de conteúdo.",
   goals: "Notoriedade, ligação, intenção de compra.",
   notes: "Campanha \"Damatta. Sabe a casa.\" Orçamento: 1.000 € para a campanha.",
+  voice_traits: [
+    { id: "vt1", trait: "Caloroso", description: "", example: "" },
+    { id: "vt2", trait: "Familiar", description: "", example: "" },
+    { id: "vt3", trait: "Próximo", description: "Trata o seguidor por você.", example: "" },
+  ],
+  personas: [
+    { id: "pe1", name: "Quem faz as compras da casa", age: "45+ (maior peso a partir dos 55)", description: "Público atual: responsável pelas compras do lar.", needs: "", pains: "", channels: "Facebook, Instagram" },
+    { id: "pe2", name: "Longe de casa", age: "25 a 40", description: "Público da campanha 2027: vive longe de onde cresceu.", needs: "", pains: "", channels: "Instagram" },
+  ],
 };
 
 const atelier: Brand = {
@@ -63,6 +76,7 @@ const atelier: Brand = {
   tone: "Calmo, sensorial, artesanal.",
   pillars: ["Processo", "Produto", "Casa"],
   placeholder: true,
+  ...DEMO_EXTRAS["atelier-sal"],
 };
 
 const lume: Brand = {
@@ -72,6 +86,7 @@ const lume: Brand = {
   tone: "Descontraído e curioso.",
   pillars: ["Origem", "Ritual", "Comunidade"],
   placeholder: true,
+  ...DEMO_EXTRAS.lume,
 };
 
 const posts: Post[] = [
@@ -220,6 +235,7 @@ const trends: Trend[] = [
 ];
 
 const demo = demoData(emptyPost);
+const demoComp = demoCompetitors();
 const lastIg = (b: string) => demo.stats.filter((x) => x.brand_id === b && x.platform === "Instagram").sort((a, c) => a.date.localeCompare(c.date)).at(-1)?.followers ?? null;
 const doneUpTo = (list: string[], n: number) => steps(list).map((x, i) => ({ ...x, done: i < n }));
 // objetivos e projetos FICTÍCIOS das marcas de exemplo (ids demo-*)
@@ -257,4 +273,6 @@ export const SEED: DB = {
   projects: [...projects, ...demoProjects],
   goals: [...goals, ...demoGoals],
   log: [],
+  competitors: demoComp.competitors,
+  competitor_posts: demoComp.posts,
 };

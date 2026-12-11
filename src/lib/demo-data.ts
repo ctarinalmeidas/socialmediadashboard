@@ -3,7 +3,7 @@
  * para mostrar como o painel de Desempenho funciona com números.
  * Nunca usar para marcas reais. Os ids começam por "demo-".
  */
-import type { Post, Stat } from "./types";
+import type { Brand, Competitor, CompetitorPost, Post, Stat } from "./types";
 
 export const DEMO_BRANDS = ["atelier-sal", "lume"];
 export const isDemoId = (id: string) => id.startsWith("demo-");
@@ -124,3 +124,102 @@ export const DEMO_AUDIENCE: Record<string, { age: [string, number][]; gender: [s
     cities: [["Porto", 46], ["Vila Nova de Gaia", 12], ["Matosinhos", 9], ["Lisboa", 8], ["Braga", 5]],
   },
 };
+
+/* ---------- Ficha estratégica e concorrentes FICTÍCIOS das marcas de exemplo ---------- */
+
+type Extras = Pick<Brand, "voice_traits" | "words_use" | "words_avoid" | "pillar_details" | "personas" | "journey" | "audience" | "positioning" | "strategy" | "frequency">;
+
+export const DEMO_EXTRAS: Record<string, Extras> = {
+  lume: {
+    positioning: "Café de especialidade de bairro no Porto: grão de origem única, torra própria e uma mesa grande onde toda a gente se conhece.",
+    audience: "Jovens adultos urbanos do Porto que gostam de café bom sem pretensão, e vizinhos de longa data.",
+    strategy: "Mostrar a origem e o ritual do café para justificar o preço, e transformar clientes em comunidade (provas, eventos, caras da casa).",
+    frequency: "3 publicações por semana.",
+    voice_traits: [
+      { id: "lv1", trait: "Descontraído", description: "Fala como quem está ao balcão. Frases curtas, tu.", example: "Hoje há Guji. Vem provar." },
+      { id: "lv2", trait: "Curioso", description: "Explica o porquê sem ser técnico demais.", example: "Sabias que o café é fruta? Tem estações." },
+      { id: "lv3", trait: "Acolhedor", description: "Nomeia pessoas, celebra a vizinhança.", example: "A Joana vem cá há seis anos. Todas as manhãs." },
+    ],
+    words_use: "origem, torra, ritual, provar, vizinhança, mesa grande",
+    words_avoid: "gourmet, premium, experiência única, barista artesanal",
+    pillar_details: [
+      { name: "Origem", description: "De onde vem o grão e quem o produz e torra.", share: 35, examples: "Série de origens, visita à torrefação" },
+      { name: "Ritual", description: "Métodos, moagem, como preparar em casa.", share: 35, examples: "Guias rápidos, latte art" },
+      { name: "Comunidade", description: "Clientes, eventos e o dia a dia do café.", share: 30, examples: "Clientes da casa, provas de quinta" },
+    ],
+    personas: [
+      { id: "lp1", name: "Rita, a curiosa do café", age: "26 a 34", description: "Trabalha em remoto, procura sítios com bom café e onde possa ficar.", needs: "Saber o que há de novo, aprender a fazer em casa.", pains: "Cafés caros que não explicam porquê.", channels: "Instagram, TikTok" },
+      { id: "lp2", name: "Sr. António, o vizinho", age: "55+", description: "Mora na rua há décadas, vem pelo café e pela conversa.", needs: "Horários, novidades da pastelaria.", pains: "Pouca paciência para termos técnicos.", channels: "Facebook" },
+    ],
+    journey: [
+      { stage: "Descoberta", goal: "Ser o café de especialidade lembrado no bairro", content: "Reels de origem e latte art", channels: "Instagram, TikTok", kpi: "Alcance, novos seguidores" },
+      { stage: "Consideração", goal: "Explicar o que nos torna diferentes", content: "Carrosséis de métodos e origens", channels: "Instagram", kpi: "Guardados, visitas ao perfil" },
+      { stage: "Compra", goal: "Trazer à loja e vender grão", content: "Novidades, cabazes, horários", channels: "Instagram, Facebook", kpi: "Cliques no link, mensagens" },
+      { stage: "Experiência", goal: "Que a visita seja partilhada", content: "Repost de clientes, stories ao vivo", channels: "Instagram Stories", kpi: "Menções, partilhas" },
+      { stage: "Fidelização", goal: "Clientes que voltam e trazem amigos", content: "Provas de quinta, clientes da casa", channels: "Instagram, Facebook", kpi: "Inscrições, comentários" },
+    ],
+  },
+  "atelier-sal": {
+    positioning: "Cerâmica de autor feita à mão em Lisboa, peças únicas para a mesa do dia a dia.",
+    audience: "Mulheres 30 a 45 que cuidam da casa como espaço de calma e compram menos, mas melhor.",
+    strategy: "Mostrar o processo para dar valor ao feito à mão e levar à loja online e às oficinas.",
+    frequency: "3 publicações por semana.",
+    voice_traits: [
+      { id: "av1", trait: "Calmo", description: "Ritmo lento, frases que respiram.", example: "A cor só se revela no fim." },
+      { id: "av2", trait: "Sensorial", description: "Textura, peso, luz.", example: "Pesa na mão como uma pedra do rio." },
+      { id: "av3", trait: "Honesto", description: "Mostra também o que corre mal.", example: "Nem tudo sai do forno como planeado." },
+    ],
+    words_use: "feito à mão, barro, vidrado, forno, mesa, tempo",
+    words_avoid: "luxo, exclusivo, tendência, imperdível",
+    pillar_details: [
+      { name: "Processo", description: "Da roda ao forno, bastidores do atelier.", share: 45, examples: "Reels de roda, vidrados" },
+      { name: "Produto", description: "Coleções e peças da semana.", share: 30, examples: "Coleção Maré, peça da semana" },
+      { name: "Casa", description: "A peça em uso, cuidados, mesas.", share: 25, examples: "Mesa de domingo, cuidados" },
+    ],
+    personas: [
+      { id: "ap1", name: "Inês, a casa como refúgio", age: "32 a 42", description: "Compra pouco e bem, segue contas de interiores.", needs: "Peças com história, ideias para a mesa.", pains: "Produtos iguais aos de todas as lojas.", channels: "Instagram, Pinterest" },
+    ],
+    journey: [
+      { stage: "Descoberta", goal: "Ser descoberta por quem gosta de feito à mão", content: "Reels de processo", channels: "Instagram, TikTok, Pinterest", kpi: "Alcance, visualizações" },
+      { stage: "Consideração", goal: "Dar valor ao preço", content: "Porque cada peça é diferente", channels: "Instagram", kpi: "Guardados" },
+      { stage: "Compra", goal: "Vendas na loja online", content: "Peça da semana, coleções", channels: "Instagram", kpi: "Cliques no link" },
+      { stage: "Experiência", goal: "Que a peça apareça em casa de quem comprou", content: "Embalagem, cuidados", channels: "Instagram Stories", kpi: "Menções" },
+      { stage: "Fidelização", goal: "Clientes nas oficinas", content: "Oficinas de sábado", channels: "Instagram, Facebook", kpi: "Inscrições" },
+    ],
+  },
+};
+
+const COMP: Record<string, { name: string; instagram: string; followers: number; posts: [string, string, number, number][] }[]> = {
+  lume: [
+    { name: "Grão Norte (fictício)", instagram: "graonorte.exemplo", followers: 21400, posts: [
+      ["Nova origem: Quénia Nyeri. Notas de groselha e limão.", "CAROUSEL_ALBUM", 812, 34], ["Bastidores da torra de sábado.", "VIDEO", 1290, 51], ["Workshop de V60 dia 18, 6 lugares.", "IMAGE", 402, 22], ["O nosso espresso da casa mudou.", "IMAGE", 655, 40],
+    ] },
+    { name: "Casa Moagem (fictício)", instagram: "casamoagem.exemplo", followers: 9800, posts: [
+      ["Brunch de domingo com pão da casa.", "IMAGE", 540, 18], ["Como guardar o café em casa: 3 dicas.", "CAROUSEL_ALBUM", 377, 12], ["Música ao vivo esta sexta.", "VIDEO", 610, 25],
+    ] },
+  ],
+  "atelier-sal": [
+    { name: "Barro Lento (fictício)", instagram: "barrolento.exemplo", followers: 15200, posts: [
+      ["Coleção de inverno: tons de terra.", "CAROUSEL_ALBUM", 920, 41], ["Time-lapse de uma jarra na roda.", "VIDEO", 2100, 77], ["Mercado de Natal no Príncipe Real.", "IMAGE", 480, 19],
+    ] },
+    { name: "Oficina Terra (fictício)", instagram: "oficinaterra.exemplo", followers: 6100, posts: [
+      ["Oficina para principiantes: janeiro.", "IMAGE", 233, 15], ["As nossas canecas lado a lado.", "CAROUSEL_ALBUM", 390, 9],
+    ] },
+  ],
+};
+
+export function demoCompetitors(ref = new Date()) {
+  const competitors: Competitor[] = [];
+  const posts: CompetitorPost[] = [];
+  for (const [brand, list] of Object.entries(COMP)) {
+    list.forEach((c, ci) => {
+      const id = `demo-c-${brand}-${ci}`;
+      competitors.push({ id, brand_id: brand, name: c.name, instagram: c.instagram, tiktok: "", website: "", notes: "Concorrente fictício (marca de exemplo).", followers: c.followers, media_count: 300 + ci * 120, synced_at: ref.toISOString(), sync_error: "", created_at: ref.toISOString() });
+      c.posts.forEach(([caption, media_type, likes, comments], pi) => {
+        const d = new Date(ref); d.setHours(d.getHours() - (pi * 31 + ci * 9 + 5));
+        posts.push({ id: `demo-cp-${brand}-${ci}-${pi}`, competitor_id: id, brand_id: brand, platform: "Instagram", url: "", caption, media_type, media_url: "", posted_at: d.toISOString(), likes, comments, fetched_at: ref.toISOString() });
+      });
+    });
+  }
+  return { competitors, posts };
+}
