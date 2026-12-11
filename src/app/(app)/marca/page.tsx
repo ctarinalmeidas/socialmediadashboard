@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Globe, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { AutoText } from "@/components/brief";
@@ -89,7 +89,7 @@ export default function BrandPage() {
             <input className="inline-input" style={{ fontSize: 26, fontWeight: 650 }} defaultValue={brand.name} key={brand.id} onBlur={(e) => e.target.value.trim() && e.target.value !== brand.name && save({ ...brand, name: e.target.value.trim() })} aria-label="Nome da marca" />
             <div className="row small muted" style={{ gap: 6 }}>
               @<input className="inline-input" style={{ width: 160 }} defaultValue={brand.handle} key={brand.id + "h"} placeholder="handle" onBlur={(e) => save({ ...brand, handle: e.target.value.replace(/^@/, "").trim() })} aria-label="Handle" />
-              <input type="color" value={brand.color} onChange={(e) => save({ ...brand, color: e.target.value })} aria-label="Cor da marca" style={{ width: 26, height: 22, border: 0, background: "none", padding: 0 }} />
+              <input type="color" value={brand.color} onChange={(e) => save({ ...brand, color: e.target.value })} aria-label="Cor da marca" style={{ width: 22, height: 22, border: 0, background: "none", padding: 0, marginLeft: 8 }} title="Cor da marca" />
               {brand.placeholder && <span className="chip">Marca de exemplo</span>}
             </div>
           </div>
@@ -124,10 +124,10 @@ export default function BrandPage() {
           <div className="section-title"><h2>{g}</h2></div>
           <div className="kv">
             {BRAND_FIELDS.filter((f) => f.group === g).map((f) => (
-              <div key={f.key} style={{ display: "contents" }}>
+              <Fragment key={f.key}>
                 <div className="k">{f.label.replace(/ \(.*\)$/, "")}</div>
                 <div className="v"><AutoText value={fieldValue(brand, f.key)} editable placeholder={f.label} onCommit={(v) => save(setField(brand, f.key, v))} /></div>
-              </div>
+              </Fragment>
             ))}
           </div>
         </div>
