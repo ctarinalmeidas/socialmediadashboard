@@ -44,6 +44,7 @@ export default function BrandPage() {
   const logoRef = useRef<HTMLInputElement>(null);
   const [auto, setAuto] = useState(false);
   useEffect(() => { const q = new URLSearchParams(location.search); if (q.get("nova")) setCreating(true); if (q.get("pesquisar")) setAuto(true); }, []);
+  useEffect(() => { if (!location.hash) return; const t = setTimeout(() => document.querySelector(location.hash)?.scrollIntoView({ behavior: "smooth", block: "start" }), 500); return () => clearTimeout(t); }, []);
 
   if (!brand) {
     return (

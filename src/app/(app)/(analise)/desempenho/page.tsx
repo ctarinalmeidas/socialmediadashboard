@@ -8,6 +8,7 @@ import { Modal, Seg } from "@/components/ui";
 import { Lines } from "@/components/charts";
 import { Breakdown, Columns, GroupBars, Heatmap, KpiGrid, PlatformTable, Placeholder, PostTiles } from "@/components/analytics";
 import { PlatformIcon } from "@/components/platform-icon";
+import { InstagramDiagnosis, ProfileAudit } from "@/components/audit";
 import { addDays, dayMonth, today, uid } from "@/lib/format";
 import { analyse, change, insights } from "@/lib/analytics";
 import { fmt, pct, PLATFORM_COLOR } from "@/lib/metrics";
@@ -54,6 +55,7 @@ export default function PerformancePage() {
   const posts = useMemo(() => [...db.posts, ...publicAsPosts(db.competitor_posts, brandId, db.posts)], [db.posts, db.competitor_posts, brandId]);
   const a = useMemo(() => analyse(posts, db.stats, { brandId, from, to, platform: plat || undefined }), [posts, db.stats, brandId, from, to, plat]);
   const ins = useMemo(() => insights(a, brand), [a, brand]);
+  const ig = useMemo(() => analyse(posts, db.stats, { brandId, from, to, platform: "Instagram" }), [posts, db.stats, brandId, from, to]);
   const plats = [...new Set([...db.posts.filter((p) => brandId === "all" || p.brand_id === brandId).flatMap((p) => p.platforms), ...db.stats.filter((s) => brandId === "all" || s.brand_id === brandId).map((s) => s.platform)])];
   const bl = a.buckets.map((b) => (b.from === b.to ? dayMonth(b.from) : `${dayMonth(b.from)} a ${dayMonth(b.to)}`));
   const chart = metric === "followers" ? a.newFollowers : a.spark[metric];
@@ -96,6 +98,18 @@ export default function PerformancePage() {
           { label: "Publicações", value: String(a.now.posts), change: change(a.now.posts, a.before.posts), spark: a.spark.posts },
         ])} />
       </div>
+
+      <div className="card pad">
+        <div className="section-title"><h2>Auditoria do perfil</h2><span className="tiny muted">{plat || "todas as redes"} · {range} dias contra os {range} anteriores</span></div>
+        <ProfileAudit a={a} days={Number(range)} />
+      </div>
+
+      {(!plat || plat === "Instagram") && (
+        <div className="card pad">
+          <div className="section-title"><h2>Diagnóstico de crescimento no Instagram</h2><span className="tiny muted">onde está a travar</span></div>
+          <InstagramDiagnosis ig={ig} brand={brand} days={Number(range)} />
+        </div>
+      )}
 
       <div className="grid report-editor">
         <div className="card pad">

@@ -71,13 +71,44 @@ export interface Brand {
   connections: Connection[];
   /** País do mercado (ISO, ex.: PT) para concorrentes e tendências */
   country: string;
+  /** Estratégia: objetivo principal e secundário, o ângulo para ganhar, redes em foco e ritmo semanal. */
+  objective?: string;
+  objective2?: string;
+  wedge?: string;
+  channels?: ChannelPlan[];
+  rhythm?: RhythmSlot[];
+  /** Percentagem do calendário deixada livre para conteúdo reativo. */
+  reactive?: number;
   placeholder: boolean;
   created_at: string;
 }
 
 export interface VoiceTrait { id: string; trait: string; description: string; example: string }
 export interface PillarDetail { name: string; description: string; share: number | null; examples: string }
-export interface Persona { id: string; name: string; age: string; description: string; needs: string; pains: string; channels: string }
+export interface Persona {
+  id: string; name: string; age: string; description: string;
+  /** O que deseja (o resultado) */
+  needs: string;
+  /** O que o impede */
+  pains: string;
+  /** Onde está e em que modo */
+  channels: string;
+  /** Quem decide a compra, quem segue e partilha, ou os dois */
+  role?: "" | "decide" | "segue" | "ambos";
+  /** O que está a tentar conseguir (trabalho a fazer) */
+  job?: string;
+  objections?: string;
+  beliefs?: string;
+  level?: "" | "iniciante" | "intermédio" | "especialista";
+  /** Frases reais do público, uma por linha */
+  language?: string;
+  /** De onde vêm as frases (comentários, avaliações, reuniões…) */
+  source?: string;
+  /** confirmado = com fonte; vazio = hipótese por validar */
+  evidence?: "" | "confirmado";
+}
+export interface ChannelPlan { platform: string; role: "foco" | "manter" | "fora"; perWeek: number | null; why: string }
+export interface RhythmSlot { id: string; day: number; platform: string; pillar: string; format: string; series: string }
 export interface JourneyStage { stage: string; goal: string; content: string; channels: string; kpi: string }
 
 /** Concorrente acompanhado por marca. */

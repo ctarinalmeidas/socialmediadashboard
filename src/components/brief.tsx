@@ -1,4 +1,5 @@
 "use client";
+import { CAPTION_RULES, checkCaption } from "@/lib/caption-check";
 import { useEffect, useRef, useState } from "react";
 import { Bookmark, Heart, MessageCircle, Plus, Send, Trash2, Upload, Star } from "lucide-react";
 import { Media, RichLine } from "./ui";
@@ -10,10 +11,10 @@ import type { Brand, Comment, Post, Project, Variant, Version } from "@/lib/type
 
 /** Texto que se edita no sítio (como nas Notas), ou só se lê. */
 export function AutoText({
-  value, onCommit, editable, placeholder, className, style, rich,
+  value, onCommit, editable, placeholder, className, style, rich, label,
 }: {
   value: string; onCommit: (v: string) => void; editable: boolean; placeholder?: string;
-  className?: string; style?: React.CSSProperties; rich?: boolean;
+  className?: string; style?: React.CSSProperties; rich?: boolean; label?: string;
 }) {
   const [v, setV] = useState(value);
   const [editing, setEditing] = useState(false);
@@ -26,7 +27,7 @@ export function AutoText({
   useEffect(() => { if (editing) ref.current?.focus(); }, [editing]);
   if (editable && rich && !editing && value) {
     return (
-      <span className={`pre inline-input ${className ?? ""}`} style={{ ...style, display: "block", cursor: "text" }} tabIndex={0}
+      <span className={`pre inline-input ${className ?? ""}`} style={{ ...style, display: "block", cursor: "text" }} tabIndex={0} role="button" aria-label={`Editar: ${label ?? placeholder ?? ""}`}
         onClick={() => setEditing(true)} onFocus={() => setEditing(true)}>
         <RichLine text={value} />
       </span>
@@ -44,6 +45,7 @@ export function AutoText({
       style={style}
       value={v}
       placeholder={placeholder}
+      aria-label={label ?? placeholder}
       onChange={(e) => setV(e.target.value)}
       onBlur={() => { setEditing(false); if (v !== value) onCommit(v); }}
     />
@@ -68,7 +70,7 @@ export function DateChip({ post }: { post: Post }) {
 const CAPTION_LIMIT: Record<string, number> = { Instagram: 2200, Facebook: 63206, TikTok: 4000, LinkedIn: 3000, YouTube: 5000, Pinterest: 500 };
 
 /** Legenda da rede escolhida. Por defeito é a mesma em todas as redes; pode ter uma versão só para esta rede. */
-export function CaptionEditor({ post, net, editable, onPatch }: { post: Post; net: string; editable: boolean; onPatch: (p: Partial<Post>) => void }) {
+export function CaptionEditor({ post, net, editable, onPatch, assist }: { post: Post; net: string; editable: boolean; onPatch: (p: Partial<Post>) => void; assist?: (current: string, apply: (caption: string, hashtags: string) => void) => React.ReactNode }) {
   const platforms = post.platforms.length ? post.platforms : [net];
   const v = variantOf(post, net);
   const own = v.own;
@@ -79,10 +81,14 @@ export function CaptionEditor({ post, net, editable, onPatch }: { post: Post; ne
   const limit = CAPTION_LIMIT[net];
   const len = (caption + (hashtags ? " " + hashtags : "")).length;
   const multi = platforms.length > 1;
+  const checks = checkCaption(caption, hashtags, net);
+  const issues = checks.filter((c) => !c.ok);
+  const apply = (c: string, h: string) => (own ? setOwn({ caption: c, hashtags: h }) : onPatch({ caption: c, hashtags: h }));
   return (
     <div className="cap-card">
       <div className="cap-head">
         <h3>Legenda</h3>
+        {editable && assist?.(caption, apply)}
         <span className="spacer" />
         {multi && (
           <div className="cap-scope" role="radiogroup" aria-label="Que legenda usar">
@@ -106,6 +112,13 @@ export function CaptionEditor({ post, net, editable, onPatch }: { post: Post; ne
         <span className="spacer" />
         {limit ? <span>{len.toLocaleString("pt-PT")} / {limit.toLocaleString("pt-PT")}</span> : null}
       </div>
+      {checks.length > 0 && (
+        <details className="cap-check">
+          <summary>{issues.length ? `${issues.length} ${issues.length === 1 ? "sugestão" : "sugestões"} para o ${net}` : `Legenda pronta para o ${net}`}</summary>
+          <ul>{checks.map((c) => <li key={c.text} className={c.ok ? "ok" : "no"}><span aria-hidden>{c.ok ? "✓" : "•"}</span> {c.text}</li>)}</ul>
+          <span className="tiny muted">{CAPTION_RULES[net]?.note}</span>
+        </details>
+      )}
     </div>
   );
 }
@@ -187,7 +200,7 @@ export function References({ post, editable, onPatch, upload }: { post: Post; ed
 }
 
 /** O briefing completo. À esquerda o que inspira (referências e legenda), à direita o guia para o designer. */
-export function Brief({ post, editable, onPatch, upload, net }: { post: Post; brand?: Brand; editable: boolean; onPatch: (p: Partial<Post>) => void; upload?: (f: File) => Promise<string>; net?: string }) {
+export function Brief({ post, editable, onPatch, upload, net, assist }: { post: Post; brand?: Brand; editable: boolean; onPatch: (p: Partial<Post>) => void; upload?: (f: File) => Promise<string>; net?: string; assist?: (net: string, current: string, apply: (caption: string, hashtags: string) => void) => React.ReactNode }) {
   const video = isVideo(post);
   const platforms = post.platforms.length ? post.platforms : [];
   const cur = net && platforms.includes(net) ? net : platforms[0] ?? "Instagram";
@@ -199,7 +212,7 @@ export function Brief({ post, editable, onPatch, upload, net }: { post: Post; br
       <div className="brief-grid">
         <div className="col" style={{ gap: 18 }}>
           <References post={post} editable={editable} onPatch={onPatch} upload={upload} />
-          <CaptionEditor post={post} net={cur} editable={editable} onPatch={onPatch} />
+          <CaptionEditor post={post} net={cur} editable={editable} onPatch={onPatch} assist={assist ? (c, a) => assist(cur, c, a) : undefined} />
         </div>
         <div className="col brief-guide">
           <section>

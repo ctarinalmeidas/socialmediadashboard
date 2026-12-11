@@ -12,6 +12,7 @@ import type { Approval, Post } from "@/lib/types";
 import { useRemindClient, useSendForApproval, useTeamDecide } from "@/lib/send-approval";
 import { keyDatesBetween } from "@/lib/key-dates";
 import { IdeaBank } from "@/components/ideas";
+import { RhythmGaps } from "@/components/rhythm-gaps";
 import { DecisionBox } from "@/components/decision";
 import { ShareButton } from "@/components/share-button";
 import { BellRing, MessageCircle, Send, Sparkles } from "lucide-react";
@@ -161,6 +162,7 @@ export default function CalendarPage() {
         <MonthView cursor={cursor} setCursor={setCursor} posts={visiblePosts} onCreate={createOn} showDates={showDates} />
       )}
 
+      {brandId !== "all" && <RhythmGaps brandId={brandId} />}
       {brandId !== "all" && <IdeaBank brandId={brandId} />}
 
       {undated.length > 0 && (

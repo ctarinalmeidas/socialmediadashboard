@@ -6,6 +6,7 @@ import { useStore } from "@/lib/store";
 import { AutoText } from "./brief";
 import { PillarsSection } from "./brand-strategy";
 import { GoalsSection, KickoffChecklist } from "./goals";
+import { ChannelStrategy, RhythmPlanner } from "./strategy-builder";
 import { Placeholder } from "./analytics";
 import { analyse, insights } from "@/lib/analytics";
 import { publicAsPosts } from "@/lib/public-posts";
@@ -84,6 +85,8 @@ export function StrategyHub({ brand, save }: { brand: Brand; save: (b: Brand) =>
         </Link>
       </div>
 
+      <ChannelStrategy brand={brand} save={save} />
+
       <GoalsSection brand={brand} />
 
       <div className="grid g2" style={{ alignItems: "start" }}>
@@ -111,6 +114,8 @@ export function StrategyHub({ brand, save }: { brand: Brand; save: (b: Brand) =>
       </div>
 
       <PillarsSection brand={brand} save={save} />
+
+      <RhythmPlanner brand={brand} save={save} />
 
       <div className="grid g2" style={{ alignItems: "start" }}>
         <div className="card pad">
