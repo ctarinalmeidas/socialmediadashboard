@@ -8,7 +8,7 @@ import { ClientPostCard } from "@/components/client-card";
 import { variantOf } from "@/lib/posts";
 import { NetSwitch } from "@/components/network-preview";
 import { Brief, Conversation, DateChip, FormatLine, VersionsPanel } from "@/components/brief";
-import { BrandAvatar, Media, Seg, StatusChip } from "@/components/ui";
+import { BrandAvatar, ConfirmButton, Media, Seg, StatusChip } from "@/components/ui";
 import { daysUntil, dayMonth, longDate, weekLabel, weekStart } from "@/lib/format";
 import type { Post } from "@/lib/types";
 
@@ -129,6 +129,11 @@ function ClientCalendar({ data, api, refresh }: ViewProps) {
         <label className="row small muted" style={{ cursor: "pointer" }}>
           <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> Só o que falta aprovar
         </label>
+        {waiting.length > 1 && (
+          <ConfirmButton className="btn sm" confirmLabel={`Aprovar as ${waiting.length}? Toque de novo`} onConfirm={async () => { for (const p of waiting) await api.decide(p.id, "ok", "", name); refresh(); }}>
+            Aprovar todas ({waiting.length})
+          </ConfirmButton>
+        )}
       </div>
       <div className="card">
         {list.length === 0 && <div className="empty"><h3>Está tudo em dia</h3><p>Não há publicações à espera da sua aprovação.</p></div>}
@@ -240,7 +245,7 @@ function CreativeView({ data, api, refresh }: ViewProps) {
                 {posts.map((p) => {
                   const v = data.versions.filter((x) => x.post_id === p.id).sort((a, b) => b.n - a.n)[0];
                   return (
-                    <tr key={p.id} className="post" onClick={() => choose(p.id)}>
+                    <tr key={p.id} className="post" role="link" tabIndex={0} aria-label={`Abrir “${p.title}”`} onClick={() => choose(p.id)} onKeyDown={(e) => e.key === "Enter" && choose(p.id)}>
                       <td style={{ width: 130 }}><b>{longDate(p.date)}</b><div className="muted small">{p.time}</div></td>
                       <td>
                         <div className="row" style={{ gap: 14 }}>

@@ -18,4 +18,6 @@
 - Pré-visualização por rede: `src/components/network-preview.tsx` (`NetworkPreview`, `NetSwitch`). Um só seletor de rede por página.
 - Marca = arquivo + estratégia: separadores Estratégia (`brand-hub.tsx`, ligada a desempenho, concorrentes e calendário), Ficha da marca, Ligações. Concorrentes têm página própria (`/concorrentes`).
 - Sem dados, as páginas de análise mostram lugares reservados (`<Placeholder>`), nunca números inventados.
+- Fluxo de agência (ver `docs/auditoria-fluxo.md`): arranque da marca e objetivos/KPIs em Marca > Estratégia (`goals.tsx`, guardados em `projects` e `goals`); banco de ideias e datas-chave de Portugal no calendário (`ideas.tsx`, `src/lib/key-dates.ts`); envio em lote e lembretes em `send-approval.ts`; notas internas (`comments.internal`) nunca saem nos links partilhados.
+- Acessibilidade: tudo o que se clica é botão ou link (ou tem `role`, `tabIndex` e Enter), botões só com ícone têm `aria-label`, diálogos levam o foco, `prefers-reduced-motion` respeitado, texto com contraste de pelo menos 4,5:1.
 - Navegação: entra-se pela escolha da marca. Sem página de estratégia nem de links partilhados: partilha-se cada página com `<ShareButton>`; as aprovações vivem no calendário.

@@ -5,6 +5,7 @@ import { ArrowUpRight, BarChart3, CalendarDays, Users } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { AutoText } from "./brief";
 import { PillarsSection } from "./brand-strategy";
+import { GoalsSection, KickoffChecklist } from "./goals";
 import { Placeholder } from "./analytics";
 import { analyse, insights } from "@/lib/analytics";
 import { publicAsPosts } from "@/lib/public-posts";
@@ -55,8 +56,10 @@ export function StrategyHub({ brand, save }: { brand: Brand; save: (b: Brand) =>
   const working = [...(panorama?.working ?? []).map((x) => ({ t: x.title, src: "Panorama" })), ...ins.well.slice(0, 3).map((t) => ({ t, src: "Desempenho" }))];
   const notWorking = [...(panorama?.not_working ?? []).map((x) => ({ t: x.title, src: "Panorama" })), ...ins.bad.slice(0, 3).map((t) => ({ t, src: "Desempenho" }))];
 
+  const plan = PLAN.filter((k) => k !== "goals" || fieldValue(brand, "goals"));
   return (
     <div className="col" style={{ gap: 16 }}>
+      <KickoffChecklist brand={brand} />
       <div className="hub-cards">
         <Link href="/desempenho" className="hub-card">
           <span className="hub-ic"><BarChart3 /></span>
@@ -81,6 +84,8 @@ export function StrategyHub({ brand, save }: { brand: Brand; save: (b: Brand) =>
         </Link>
       </div>
 
+      <GoalsSection brand={brand} />
+
       <div className="grid g2" style={{ alignItems: "start" }}>
         <div className="card pad col" style={{ gap: 10 }}>
           <div className="section-title"><h2>O que está a funcionar</h2></div>
@@ -102,7 +107,7 @@ export function StrategyHub({ brand, save }: { brand: Brand; save: (b: Brand) =>
 
       <div className="card pad">
         <div className="section-title"><h2>Plano de comunicação</h2><span className="tiny muted">o que decidimos para esta marca</span></div>
-        <div className="kv">{PLAN.map((k) => <Field key={k} brand={brand} k={k} save={save} />)}</div>
+        <div className="kv">{plan.map((k) => <Field key={k} brand={brand} k={k} save={save} />)}</div>
       </div>
 
       <PillarsSection brand={brand} save={save} />

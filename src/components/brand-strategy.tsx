@@ -32,7 +32,7 @@ export function VoiceSection({ brand, save }: P) {
         <div className="grid g3">
           {traits.map((t) => (
             <div key={t.id} className="card pad col" style={{ gap: 8 }}>
-              <div className="row"><input className="inline-input trait-name" defaultValue={t.trait} key={t.id + t.trait} placeholder="Traço" onBlur={(e) => e.target.value !== t.trait && patch(t.id, { trait: e.target.value })} /><ConfirmButton className="btn ghost sm icon-btn" confirmLabel="Apagar?" onConfirm={() => set(traits.filter((x) => x.id !== t.id))}><Trash2 /></ConfirmButton></div>
+              <div className="row"><input className="inline-input trait-name" defaultValue={t.trait} key={t.id + t.trait} placeholder="Traço" onBlur={(e) => e.target.value !== t.trait && patch(t.id, { trait: e.target.value })} /><ConfirmButton className="btn ghost sm icon-btn" label="Apagar" confirmLabel="Apagar?" onConfirm={() => set(traits.filter((x) => x.id !== t.id))}><Trash2 /></ConfirmButton></div>
               <T value={t.description} placeholder="O que significa na prática" onCommit={(description) => patch(t.id, { description })} />
               <div className="quote"><T value={t.example} placeholder="Exemplo de frase" onCommit={(example) => patch(t.id, { example })} /></div>
             </div>
@@ -94,7 +94,7 @@ export function PillarsSection({ brand, save }: P) {
             <div key={name} className="card pad col" style={{ gap: 8 }}>
               <div className="row"><input className="inline-input trait-name" defaultValue={name} key={name} onBlur={(e) => rename(name, e.target.value)} aria-label="Nome do pilar" />
                 <label className="row tiny muted" style={{ gap: 4 }}><input className="input share" inputMode="numeric" defaultValue={d.share ?? ""} key={name + d.share} onBlur={(e) => patch(name, { share: e.target.value === "" ? null : Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} />%</label>
-                <ConfirmButton className="btn ghost sm icon-btn" confirmLabel="Apagar?" onConfirm={() => save({ ...brand, pillars: brand.pillars.filter((x) => x !== name), pillar_details: details.filter((x) => x.name !== name) })}><Trash2 /></ConfirmButton>
+                <ConfirmButton className="btn ghost sm icon-btn" label="Apagar" confirmLabel="Apagar?" onConfirm={() => save({ ...brand, pillars: brand.pillars.filter((x) => x !== name), pillar_details: details.filter((x) => x.name !== name) })}><Trash2 /></ConfirmButton>
               </div>
               <T value={d.description} placeholder="O que entra neste pilar e porquê" onCommit={(description) => patch(name, { description })} />
               <span className="tiny muted">Exemplos</span>
@@ -133,7 +133,7 @@ export function AudienceSection({ brand, save }: P) {
                 <input className="inline-input trait-name" defaultValue={x.name} key={x.id + x.name} placeholder="Nome da persona" onBlur={(e) => e.target.value !== x.name && patch(x.id, { name: e.target.value })} />
                 <input className="inline-input small muted" defaultValue={x.age} key={x.id + x.age} placeholder="Idade" onBlur={(e) => e.target.value !== x.age && patch(x.id, { age: e.target.value })} />
               </div>
-              <ConfirmButton className="btn ghost sm icon-btn" confirmLabel="Apagar?" onConfirm={() => set(list.filter((y) => y.id !== x.id))}><Trash2 /></ConfirmButton>
+              <ConfirmButton className="btn ghost sm icon-btn" label="Apagar" confirmLabel="Apagar?" onConfirm={() => set(list.filter((y) => y.id !== x.id))}><Trash2 /></ConfirmButton>
             </div>
             <T value={x.description} placeholder="Quem é" onCommit={(description) => patch(x.id, { description })} />
             <div className="kv2">
@@ -284,7 +284,7 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
               {c.sync_error && <span className="tiny" style={{ color: "var(--rose-ink)" }}>{c.sync_error}</span>}
               <div className="row" style={{ justifyContent: "space-between" }}>
                 <span className="tiny muted">{db.competitor_posts.filter((p) => p.competitor_id === c.id).length} publicações</span>
-                <span onClick={(e) => e.stopPropagation()}><ConfirmButton className="btn ghost sm icon-btn" confirmLabel="Remover?" onConfirm={() => { db.competitor_posts.filter((p) => p.competitor_id === c.id).forEach((p) => remove("competitor_posts", p.id)); remove("competitors", c.id); }}><Trash2 /></ConfirmButton></span>
+                <span onClick={(e) => e.stopPropagation()}><ConfirmButton className="btn ghost sm icon-btn" label="Remover" confirmLabel="Remover?" onConfirm={() => { db.competitor_posts.filter((p) => p.competitor_id === c.id).forEach((p) => remove("competitor_posts", p.id)); remove("competitors", c.id); }}><Trash2 /></ConfirmButton></span>
               </div>
             </div>
           ))}

@@ -9,10 +9,12 @@ import { addDays, dayMonth, daysUntil, monthName, parseDate, today, toISODate, u
 import { coverOf } from "@/lib/posts";
 import { emptyPost } from "@/lib/seed";
 import type { Approval, Post } from "@/lib/types";
-import { useSendForApproval, useTeamDecide } from "@/lib/send-approval";
+import { useRemindClient, useSendForApproval, useTeamDecide } from "@/lib/send-approval";
+import { keyDatesBetween } from "@/lib/key-dates";
+import { IdeaBank } from "@/components/ideas";
 import { DecisionBox } from "@/components/decision";
 import { ShareButton } from "@/components/share-button";
-import { MessageCircle, Send } from "lucide-react";
+import { BellRing, MessageCircle, Send, Sparkles } from "lucide-react";
 
 
 type Filter = "todas" | "espera" | "alteracoes" | "rejeitadas";
@@ -35,6 +37,11 @@ export default function CalendarPage() {
   const [filter, setFilter] = useState<Filter>("todas");
   const [view, setView] = useState<"lista" | "mes">("lista");
   const [past, setPast] = useState(false);
+  const [batch, setBatch] = useState(false);
+  const [showDates, setShowDates] = useState(true);
+  const remind = useRemindClient();
+  const waiting = visiblePosts.filter((p) => p.status === "Para aprovação");
+  const ready = visiblePosts.filter((p) => BEFORE.includes(p.status) && p.date >= today()).sort((a, b) => a.date.localeCompare(b.date));
   const [cursor, setCursor] = useState(() => {
     const t = parseDate(today());
     return new Date(t.getFullYear(), t.getMonth(), 1);
@@ -85,6 +92,19 @@ export default function CalendarPage() {
           ]}
         />
       </div>
+
+      <div className="row wrap" style={{ gap: 8 }}>
+        {brandId !== "all" && ready.length > 0 && (
+          <button className="btn sm" onClick={() => setBatch(!batch)} aria-expanded={batch}><Send /> Enviar várias ao cliente</button>
+        )}
+        {brandId !== "all" && waiting.length > 0 && (
+          <button className="btn sm" onClick={() => remind(waiting)}><BellRing /> Lembrar cliente · {waiting.length}</button>
+        )}
+        <label className="row small muted" style={{ cursor: "pointer", gap: 6 }}>
+          <input type="checkbox" checked={showDates} onChange={(e) => setShowDates(e.target.checked)} /> Datas-chave
+        </label>
+      </div>
+      {batch && <BatchSend posts={ready} onDone={() => setBatch(false)} send={send.many} />}
 
       {view === "lista" && (
         <div className="row wrap" style={{ gap: 8 }}>
@@ -138,12 +158,14 @@ export default function CalendarPage() {
           )}
         </div>
       ) : (
-        <MonthView cursor={cursor} setCursor={setCursor} posts={visiblePosts} onCreate={createOn} />
+        <MonthView cursor={cursor} setCursor={setCursor} posts={visiblePosts} onCreate={createOn} showDates={showDates} />
       )}
+
+      {brandId !== "all" && <IdeaBank brandId={brandId} />}
 
       {undated.length > 0 && (
         <div className="card pad">
-          <div className="section-title"><h2>Sem data</h2><span className="muted small">{undated.length}</span></div>
+          <div className="section-title"><h2>Publicações sem data</h2><span className="muted small">{undated.length}</span></div>
           {undated.map((p) => (
             <button key={p.id} className="ev" onClick={() => router.push(`/publicacao/${p.id}`)}>
               <span className="dot" style={{ background: brandOf(p.brand_id)?.color }} /> <span className="t">{p.title}</span>
@@ -158,7 +180,12 @@ export default function CalendarPage() {
     return (
       <Fragment key={week}>
         <tr className="week">
-          <td colSpan={5}>{weekLabel(week)}</td>
+          <td colSpan={5}>
+            {weekLabel(week)}
+            {showDates && keyDatesBetween(week, addDays(week, 6)).map((k) => (
+              <span key={k.date + k.name} className="key-date"><Sparkles aria-hidden /> {k.name} · {dayMonth(k.date)}</span>
+            ))}
+          </td>
         </tr>
         {posts.map((p) => {
           const d = parseDate(p.date);
@@ -206,12 +233,13 @@ export default function CalendarPage() {
   }
 }
 
-function MonthView({ cursor, setCursor, posts, onCreate }: { cursor: Date; setCursor: (d: Date) => void; posts: Post[]; onCreate: (d: string) => void }) {
+function MonthView({ cursor, setCursor, posts, onCreate, showDates }: { cursor: Date; setCursor: (d: Date) => void; posts: Post[]; onCreate: (d: string) => void; showDates: boolean }) {
   const router = useRouter();
   const { brandOf } = useStore();
   const start = weekStart(toISODate(cursor));
   const days = Array.from({ length: 42 }, (_, i) => addDays(start, i));
   const t = today();
+  const keys = showDates ? keyDatesBetween(days[0], days[41]) : [];
   return (
     <div className="col" style={{ gap: 12 }}>
       <div className="row">
@@ -227,10 +255,11 @@ function MonthView({ cursor, setCursor, posts, onCreate }: { cursor: Date; setCu
           const out = parseDate(d).getMonth() !== cursor.getMonth();
           const list = posts.filter((p) => p.date === d);
           return (
-            <div key={d} className={`cell ${out ? "out" : ""} ${d === t ? "today" : ""}`} onClick={() => onCreate(d)} title="Clicar para criar uma publicação neste dia">
-              <span className="n">{parseDate(d).getDate()}</span>
+            <div key={d} className={`cell ${out ? "out" : ""} ${d === t ? "today" : ""}`}>
+              <button className="n cell-add" onClick={() => onCreate(d)} aria-label={`Criar publicação a ${dayMonth(d)}`} title="Criar uma publicação neste dia">{parseDate(d).getDate()}</button>
+              {keys.filter((k) => k.date === d).map((k) => <span key={k.name} className={`key-date sm k-${k.kind}`} title={`${k.name} (${k.kind})`}>{k.name}</span>)}
               {list.map((p) => (
-                <button key={p.id} className="ev" onClick={(e) => { e.stopPropagation(); router.push(`/publicacao/${p.id}`); }}>
+                <button key={p.id} className="ev" onClick={() => router.push(`/publicacao/${p.id}`)}>
                   <span className="dot" style={{ background: brandOf(p.brand_id)?.color }} />
                   <span className="t">{p.time && <b>{p.time} </b>}{p.title}</span>
                 </button>
@@ -268,5 +297,35 @@ function ApprovalCell({ post, comments, onSend, onDecide, onOpen }: { post: Post
         <button className="row tiny muted linklike" onClick={onOpen}><MessageCircle size={13} /> {comments} {comments === 1 ? "comentário" : "comentários"}</button>
       )}
     </div>
+  );
+}
+
+function BatchSend({ posts, send, onDone }: { posts: Post[]; send: (l: Post[], by?: string) => Promise<void>; onDone: () => void }) {
+  const [sel, setSel] = useState<Set<string>>(() => new Set((posts.some((p) => p.status === "Revisão interna") ? posts.filter((p) => p.status === "Revisão interna") : posts).map((p) => p.id)));
+  const [by, setBy] = useState(addDays(today(), 2));
+  const chosen = posts.filter((p) => sel.has(p.id));
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  return (
+    <section className="card pad col" style={{ gap: 12 }} aria-labelledby="batch-h">
+      <div className="section-title"><h2 id="batch-h">Enviar várias ao cliente</h2><span className="muted small">Um só link e uma só mensagem</span></div>
+      <ul className="batch-list">
+        {posts.map((p) => (
+          <li key={p.id}>
+            <label className="row" style={{ gap: 10, cursor: "pointer", flex: 1 }}>
+              <input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} />
+              <span className="small muted" style={{ width: 110, whiteSpace: "nowrap" }}>{dayMonth(p.date)}</span>
+              <span className="ellipsis" style={{ flex: 1 }}>{p.title || "Sem título"}</span>
+              <StatusChip status={p.status} />
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="row wrap" style={{ gap: 10 }}>
+        <label className="row small" style={{ gap: 8 }}><span className="muted">Responder até</span><input type="date" className="input sm" style={{ width: "auto" }} value={by} onChange={(e) => setBy(e.target.value)} /></label>
+        <span className="spacer" />
+        <button className="btn ghost sm" onClick={onDone}>Cancelar</button>
+        <button className="btn primary sm" disabled={!chosen.length} onClick={async () => { await send(chosen, by); onDone(); }}><Send /> Enviar {chosen.length} ao cliente</button>
+      </div>
+    </section>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, ExternalLink, Plus, RefreshCw } from "lucide-react";
+import { ArrowUpRight, ExternalLink, Lightbulb, Plus, RefreshCw } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, LIVE_HINT, postApi } from "@/lib/api-client";
 import { Media } from "./ui";
@@ -125,6 +125,11 @@ export function Panorama({ brand }: { brand: Brand }) {
           {latest.data.ideas.map((it, i) => (
             <div key={i} className="idea-row">
               <div className="col" style={{ gap: 2, flex: 1 }}><b className="small">{it.title}</b><span className="small muted">{it.detail}</span></div>
+              {db.ideas.some((x) => x.brand_id === brand.id && x.title === it.title) ? (
+                <span className="tiny muted">No banco de ideias</span>
+              ) : (
+                <button className="btn sm ghost" onClick={() => { upsert("ideas", { id: uid("i_"), brand_id: brand.id, title: it.title, source: "Claude", pillar: "", format: "", link: "", notes: it.detail, used: false, created_at: new Date().toISOString() }); toast("Guardada no banco de ideias do calendário."); }}><Lightbulb /> Guardar ideia</button>
+              )}
               <button className="btn sm ghost" onClick={() => toPost(it)}><Plus /> Pôr no calendário</button>
             </div>
           ))}

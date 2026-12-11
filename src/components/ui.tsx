@@ -1,7 +1,7 @@
 "use client";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { STATUS_TONE } from "@/lib/constants";
 import { safeUrl } from "@/lib/format";
 import type { Brand, PostStatus } from "@/lib/types";
@@ -69,7 +69,22 @@ export function Media({
   );
 }
 
+/** Leva o foco para dentro de um diálogo ao abrir e devolve-o ao elemento anterior ao fechar. */
+function useDialogFocus() {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    const el = ref.current;
+    const first = el?.querySelector<HTMLElement>("input, select, textarea, [contenteditable=true]") ?? el;
+    first?.focus({ preventScroll: true });
+    return () => prev?.focus?.({ preventScroll: true });
+  }, []);
+  return ref;
+}
+
 export function Sheet({ title, onClose, children, actions }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; actions?: React.ReactNode }) {
+  const ref = useDialogFocus() as React.RefObject<HTMLElement>;
+  const titleId = useId();
   useEffect(() => {
     const fn = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", fn);
@@ -78,9 +93,9 @@ export function Sheet({ title, onClose, children, actions }: { title: React.Reac
   return createPortal(
     <>
       <div className="scrim" onClick={onClose} />
-      <aside className="sheet" role="dialog" aria-modal="true">
+      <aside className="sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref} tabIndex={-1}>
         <div className="sheet-head">
-          <h2 style={{ fontSize: 16 }}>{title}</h2>
+          <h2 id={titleId} style={{ fontSize: 16 }}>{title}</h2>
           <span className="spacer" />
           {actions}
           <button className="btn ghost icon-btn" onClick={onClose} aria-label="Fechar">
@@ -95,6 +110,7 @@ export function Sheet({ title, onClose, children, actions }: { title: React.Reac
 }
 
 export function Modal({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+  const ref = useDialogFocus();
   useEffect(() => {
     const fn = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", fn);
@@ -104,7 +120,7 @@ export function Modal({ onClose, children }: { onClose: () => void; children: Re
   return createPortal(
     <>
       <div className="scrim" onClick={onClose} />
-      <div className="modal" role="dialog" aria-modal="true">
+      <div className="modal" role="dialog" aria-modal="true" ref={ref as React.RefObject<HTMLDivElement>} tabIndex={-1}>
         {children}
       </div>
     </>,
@@ -125,12 +141,13 @@ export function Seg<T extends string>({ value, options, onChange }: { value: T; 
 }
 
 /** Botão que pede um segundo clique para confirmar (ações destrutivas). */
-export function ConfirmButton({ children, confirmLabel = "Confirmar?", onConfirm, className = "btn" }: { children: React.ReactNode; confirmLabel?: string; onConfirm: () => void; className?: string }) {
+export function ConfirmButton({ children, confirmLabel = "Confirmar?", onConfirm, className = "btn", label }: { children: React.ReactNode; confirmLabel?: string; onConfirm: () => void; className?: string; label?: string }) {
   const [armed, setArmed] = useState(false);
   const t = useRef<ReturnType<typeof setTimeout>>(undefined);
   return (
     <button
       className={className}
+      aria-label={armed ? confirmLabel : label}
       onClick={() => {
         if (armed) {
           clearTimeout(t.current);

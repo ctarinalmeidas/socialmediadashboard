@@ -140,6 +140,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="window enter">
+      <a className="skip-link" href="#conteudo">Saltar para o conteúdo</a>
       <aside className={`sidebar ${open ? "open" : ""}`}>
         <div className="logo">
           <span className="logo-mark" /> Digital Connection
@@ -147,11 +148,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <BrandSwitcher onAll={() => setPicked(false)} />
         {nav.map((g, gi) => (
           <div key={gi} className={gi ? "nav-sep" : ""}>
-            <nav className="nav">
+            <nav className="nav" aria-label={gi ? "Análise" : "Trabalho"}>
               {g.map((i) => (
-                <Link key={i.href} href={i.href} className={isActive(i) ? "active" : ""}>
+                <Link key={i.href} href={i.href} className={isActive(i) ? "active" : ""} aria-current={isActive(i) ? "page" : undefined}>
                   <i.icon /> {i.text}
-                  {"count" in i && i.count ? <span className="count">{i.count}</span> : null}
+                  {"count" in i && i.count ? <span className="count" aria-label={`${i.count} pendentes`}>{i.count}</span> : null}
                 </Link>
               ))}
             </nav>
@@ -174,9 +175,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
       {open && <div className="scrim only-mobile" onClick={() => setOpen(false)} />}
-      <main className="main">
+      <main className="main" id="conteudo" tabIndex={-1}>
         <div className="topbar">
-          <button className="btn ghost icon-btn only-mobile" onClick={() => setOpen(true)} aria-label="Menu">
+          <button className="btn ghost icon-btn only-mobile" onClick={() => setOpen(true)} aria-label="Abrir menu" aria-expanded={open}>
             <Menu />
           </button>
           <GlobalSearch />
