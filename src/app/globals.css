@@ -1204,3 +1204,18 @@ button.chip { border: 0; cursor: pointer; font: inherit; font-size: 12px; }
   .step-summary, .step > .col, .step > .research, .step > p, .step-editor { margin-left: 0; padding-left: 0; }
   .rhythm-mini { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.mix-bar { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: var(--track); }
+.mix-bar i { display: block; height: 100%; transition: width 0.4s var(--ease); }
+.mix-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.mix-legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 99px; margin-right: 4px; }
+.mix-warn { margin: 0; padding: 10px 14px 10px 28px; border-radius: var(--r-md); background: var(--peach); color: var(--peach-ink); display: flex; flex-direction: column; gap: 4px; }
+button.pill-field { font-family: inherit; color: inherit; }
+.pill-field.on { background: var(--peach); border-color: transparent; color: var(--peach-ink); }
+.ca-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.45; }
+.ca-list li { display: flex; gap: 8px; align-items: baseline; }
+.ca-list li.no > span:first-child { color: var(--peach-ink); }
+.ca-list li.ok > span:first-child { color: var(--sage-ink); }
+.score { font-weight: 650; font-size: 15px; padding: 4px 10px; border-radius: 99px; }
+.score.shi { background: var(--sage); color: var(--sage-ink); }
+.score.smid { background: var(--peach); color: var(--peach-ink); }
+.score.slo { background: var(--rose); color: var(--rose-ink); }

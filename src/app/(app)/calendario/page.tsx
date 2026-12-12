@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, ChevronLeft, ChevronRight, List } from "lucide-react";
 import { useStore } from "@/lib/store";
@@ -15,7 +15,10 @@ import { IdeaBank } from "@/components/ideas";
 import { RhythmGaps } from "@/components/rhythm-gaps";
 import { DecisionBox } from "@/components/decision";
 import { ShareButton } from "@/components/share-button";
-import { BellRing, MessageCircle, Send, Sparkles } from "lucide-react";
+import { BellRing, MessageCircle, Send, Sparkles, Wand2 } from "lucide-react";
+import { MonthPlan } from "@/components/month-plan";
+import { ContentBalance } from "@/components/content-balance";
+import { INTENT_LABEL } from "@/lib/content-mix";
 
 
 type Filter = "todas" | "espera" | "alteracoes" | "rejeitadas";
@@ -41,6 +44,8 @@ export default function CalendarPage() {
   const [batch, setBatch] = useState(false);
   const [showDates, setShowDates] = useState(true);
   const remind = useRemindClient();
+  const [planning, setPlanning] = useState(false);
+  useEffect(() => { if (new URLSearchParams(location.search).get("planear")) setPlanning(true); }, []);
   const waiting = visiblePosts.filter((p) => p.status === "Para aprovação");
   const ready = visiblePosts.filter((p) => BEFORE.includes(p.status) && p.date >= today()).sort((a, b) => a.date.localeCompare(b.date));
   const [cursor, setCursor] = useState(() => {
@@ -95,6 +100,7 @@ export default function CalendarPage() {
       </div>
 
       <div className="row wrap" style={{ gap: 8 }}>
+        {brandId !== "all" && <button className="btn primary sm" onClick={() => setPlanning(true)}><Wand2 /> Planear o mês</button>}
         {brandId !== "all" && ready.length > 0 && (
           <button className="btn sm" onClick={() => setBatch(!batch)} aria-expanded={batch}><Send /> Enviar várias ao cliente</button>
         )}
@@ -106,6 +112,8 @@ export default function CalendarPage() {
         </label>
       </div>
       {batch && <BatchSend posts={ready} onDone={() => setBatch(false)} send={send.many} />}
+      {planning && brandId !== "all" && <MonthPlan brandId={brandId} month={cursor} onClose={() => setPlanning(false)} />}
+      {brandId !== "all" && <ContentBalance brandId={brandId} month={cursor} setMonth={setCursor} />}
 
       {view === "lista" && (
         <div className="row wrap" style={{ gap: 8 }}>
@@ -209,7 +217,9 @@ export default function CalendarPage() {
                     <div className="post-title">{p.title || "Sem título"}</div>
                     <div className="row wrap" style={{ gap: 6 }}>
                       <StatusChip status={p.status} />
+                      {p.reactive && <span className="chip t-peach">Reativo</span>}
                       {p.pillar && <span className="small muted">{p.pillar}</span>}
+                      {p.intent && <span className="small muted">· {INTENT_LABEL[p.intent] ?? p.intent}</span>}
                     </div>
                   </div>
                 </div>

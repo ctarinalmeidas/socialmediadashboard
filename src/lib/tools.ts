@@ -1,5 +1,6 @@
 import { brandContext } from "./brand-context";
-import { CAPTION_RULES } from "./caption-check";
+import { CAPTION_RULES, GOALS } from "./caption-check";
+import { FORMATS } from "./constants";
 import type { Brand } from "./types";
 
 /**
@@ -97,7 +98,7 @@ export const TOOLS: Record<string, Tool> = {
       "Propõe onde a marca deve estar e com que ritmo (método de social-strategy e content-calendar):\n" +
       `- Capacidade real da equipa: ${Number(b.capacity) || 4} publicações por semana no total. Nunca passes disto.\n` +
       "- channels: cada rede com role foco (1 ou 2 no máximo), manter ou fora; perWeek para cada uma; why com a evidência (onde está o público, o que resultou, o que fazem os concorrentes).\n" +
-      "- rhythm: o esqueleto semanal das redes em foco e a manter. day: 0 = segunda … 6 = domingo; pillar tem de ser um dos pilares da marca; format (Carrossel, Reel, Imagem, Vídeo, Stories, Texto); " +
+      `- rhythm: o esqueleto semanal das redes em foco e a manter. day: 0 = segunda … 6 = domingo; pillar tem de ser um dos pilares da marca; format (um de: ${FORMATS.join(", ")}); ` +
       "series: nome de uma rubrica fixa (só em 1 ou 2 lugares; vazio nos outros). O pilar de assinatura fica nos melhores dias. Varia os formatos.\n" +
       "- reactive: percentagem a deixar livre para tendências e momentos (entre 20 e 30).\n" +
       `Pilares da marca: ${(b.brand?.pillars ?? []).join(", ") || "(sem pilares definidos)"}\n\n` + ctx(b),
@@ -146,7 +147,7 @@ export const TOOLS: Record<string, Tool> = {
       `- Deixa cerca de ${Number(b.reactive) || 20}% como lugares reativos (reactive = true, title 'Reativo: …' com o tipo de momento a apanhar, sem gancho fechado).\n` +
       "- Usa as datas-chave que encaixam na marca (não todas) e as ideias por usar do banco (idea = id da ideia usada, ou vazio).\n" +
       "- Cada item é um brief que a equipa executa sem mais conversa: title curto, hook (a primeira linha da legenda, que prende sem saudação), concept (o que mostrar, 1 a 3 frases), cta (uma só ação), why (pilar e objetivo que serve).\n" +
-      "- date no formato AAAA-MM-DD, dentro do período; time HH:MM ou vazio; platform uma das redes da marca; pillar exatamente um dos pilares.\n\n" +
+      `- date no formato AAAA-MM-DD, dentro do período; time HH:MM ou vazio; platform uma das redes da marca; format exatamente um de: ${FORMATS.join(", ")}; pillar exatamente um dos pilares (${(b.brand?.pillars ?? []).join(", ")}).\n\n` +
       `Ritmo semanal (dia 0 = segunda): ${str(b.rhythm, 3000) || "(sem ritmo definido)"}\n` +
       `Já no calendário neste período:\n${str(b.existing, 4000) || "(nada)"}\n` +
       `Datas-chave do período:\n${str(b.keyDates, 2000) || "(nenhuma)"}\n` +
@@ -178,6 +179,25 @@ export const TOOLS: Record<string, Tool> = {
         `Ficha da marca:\n${brandContext(b.brand ?? {})}`;
     },
     needs: (b) => (str(b.caption).trim() ? null : "Escreve primeiro a legenda."),
+  },
+
+  /** skills caption-writer, copywriting, ad-creative (ângulos) */
+  "copy-alternativas": {
+    effort: "medium",
+    system: "Escreves legendas no tom de voz da marca, nunca com ar de texto gerado por IA: sem emojis em excesso, sem frases feitas, sem travessões, sem promessas que a marca não pode cumprir.",
+    schema: obj({ options: arr(obj({ angle: S, caption: S, hashtags: S, why: S })), recommended: I }),
+    prompt: (b) => {
+      const platform = str(b.platform, 20) || "Instagram";
+      const rule = CAPTION_RULES[platform] ?? CAPTION_RULES.Instagram;
+      const goal = GOALS.find((g) => g.v === b.goal) ?? GOALS[0];
+      return `Escreve 3 legendas diferentes para o ${platform} (ângulos realmente diferentes: dor, desejo, prova, curiosidade, bastidores, história; não a mesma reescrita).\n` +
+        `A primeira linha tem de prender e caber em ${rule.fold} caracteres; até ${rule.tags[1]} hashtags relevantes; ${rule.links ? "links funcionam" : "links não são clicáveis, usa \"link na bio\""}. ${rule.note}\n` +
+        `Objetivo: ${goal.label}. Uma só chamada à ação, ligada a esse objetivo. A primeira linha nunca é uma saudação nem descreve a imagem.\n\n` +
+        `Publicação: ${str(b.title, 200)} · ${str(b.format, 40)} · pilar ${str(b.pillar, 60)}\nIdeia: ${str(b.concept, 800)}\nTexto nas imagens: ${str(b.slides, 1500)}\n` +
+        (str(b.caption).trim() ? `Legenda atual (para melhorar, se servir):\n${str(b.caption, 3000)}\n` : "") +
+        `\nFicha da marca:\n${brandContext(b.brand ?? {})}\n\n` +
+        "angle = nome curto do ângulo; caption = legenda completa sem hashtags; hashtags separadas por espaço (ou vazio); why = porque serve o objetivo; recommended = índice (0 a 2) da que recomendas.";
+    },
   },
 
   "copy-melhorar": {
