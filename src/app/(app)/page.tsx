@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Freshness } from "@/components/freshness";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CalendarDays, Clock, Layers, ThumbsUp } from "lucide-react";
 import { useStore } from "@/lib/store";
@@ -53,6 +54,7 @@ export default function Overview() {
           </p>
         </div>
       </div>
+      {brand && <Freshness brand={brand} />}
 
       <div className="stats-row">
         <Link href="/calendario" className="stat"><span className="s-label"><CalendarDays /> Próximos 30 dias</span><b>{next30.length}</b><span className="s-sub">{pct}% já aprovadas</span></Link>

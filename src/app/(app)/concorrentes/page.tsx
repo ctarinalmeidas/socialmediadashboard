@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Freshness } from "@/components/freshness";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { CompetitorsSection } from "@/components/brand-strategy";
@@ -29,6 +30,7 @@ export default function CompetitorsPage() {
       <div className="page-head">
         <div><h1>Análise de concorrentes</h1></div>
       </div>
+      <Freshness brand={brand} />
 
       <div className="tabs-scroll"><Seg value={view} onChange={setView} options={[{ v: "organico" as const, label: "Orgânico" }, { v: "pago" as const, label: "Paid Media" }]} /></div>
 

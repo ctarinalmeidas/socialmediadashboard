@@ -15,6 +15,8 @@ import { fmt, pct, PLATFORM_COLOR } from "@/lib/metrics";
 import { PLATFORMS } from "@/lib/constants";
 import { PillarScore } from "@/components/estrategia/advice";
 import { TopicPerformance } from "@/components/topic-performance";
+import { BeforeAfter } from "@/components/before-after";
+import { Freshness } from "@/components/freshness";
 
 function FollowersModal({ onClose }: { onClose: () => void }) {
   const { db, brandId, upsert, toast } = useStore();
@@ -74,6 +76,7 @@ export default function PerformancePage() {
         <span className="spacer" />
         <Link className="btn" href={`/relatorios?dias=${range}`}><FileText /> Relatório em PDF</Link>
       </div>
+      {brand && <Freshness brand={brand} />}
 
       <div className="row wrap">
         <Seg value={plat} onChange={setPlat} options={[{ v: "", label: "Todas" }, ...plats.map((p) => ({ v: p, label: <><PlatformIcon name={p} size={13} /> {p}</> }))]} />
@@ -101,6 +104,7 @@ export default function PerformancePage() {
         ])} />
       </div>
 
+      {brand && <BeforeAfter brand={brand} />}
       {brand && <TopicPerformance brand={brand} />}
       {brand && <PillarScore brand={brand} />}
 
