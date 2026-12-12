@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
-import { Lightbulb, Plus, Trash2 } from "lucide-react";
+import { Lightbulb, MessageSquareText, Plus, Trash2 } from "lucide-react";
+import { useTool } from "@/lib/use-tool";
+import { Pick, ToolStatus } from "./tool-ui";
 import { useStore } from "@/lib/store";
 import { ConfirmButton } from "./ui";
 import { uid } from "@/lib/format";
@@ -48,6 +50,7 @@ export function AudienceSignals({ brand, save }: { brand: Brand; save: (b: Brand
         <h2 className="sec-h" id="sinais-h">Sinais do público</h2>
         <span className="tiny muted">frases reais, tal e qual. Alimentam as ideias e as legendas.</span>
       </div>
+      <ReadComments brand={brand} onAdd={(items) => set([...items, ...list])} />
       <form className="card pad signal-add" onSubmit={add} aria-label="Acrescentar sinal">
         <label className="sr-only" htmlFor="sg-kind">Tipo</label>
         <select id="sg-kind" className="input" value={kind} onChange={(e) => setKind(e.target.value as SignalKind)}>
@@ -97,5 +100,50 @@ export function AudienceSignals({ brand, save }: { brand: Brand; save: (b: Brand
         </div>
       )}
     </section>
+  );
+}
+
+type Read = { items: { kind: SignalKind; text: string; count: number; segment: string }[]; themes: string[] };
+const flat = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/**
+ * Ler comentários (skill customer-research): cola-se um lote de comentários, mensagens ou avaliações
+ * e o Claude separa-os em dúvidas, objeções, pedidos, elogios e queixas. Só ficam as frases que
+ * existem mesmo no texto colado (verificado aqui), para nunca entrar um sinal inventado.
+ */
+function ReadComments({ brand, onAdd }: { brand: Brand; onAdd: (s: AudienceSignal[]) => void }) {
+  const { toast } = useStore();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [source, setSource] = useState("Comentários do Instagram");
+  const t = useTool<Read>("sinais");
+  const segments = (brand.personas ?? []).filter((p) => p.name);
+  const src = flat(text);
+  const real = (t.data?.items ?? []).filter((i) => i.text.trim() && src.includes(flat(i.text)));
+  const dropped = (t.data?.items.length ?? 0) - real.length;
+  const label = (k: SignalKind) => SIGNAL_KINDS.find((x) => x.v === k)?.label.slice(0, -1) ?? k;
+  if (!open) return <button className="btn sm" style={{ alignSelf: "flex-start" }} onClick={() => setOpen(true)}><MessageSquareText /> Ler comentários com o Claude</button>;
+  return (
+    <div className="card pad col" style={{ gap: 10 }}>
+      <div className="section-title" style={{ marginBottom: 0 }}><h2>Ler comentários</h2><span className="tiny muted">cola comentários, mensagens ou avaliações; o Claude separa-os e tu escolhes o que fica</span><span className="spacer" /><button className="btn ghost sm" onClick={() => { setOpen(false); t.reset(); }}>Fechar</button></div>
+      <textarea className="input" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="Cola aqui os comentários, um por linha ou como vierem" aria-label="Comentários" />
+      <div className="row wrap" style={{ gap: 8 }}>
+        <input className="input sm" style={{ width: 240 }} value={source} onChange={(e) => setSource(e.target.value)} aria-label="De onde vêm" />
+        <button className="btn sm" disabled={t.busy || text.trim().length < 20} onClick={() => t.run({ brand, text })}>{t.busy ? "A ler…" : "Separar sinais"}</button>
+      </div>
+      <ToolStatus t={t} />
+      {t.data && (
+        <div className="col rise" style={{ gap: 8 }}>
+          {t.data.themes.length > 0 && <div className="row wrap" style={{ gap: 6 }}><span className="tiny muted">Temas:</span>{t.data.themes.map((x) => <span key={x} className="chip">{x}</span>)}</div>}
+          {dropped > 0 && <span className="tiny muted">{dropped} {dropped === 1 ? "frase ficou" : "frases ficaram"} de fora por não aparecerem tal e qual no texto colado.</span>}
+          <Pick items={real} keyOf={(i, n) => i.text + n} applyLabel="Guardar nos sinais" onApply={(chosen) => {
+            const d = new Date().toISOString().slice(0, 10);
+            onAdd(chosen.map((i) => ({ id: uid("sg"), kind: i.kind, text: i.text, source, date: d, count: Math.max(1, i.count), segment: segments.find((p) => p.name === i.segment)?.id ?? "" })));
+            toast(`${chosen.length} ${chosen.length === 1 ? "sinal guardado" : "sinais guardados"}.`);
+            t.reset(); setText("");
+          }} render={(i) => <><span className="small">“{i.text}”</span><span className="tiny muted">{label(i.kind)}{i.count > 1 ? ` · ${i.count}×` : ""}{i.segment ? ` · ${i.segment}` : ""}</span></>} />
+        </div>
+      )}
+    </div>
   );
 }
