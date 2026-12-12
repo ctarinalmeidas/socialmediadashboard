@@ -1,5 +1,5 @@
 "use client";
-import { CAPTION_RULES, checkCaption } from "@/lib/caption-check";
+import { brandCheck, CAPTION_RULES, checkCaption, type BrandCheck } from "@/lib/caption-check";
 import { useEffect, useRef, useState } from "react";
 import { Bookmark, Heart, MessageCircle, Plus, Send, Trash2, Upload, Star } from "lucide-react";
 import { Media, RichLine } from "./ui";
@@ -70,7 +70,7 @@ export function DateChip({ post }: { post: Post }) {
 const CAPTION_LIMIT: Record<string, number> = { Instagram: 2200, Facebook: 63206, TikTok: 4000, LinkedIn: 3000, YouTube: 5000, Pinterest: 500 };
 
 /** Legenda da rede escolhida. Por defeito é a mesma em todas as redes; pode ter uma versão só para esta rede. */
-export function CaptionEditor({ post, net, editable, onPatch, assist }: { post: Post; net: string; editable: boolean; onPatch: (p: Partial<Post>) => void; assist?: (current: string, apply: (caption: string, hashtags: string) => void) => React.ReactNode }) {
+export function CaptionEditor({ post, net, editable, onPatch, assist, rules }: { post: Post; net: string; editable: boolean; onPatch: (p: Partial<Post>) => void; rules?: BrandCheck; assist?: (current: string, apply: (caption: string, hashtags: string) => void) => React.ReactNode }) {
   const platforms = post.platforms.length ? post.platforms : [net];
   const v = variantOf(post, net);
   const own = v.own;
@@ -81,7 +81,7 @@ export function CaptionEditor({ post, net, editable, onPatch, assist }: { post: 
   const limit = CAPTION_LIMIT[net];
   const len = (caption + (hashtags ? " " + hashtags : "")).length;
   const multi = platforms.length > 1;
-  const checks = checkCaption(caption, hashtags, net);
+  const checks = checkCaption(caption, hashtags, net, rules);
   const issues = checks.filter((c) => !c.ok);
   const apply = (c: string, h: string) => (own ? setOwn({ caption: c, hashtags: h }) : onPatch({ caption: c, hashtags: h }));
   return (
@@ -200,7 +200,7 @@ export function References({ post, editable, onPatch, upload }: { post: Post; ed
 }
 
 /** O briefing completo. À esquerda o que inspira (referências e legenda), à direita o guia para o designer. */
-export function Brief({ post, editable, onPatch, upload, net, assist }: { post: Post; brand?: Brand; editable: boolean; onPatch: (p: Partial<Post>) => void; upload?: (f: File) => Promise<string>; net?: string; assist?: (net: string, current: string, apply: (caption: string, hashtags: string) => void) => React.ReactNode }) {
+export function Brief({ post, brand, editable, onPatch, upload, net, assist }: { post: Post; brand?: Brand; editable: boolean; onPatch: (p: Partial<Post>) => void; upload?: (f: File) => Promise<string>; net?: string; assist?: (net: string, current: string, apply: (caption: string, hashtags: string) => void) => React.ReactNode }) {
   const video = isVideo(post);
   const platforms = post.platforms.length ? post.platforms : [];
   const cur = net && platforms.includes(net) ? net : platforms[0] ?? "Instagram";
@@ -212,7 +212,7 @@ export function Brief({ post, editable, onPatch, upload, net, assist }: { post: 
       <div className="brief-grid">
         <div className="col" style={{ gap: 18 }}>
           <References post={post} editable={editable} onPatch={onPatch} upload={upload} />
-          <CaptionEditor post={post} net={cur} editable={editable} onPatch={onPatch} assist={assist ? (c, a) => assist(cur, c, a) : undefined} />
+          <CaptionEditor post={post} net={cur} editable={editable} onPatch={onPatch} rules={brandCheck(brand)} assist={assist ? (c, a) => assist(cur, c, a) : undefined} />
         </div>
         <div className="col brief-guide">
           <section>

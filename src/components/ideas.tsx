@@ -6,6 +6,7 @@ import { useStore } from "@/lib/store";
 import { FORMATS } from "@/lib/constants";
 import { uid } from "@/lib/format";
 import { emptyPost } from "@/lib/seed";
+import { scoreOf } from "./idea-lab";
 import type { Idea, IdeaSource } from "@/lib/types";
 
 const SOURCES: IdeaSource[] = ["Equipa", "Cliente", "Comentários", "Concorrência", "Tendência", "Claude"];
@@ -26,7 +27,7 @@ export function IdeaBank({ brandId }: { brandId: string }) {
   const [showUsed, setShowUsed] = useState(false);
 
   const all = db.ideas.filter((i) => i.brand_id === brandId);
-  const open = all.filter((i) => !i.used).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const open = all.filter((i) => !i.used && i.stage !== "parte").sort((a, b) => scoreOf(b) - scoreOf(a) || b.created_at.localeCompare(a.created_at));
   const used = all.filter((i) => i.used);
   const groups = [...new Set([...pillars, ...open.map((i) => i.pillar)])].map((pl) => ({ pl, list: open.filter((i) => i.pillar === pl) })).filter((g) => g.list.length);
   const thin = pillars.filter((pl) => !open.some((i) => i.pillar === pl));
@@ -51,6 +52,8 @@ export function IdeaBank({ brandId }: { brandId: string }) {
       <div className="section-title">
         <h2 id="ideas-h"><Lightbulb size={18} aria-hidden /> Banco de ideias</h2>
         <span className="muted small">{open.length} por usar</span>
+        <span className="spacer" />
+        <a className="small muted linklike" href="/marca?tab=conteudo#ideias">Pontuar ideias</a>
       </div>
 
       <form className="idea-add" onSubmit={add}>

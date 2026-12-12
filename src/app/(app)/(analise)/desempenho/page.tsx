@@ -82,7 +82,7 @@ export default function PerformancePage() {
 
       {none && (
         <div className="notice small">
-          Ainda sem números. Aparecem quando a ficha da marca tiver o Instagram, o TikTok ou o Facebook e o panorama for gerado. <Link href="/marca?tab=ficha" className="linklike" style={{ textDecoration: "underline" }}>Abrir a ficha</Link>
+          Ainda sem números. Aparecem quando a ficha da marca tiver o Instagram, o TikTok ou o Facebook e o panorama for gerado. <Link href="/marca?tab=identidade" className="linklike" style={{ textDecoration: "underline" }}>Abrir a ficha</Link>
         </div>
       )}
 

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { useStore } from "@/lib/store";
 import { CompetitorsSection } from "@/components/brand-strategy";
+import { CompetitiveBriefs } from "@/components/competitive-brief";
 import { Placeholder } from "@/components/analytics";
 import { PlatformIcon } from "@/components/platform-icon";
 import { summarise } from "@/lib/panorama-data";
@@ -60,6 +61,8 @@ export default function CompetitorsPage() {
           </div>
         )}
       </div>
+
+      <CompetitiveBriefs brand={brand} />
 
       <CompetitorsSection brand={brand} />
     </>

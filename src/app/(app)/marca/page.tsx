@@ -6,7 +6,10 @@ import { AutoText } from "@/components/brief";
 import { BrandAvatar, ConfirmButton, Modal, Seg } from "@/components/ui";
 import { IntegrationsPanel } from "@/components/integrations";
 import { AudienceSection, JourneySection, VoiceSection } from "@/components/brand-strategy";
-import { StrategyHub } from "@/components/brand-hub";
+import { ContentHub, StrategyHub } from "@/components/brand-hub";
+import { ProfileEssence, ProfileRules } from "@/components/brand-profile";
+import { AudienceSignals } from "@/components/audience-signals";
+import { Campaigns } from "@/components/campaigns";
 import { PlatformIcon } from "@/components/platform-icon";
 import { BRAND_FIELDS } from "@/lib/constants";
 import { NewBrand } from "@/components/new-brand";
@@ -24,15 +27,18 @@ const LINKS: { key: keyof BrandLinks; label: string; icon: string }[] = [
   { key: "youtube", label: "YouTube", icon: "YouTube" },
 ];
 
-type Tab = "estrategia" | "ficha" | "ligacoes";
+type Tab = "estrategia" | "identidade" | "publico" | "conteudo" | "campanhas" | "ligacoes";
 const TABS: { v: Tab; label: string }[] = [
-  { v: "estrategia", label: "Estratégia" }, { v: "ficha", label: "Ficha da marca" }, { v: "ligacoes", label: "Ligações" },
+  { v: "estrategia", label: "Estratégia" }, { v: "identidade", label: "Identidade" }, { v: "publico", label: "Público" },
+  { v: "conteudo", label: "Conteúdo" }, { v: "campanhas", label: "Campanhas" }, { v: "ligacoes", label: "Ligações" },
 ];
+/** Links antigos (?tab=ficha#secção) continuam a funcionar. */
+const OLD: Record<string, Tab> = { ficha: "identidade", publico: "publico", jornada: "publico" };
 /** Campos tratados noutras secções (voz, público, pilares, plano de comunicação, aprendizagens). */
 const ELSEWHERE = new Set(["tone", "audience", "pillars", "dos", "donts", "goals", "positioning", "strategy", "frequency", "hashtags", "opportunities", "working", "notworking", "competitors"]);
 const SECTIONS = [
-  { id: "links", label: "Links" }, { id: "identidade", label: "Identidade" }, { id: "voz", label: "Brand voice" },
-  { id: "publico", label: "Público-alvo" }, { id: "jornada", label: "Customer journey" }, { id: "notas", label: "Notas" },
+  { id: "links", label: "Links" }, { id: "dados", label: "Dados" }, { id: "essencia", label: "Essência" }, { id: "voz", label: "Voz" },
+  { id: "guardrails", label: "Guardrails" }, { id: "referencias", label: "Referências" }, { id: "notas", label: "Notas" },
 ];
 
 export default function BrandPage() {
@@ -40,7 +46,13 @@ export default function BrandPage() {
   const [creating, setCreating] = useState(false);
   const [tab, setTabState] = useState<Tab>("estrategia");
   const setTab = (t: Tab) => { setTabState(t); const u = new URL(location.href); u.searchParams.set("tab", t); history.replaceState(null, "", u); };
-  useEffect(() => { const t = new URLSearchParams(location.search).get("tab") as Tab | null; if (t && TABS.some((x) => x.v === t)) setTabState(t); if (new URLSearchParams(location.search).get("pesquisar")) setTabState("ficha"); }, []);
+  useEffect(() => {
+    const q = new URLSearchParams(location.search); const t = q.get("tab"); const h = location.hash.slice(1);
+    if (t === "ficha" && OLD[h]) setTabState(OLD[h]);
+    else if (t && TABS.some((x) => x.v === t)) setTabState(t as Tab);
+    else if (t && OLD[t]) setTabState(OLD[t]);
+    if (q.get("pesquisar")) setTabState("identidade");
+  }, []);
   const logoRef = useRef<HTMLInputElement>(null);
   const [auto, setAuto] = useState(false);
   useEffect(() => { const q = new URLSearchParams(location.search); if (q.get("nova")) setCreating(true); if (q.get("pesquisar")) setAuto(true); }, []);
@@ -58,7 +70,7 @@ export default function BrandPage() {
             </button>
           ))}
         </div>
-        {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => { setAuto(true); setTabState("ficha"); }} />}
+        {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => { setAuto(true); setTabState("identidade"); }} />}
       </>
     );
   }
@@ -95,12 +107,21 @@ export default function BrandPage() {
         )}
       </div>
 
-      <div className="row"><Seg value={tab} onChange={setTab} options={TABS} /></div>
-      {tab === "estrategia" && <StrategyHub brand={brand} save={save} />}
+      <div className="tabs-scroll"><Seg value={tab} onChange={setTab} options={TABS} /></div>
+      {tab === "estrategia" && <StrategyHub brand={brand} save={save} go={(t) => { setTab(t as Tab); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
+      {tab === "conteudo" && <ContentHub brand={brand} save={save} />}
+      {tab === "campanhas" && <Campaigns brand={brand} />}
       {tab === "ligacoes" && <IntegrationsPanel />}
-      {tab === "ficha" && (
+      {tab === "publico" && (
         <>
-          <nav className="anchor-nav" aria-label="Secções da ficha">
+          <section id="publico" className="col" style={{ gap: 12 }} aria-label="Segmentos"><AudienceSection brand={brand} save={save} /></section>
+          <AudienceSignals brand={brand} save={save} />
+          <section id="jornada" className="col" style={{ gap: 12 }}><h2 className="sec-h">Customer journey</h2><JourneySection brand={brand} save={save} /></section>
+        </>
+      )}
+      {tab === "identidade" && (
+        <>
+          <nav className="anchor-nav" aria-label="Secções da identidade">
             {SECTIONS.map((x) => <a key={x.id} href={`#${x.id}`}>{x.label}</a>)}
           </nav>
 
@@ -125,8 +146,8 @@ export default function BrandPage() {
             </div>
           </div>
 
-          <div className="card pad" id="identidade">
-            <div className="section-title"><h2>Identidade</h2></div>
+          <div className="card pad" id="dados">
+            <div className="section-title"><h2>Dados da marca</h2></div>
             <div className="kv">
               {generalFields.map((f) => (
                 <Fragment key={f.key}>
@@ -137,9 +158,9 @@ export default function BrandPage() {
             </div>
           </div>
 
-          <section id="voz" className="col" style={{ gap: 12 }}><h2 className="sec-h">Brand voice</h2><VoiceSection brand={brand} save={save} /></section>
-          <section id="publico" className="col" style={{ gap: 12 }}><h2 className="sec-h">Público-alvo</h2><AudienceSection brand={brand} save={save} /></section>
-          <section id="jornada" className="col" style={{ gap: 12 }}><h2 className="sec-h">Customer journey</h2><JourneySection brand={brand} save={save} /></section>
+          <ProfileEssence brand={brand} save={save} />
+          <section id="voz" className="col" style={{ gap: 12 }}><h2 className="sec-h">Voz</h2><VoiceSection brand={brand} save={save} /></section>
+          <ProfileRules brand={brand} save={save} />
 
           <div className="card pad" id="notas">
             <div className="section-title"><h2>Notas do cliente</h2></div>
@@ -153,7 +174,7 @@ export default function BrandPage() {
         <button className="btn" onClick={() => setCreating(true)}><Plus /> Nova marca</button>
         <ConfirmButton className="btn danger" confirmLabel="Apagar a marca e tudo o que tem?" onConfirm={() => { db.posts.filter((p) => p.brand_id === brand.id).forEach((p) => remove("posts", p.id)); remove("brands", brand.id); setBrandId("all"); }}><Trash2 /> Apagar marca</ConfirmButton>
       </div>
-      {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => { setAuto(true); setTabState("ficha"); }} />}
+      {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => { setAuto(true); setTabState("identidade"); }} />}
     </>
   );
 }

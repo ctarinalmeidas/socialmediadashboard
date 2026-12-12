@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { BellRing, ChevronLeft, Copy, CopyPlus, MoreHorizontal, Send, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
+import { brandCheck } from "@/lib/caption-check";
 import { CaptionAssist } from "@/components/caption-assist";
 import { AutoText, Brief, CaptionEditor, Conversation, Properties, VersionsPanel } from "@/components/brief";
 import { NetSwitch, NetworkPreview } from "@/components/network-preview";
@@ -177,7 +178,7 @@ export default function PostPage() {
               <div className="preview-stage">
                 <NetworkPreview post={post} brand={brand} platform={net} versions={versions} />
               </div>
-              <CaptionEditor post={post} net={net} editable onPatch={patch} assist={(c, a) => <CaptionAssist post={post} net={net} current={c} onApply={a} />} />
+              <CaptionEditor post={post} net={net} editable onPatch={patch} rules={brandCheck(brandOf(post.brand_id))} assist={(c, a) => <CaptionAssist post={post} net={net} current={c} onApply={a} />} />
             <VersionsPanel
               versions={versions} seed={post.id} canUpload onUpload={addVersion}
               platform={net} multi={nets.length > 1} ratioOf={(pl) => variantOf(post, pl).ratio}

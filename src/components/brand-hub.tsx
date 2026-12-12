@@ -6,7 +6,10 @@ import { useStore } from "@/lib/store";
 import { AutoText } from "./brief";
 import { PillarsSection } from "./brand-strategy";
 import { GoalsSection, KickoffChecklist } from "./goals";
-import { ChannelStrategy, RhythmPlanner } from "./strategy-builder";
+import { ChannelStrategy, RhythmPlanner, channelsOf } from "./strategy-builder";
+import { KeywordsSection, RepurposeRules } from "./content-system";
+import { IdeaLab, SourcesLog } from "./idea-lab";
+import { profileOf } from "./brand-profile";
 import { Placeholder } from "./analytics";
 import { analyse, insights } from "@/lib/analytics";
 import { publicAsPosts } from "@/lib/public-posts";
@@ -33,7 +36,7 @@ function Field({ brand, k, save }: { brand: Brand; k: BrandField; save: (b: Bran
  * Estratégia de comunicação da marca. Junta o que vem das outras páginas (desempenho, concorrentes, calendário)
  * com o que a equipa decide. É também o que o Claude lê quando trabalha nesta marca.
  */
-export function StrategyHub({ brand, save }: { brand: Brand; save: (b: Brand) => void }) {
+export function StrategyHub({ brand, save, go }: { brand: Brand; save: (b: Brand) => void; go: (t: string) => void }) {
   const { db } = useStore();
   const to = today(), from = addDays(to, -29);
   const posts = useMemo(() => [...db.posts, ...publicAsPosts(db.competitor_posts, brand.id, db.posts)], [db.posts, db.competitor_posts, brand.id]);
@@ -49,10 +52,7 @@ export function StrategyHub({ brand, save }: { brand: Brand; save: (b: Brand) =>
 
   const mine = db.posts.filter((p) => p.brand_id === brand.id);
   const next = mine.filter((p) => p.date >= to && p.date <= addDays(to, 30));
-  const done = mine.filter((p) => p.status === "Publicado" || (p.date && p.date < to)).sort((x, y) => y.date.localeCompare(x.date));
   const missing = brand.pillars.filter((pl) => !next.some((p) => p.pillar === pl));
-  const byFormat = Object.entries(mine.reduce<Record<string, number>>((m, p) => ({ ...m, [p.format]: (m[p.format] ?? 0) + 1 }), {})).sort((x, y) => y[1] - x[1]);
-  const maxF = Math.max(1, ...byFormat.map((x) => x[1]));
 
   const working = [...(panorama?.working ?? []).map((x) => ({ t: x.title, src: "Panorama" })), ...ins.well.slice(0, 3).map((t) => ({ t, src: "Desempenho" }))];
   const notWorking = [...(panorama?.not_working ?? []).map((x) => ({ t: x.title, src: "Panorama" })), ...ins.bad.slice(0, 3).map((t) => ({ t, src: "Desempenho" }))];
@@ -60,6 +60,7 @@ export function StrategyHub({ brand, save }: { brand: Brand; save: (b: Brand) =>
   const plan = PLAN.filter((k) => k !== "goals" || fieldValue(brand, "goals"));
   return (
     <div className="col" style={{ gap: 16 }}>
+      <BrandFlow brand={brand} go={go} />
       <KickoffChecklist brand={brand} />
       <div className="hub-cards">
         <Link href="/desempenho" className="hub-card">
@@ -86,6 +87,7 @@ export function StrategyHub({ brand, save }: { brand: Brand; save: (b: Brand) =>
       </div>
 
       <ChannelStrategy brand={brand} save={save} />
+      <Landscape brand={brand} save={save} />
 
       <GoalsSection brand={brand} />
 
@@ -113,39 +115,83 @@ export function StrategyHub({ brand, save }: { brand: Brand; save: (b: Brand) =>
         <div className="kv">{plan.map((k) => <Field key={k} brand={brand} k={k} save={save} />)}</div>
       </div>
 
+    </div>
+  );
+}
+
+/** Conteúdo: pilares, ritmo, palavras-chave, reaproveitamento, ideias e fontes. Alimenta o calendário e as legendas. */
+export function ContentHub({ brand, save }: { brand: Brand; save: (b: Brand) => void }) {
+  return (
+    <div className="col" style={{ gap: 16 }}>
+      <nav className="anchor-nav" aria-label="Secções do conteúdo">
+        {[["pilares", "Pilares"], ["rhythm-h", "Ritmo"], ["palavras", "Palavras-chave"], ["reaproveitar", "De rede para rede"], ["ideias", "Ideias"], ["fontes", "Factos e fontes"]].map(([id, l]) => <a key={id} href={`#${id}`}>{l}</a>)}
+      </nav>
+      <div id="pilares" />
       <PillarsSection brand={brand} save={save} />
 
       <RhythmPlanner brand={brand} save={save} />
+      <KeywordsSection brand={brand} save={save} />
+      <RepurposeRules brand={brand} save={save} />
+      <IdeaLab brand={brand} />
+      <SourcesLog brand={brand} save={save} />
 
-      <div className="grid g2" style={{ alignItems: "start" }}>
-        <div className="card pad">
-          <div className="section-title"><h2>O que já foi feito</h2><span className="spacer" /><Link className="small muted linklike" href="/calendario">Ver no calendário</Link></div>
-          {done.length === 0 ? <Placeholder kind="text" note="Aparece quando houver publicações passadas" /> : (
-            <div className="done-list">
-              {done.slice(0, 6).map((p) => (
-                <Link key={p.id} href={`/publicacao/${p.id}`} className="done-row">
-                  <span className="tiny muted" style={{ width: 54 }}>{p.date ? dayMonth(p.date) : "—"}</span>
-                  <span className="ellipsis" style={{ flex: 1 }}>{p.title}</span>
-                  <span className="tiny muted">{p.pillar || p.format}</span>
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="card pad">
-          <div className="section-title"><h2>Formatos usados</h2><span className="tiny muted">todas as publicações da marca</span></div>
-          {byFormat.length === 0 ? <Placeholder kind="hbars" /> : (
-            <div className="col" style={{ gap: 8 }}>
-              {byFormat.map(([f, n]) => (
-                <div key={f} className="row small" style={{ gap: 10 }}>
-                  <span style={{ width: 110 }}>{f}</span>
-                  <div className="bar-h" style={{ flex: 1 }}><i style={{ width: `${(n / maxF) * 100}%` }} /></div>
-                  <span className="num muted">{n}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+    </div>
+  );
+}
+
+/**
+ * Como tudo se liga: cada separador alimenta o seguinte e o ciclo fecha no desempenho.
+ * Mostra o que está definido em cada passo, com o que falta, e leva lá.
+ */
+export function BrandFlow({ brand, go }: { brand: Brand; go: (t: string) => void }) {
+  const { db } = useStore();
+  const pr = profileOf(brand);
+  const to = today();
+  const focus = channelsOf(brand).filter((c) => c.role === "foco").length;
+  const goals = db.goals.filter((g) => g.brand_id === brand.id).length;
+  const ideas = db.ideas.filter((i) => i.brand_id === brand.id && !i.used).length;
+  const next = db.posts.filter((p) => p.brand_id === brand.id && p.date >= to && p.date <= addDays(to, 30)).length;
+  const camps = db.projects.filter((p) => p.brand_id === brand.id && p.type !== "Arranque" && p.status !== "Concluído").length;
+  const steps: { tab?: string; href?: string; label: string; feeds: string; done: [boolean, string][] }[] = [
+    { tab: "identidade", label: "Identidade", feeds: "voz e regras para as legendas", done: [[!!pr.oneLiner, "essência"], [(brand.voice_traits ?? []).length > 0, "voz"], [!!(brand.words_avoid || pr.noClaims?.length || pr.avoid?.length), "guardrails"]] },
+    { tab: "publico", label: "Público", feeds: "sinais para as ideias, segmentos para as campanhas", done: [[(brand.personas ?? []).some((p) => p.name), "segmentos"], [(brand.signals ?? []).length > 0, "sinais"]] },
+    { tab: "estrategia", label: "Estratégia", feeds: "redes, cadência e metas", done: [[!!brand.objective, "objetivo"], [focus > 0, "redes em foco"], [goals > 0, "KPIs"]] },
+    { tab: "conteudo", label: "Conteúdo", feeds: "ritmo e ideias para o calendário", done: [[brand.pillars.length > 0, "pilares"], [(brand.rhythm ?? []).length > 0, "ritmo"], [ideas > 0, `${ideas} ideias`]] },
+    { tab: "campanhas", label: "Campanhas", feeds: "peças com data", done: [[camps > 0, camps ? `${camps} ativas` : "nenhuma ativa"]] },
+    { href: "/calendario", label: "Calendário", feeds: "aprovação do cliente", done: [[next > 0, `${next} nos próximos 30 dias`]] },
+    { href: "/desempenho", label: "Desempenho", feeds: "o que funciona volta à Estratégia", done: [[db.posts.some((p) => p.brand_id === brand.id && p.status === "Publicado"), "resultados"]] },
+  ];
+  return (
+    <nav className="card pad flow" aria-label="Como a estratégia se liga">
+      <div className="section-title" style={{ marginBottom: 8 }}><h2>Como tudo se liga</h2><span className="tiny muted">cada passo alimenta o seguinte</span></div>
+      <ol className="flow-list">
+        {steps.map((s) => {
+          const ok = s.done.filter((d) => d[0]).length;
+          const body = (
+            <>
+              <span className={`flow-dot ${ok === s.done.length ? "full" : ok ? "half" : ""}`} aria-hidden />
+              <b>{s.label}</b>
+              <span className="tiny muted">{s.done.map(([d, l]) => (d ? "✓ " : "○ ") + l).join("  ")}</span>
+              <span className="tiny faint">→ {s.feeds}</span>
+            </>
+          );
+          return <li key={s.label}>{s.tab ? <button className="flow-step" onClick={() => go(s.tab!)}>{body}</button> : <Link className="flow-step" href={s.href!}>{body}</Link>}</li>;
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+/** O que a análise de concorrentes diz para a estratégia: a maior oportunidade e a maior ameaça. */
+function Landscape({ brand, save }: { brand: Brand; save: (b: Brand) => void }) {
+  const pr = profileOf(brand);
+  const set = (p: Partial<typeof pr>) => save({ ...brand, profile: { ...pr, ...p } });
+  return (
+    <div className="card pad col" style={{ gap: 8 }}>
+      <div className="section-title" style={{ marginBottom: 0 }}><h2>Face aos concorrentes</h2><span className="spacer" /><Link className="small muted linklike" href="/concorrentes">Ver fichas dos concorrentes</Link></div>
+      <div className="kv">
+        <div className="k">Maior oportunidade</div><div className="v"><AutoText editable label="Maior oportunidade" value={pr.opportunity ?? ""} placeholder="O espaço que nenhum concorrente ocupa e esta marca pode ganhar" onCommit={(opportunity) => set({ opportunity })} /></div>
+        <div className="k">Maior ameaça</div><div className="v"><AutoText editable label="Maior ameaça" value={pr.threat ?? ""} placeholder="O que um concorrente faz melhor e pode custar público" onCommit={(threat) => set({ threat })} /></div>
       </div>
     </div>
   );
