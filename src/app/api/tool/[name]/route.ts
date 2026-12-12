@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireTeam } from "@/lib/server";
-import { apiError, structured } from "@/lib/claude-run";
+import { apiError, research, structured } from "@/lib/claude-run";
 import { TOOLS } from "@/lib/tools";
 
 export const maxDuration = 300;
@@ -18,8 +18,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ name: string }
   const missing = tool.needs?.(body);
   if (missing) return NextResponse.json({ error: missing }, { status: 400 });
   try {
-    const out = await structured(tool.prompt(body), tool.schema, { effort: tool.effort, system: tool.system, maxTokens: tool.maxTokens });
-    return NextResponse.json(out);
+    // Ferramentas que precisam de abrir links (auditoria): primeiro lê o site e as redes, depois responde no esquema.
+    const site = tool.research ? await research(tool.research(body), 8).catch(() => "") : "";
+    if (site) body.site = site;
+    const out = await structured<Record<string, unknown>>(tool.prompt(body), tool.schema, { effort: tool.effort, system: tool.system, maxTokens: tool.maxTokens });
+    return NextResponse.json(site ? { ...out, _site: site } : out);
   } catch (e) {
     const { error, status } = apiError(e);
     console.error(e);

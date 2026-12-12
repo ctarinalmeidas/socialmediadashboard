@@ -10,7 +10,7 @@ import type { Brand } from "./types";
  */
 
 type Body = Record<string, unknown> & { brand?: Partial<Brand>; evidence?: string };
-export interface Tool { schema: Record<string, unknown>; prompt: (b: Body) => string; effort: "low" | "medium" | "high"; system?: string; maxTokens?: number; needs?: (b: Body) => string | null }
+export interface Tool { schema: Record<string, unknown>; prompt: (b: Body) => string; effort: "low" | "medium" | "high"; system?: string; maxTokens?: number; needs?: (b: Body) => string | null; research?: (b: Body) => string }
 
 const obj = (properties: Record<string, unknown>) => ({ type: "object", additionalProperties: false, properties, required: Object.keys(properties) });
 const arr = (items: unknown) => ({ type: "array", items });
@@ -31,15 +31,25 @@ export const TOOLS: Record<string, Tool> = {
     effort: "medium",
     system: HONEST,
     schema: obj({
-      summary: S,
-      segments: arr(obj({ name: S, age: S, role: en(["decide", "segue", "ambos"]), description: S, job: S, needs: S, pains: S, objections: S, beliefs: S, channels: S, language: S, confirmed: B, basis: S })),
-      gaps: arr(S),
+      segments: arr(obj({
+        name: S, age: S, role: en(["decide", "segue", "ambos"]), job: S, needs: S, pains: S, objections: S, channels: S,
+        quotes: arr(obj({ text: S, source: S })), confirmed: B, basis: S,
+        priority: en(["primario", "secundario", "fora"]), priorityWhy: S,
+        where: arr(obj({ kind: en(["pesquisa", "hashtag", "conta", "comunidade", "local", "formato"]), value: S, why: S })),
+        hooks: arr(S), proof: S,
+      })),
+      unknowns: arr(obj({ question: S, how: S })),
     }),
     prompt: (b) =>
-      "Define os segmentos do público desta marca para as redes sociais (2 a 4), pelo método de audience-research: cada segmento é um grupo com um trabalho a fazer (o que tenta conseguir), não uma demografia.\n" +
-      "Para cada um: name (curto e concreto), age, role (decide = quem compra; segue = quem segue e partilha), description, job, needs (o resultado que deseja), pains (o que o impede), objections (porque hesita), beliefs, channels (onde está e em que modo), " +
-      "language (frases reais do público copiadas tal e qual da evidência, uma por linha; vazio se não houver), confirmed (true só se a evidência sustenta o segmento), basis (que evidência o sustenta, ou 'hipótese').\n" +
-      "gaps: o que falta saber e como descobrir (perguntas para o cliente, sítios onde ouvir o público).\n\n" + ctx(b),
+      "Encontra o público desta marca nas redes e diz como chegar a ele (método audience-research e customer-research). Segue estes passos para cada segmento (2 a 4):\n" +
+      "1. Quem é: name (concreto, não demográfico: 'Quem compra para a casa ao fim de semana', não 'Mulheres 25-45'), age, role (decide = compra; segue = segue e partilha), job (o que tenta conseguir).\n" +
+      "2. O que quer e o que o trava: needs, pains, objections.\n" +
+      "3. Prova: quotes = frases copiadas tal e qual da evidência (comentários, avaliações, site) com source (de onde vêm). Se não houver, lista vazia, confirmed false e basis explica que é hipótese e porquê a pões.\n" +
+      "4. Prioridade: priority (primario = o que mais pesa para o negócio e onde há prova; fora = não vale o esforço agora) e priorityWhy numa frase com a razão.\n" +
+      "5. Onde está e como o encontrar: where = 4 a 7 entradas concretas, cada uma de um tipo: pesquisa (o que escreve na pesquisa do Instagram, TikTok ou Google), hashtag (só nichos que existem, nada genérico), conta (tipo de contas ou criadores que já segue; nomes só se aparecem na evidência), comunidade (grupos, fóruns, subreddits), local (sítios físicos ou eventos em Portugal), formato (o formato que este segmento consome). why: porquê, numa frase.\n" +
+      "6. O que o faz parar: hooks = 3 primeiras frases de publicação escritas para este segmento, na voz da marca.\n" +
+      "7. Como saber que chegámos: proof = um sinal observável nas redes (ex.: 'comentários a perguntar X', 'guardados nos carrosséis do pilar Y').\n" +
+      "unknowns: o que falta saber sobre o público e como descobrir (pergunta ao cliente, sondagem nas histórias, ler avaliações…).\n\n" + ctx(b),
   },
 
   /** skills product-marketing (posicionamento), brand-identity-designer, voice-builder, writing-style-and-tone */
@@ -69,18 +79,24 @@ export const TOOLS: Record<string, Tool> = {
   pilares: {
     effort: "medium",
     system: HONEST,
+    maxTokens: 12000,
     schema: obj({
-      summary: S,
-      pillars: arr(obj({ name: S, description: S, share: I, intent: en(INTENTS), segment: S, goal: S, formats: S, examples: arr(S), why: S })),
-      signature: S,
+      diagnosis: S,
+      options: arr(obj({
+        name: S, logic: S, risk: S,
+        pillars: arr(obj({ name: S, description: S, share: I, intent: en(INTENTS), segment: S, formats: S, examples: arr(S), why: S, theme: S, keep: B })),
+      })),
     }),
     prompt: (b) =>
-      "Propõe 3 a 5 pilares de conteúdo para esta marca (método de content-pillars): cada pilar é um tema recorrente que serve ao mesmo tempo um objetivo da marca e uma necessidade de um segmento do público.\n" +
-      "Regras: nomes curtos e próprios da marca (evita nomes genéricos como 'Educativo' ou 'Produto' sozinhos); a mistura deve inclinar para valor e ligação, com promoção como minoria (até 20%); as percentagens (share) somam 100; " +
-      "um pilar é a assinatura (o que só esta marca pode fazer), indicado em signature.\n" +
-      "Para cada pilar: description (o que entra e o que não entra), share, intent principal, segment (segmento do público que serve), goal (objetivo da marca que serve), formats (formatos que funcionam para ele), " +
-      "examples (3 ideias concretas de publicação), why (a evidência: o que resultou na marca ou nos concorrentes, o que o público pergunta; ou 'hipótese').\n" +
-      (b.current ? `Pilares atuais, para manter, afinar ou substituir: ${str(b.current, 1500)}\n` : "") +
+      "Propõe três caminhos diferentes para os pilares de conteúdo desta marca (método content-pillars: cada pilar é um tema recorrente que serve um objetivo da marca e uma necessidade de um segmento).\n" +
+      "Começa pelo diagnosis: uma ou duas frases sobre os pilares atuais, com os números dados (o que rende acima e abaixo da mediana da própria conta, o que está a mais ou a menos).\n" +
+      "Depois options, exatamente 3, por esta ordem:\n" +
+      "1. 'Afinar o que existe': mantém os pilares atuais que rendem, corta ou junta os que não rendem, ajusta as percentagens.\n" +
+      "2. 'Responder ao público': parte do que o público pede e pergunta (sinais, segmentos) e dos temas com procura.\n" +
+      "3. 'Ocupar o espaço livre': parte dos temas que os concorrentes não trabalham e onde a marca tem algo próprio a dizer.\n" +
+      "Em cada opção: logic (o raciocínio numa frase), risk (o que se arrisca), pillars (3 a 5) com name curto e próprio da marca (nada de 'Educativo' ou 'Produto' sozinhos), description (o que entra e o que fica de fora), share (somam 100; promoção no máximo 20), intent, segment (segmento do público que serve), formats, examples (3 ideias concretas), why (a evidência com números dados, ou 'hipótese'), theme (o nome exato de um tema da lista, ou vazio), keep (true se é um pilar atual mantido).\n" +
+      (b.current ? `Pilares atuais medidos (nome · publicações · % do total · resposta face à mediana da conta):\n${str(b.current, 2500)}\n` : "Ainda não há pilares atuais medidos.\n") +
+      (b.themes ? `Temas (tema · peso na marca · peso nos concorrentes · resposta · sinais do público · decisão):\n${str(b.themes, 4000)}\n` : "") +
       "\n" + ctx(b),
   },
 
@@ -143,7 +159,8 @@ export const TOOLS: Record<string, Tool> = {
     prompt: (b) =>
       `Planeia as publicações de ${str(b.from, 10)} a ${str(b.to, 10)} para esta marca (método de batch-content-plan):\n` +
       `- Quantidade: cerca de ${Number(b.perWeek) || 4} por semana, segundo o ritmo semanal da marca quando existe. Não planeies dias que já têm publicação na mesma rede.\n` +
-      "- Mistura: a maior parte valor e ligação; promover no máximo 1 em cada 5 e nunca duas seguidas. Roda formatos. Respeita as percentagens dos pilares.\n" +
+      "- Mistura: a maior parte valor e ligação; promover no máximo 1 em cada 5 e nunca duas seguidas. Roda formatos. Respeita as percentagens dos pilares (são a decisão da página Estratégia).\n" +
+      "- Dá prioridade aos temas a atacar, nunca planeies os temas a evitar, e usa os padrões dos ganchos que funcionaram (sem copiar). O tom segue as réguas de voz.\n" +
       `- Deixa cerca de ${Number(b.reactive) || 20}% como lugares reativos (reactive = true, title 'Reativo: …' com o tipo de momento a apanhar, sem gancho fechado).\n` +
       "- Usa as datas-chave que encaixam na marca (não todas) e as ideias por usar do banco (idea = id da ideia usada, ou vazio).\n" +
       "- Cada item é um brief que a equipa executa sem mais conversa: title curto, hook (a primeira linha da legenda, que prende sem saudação), concept (o que mostrar, 1 a 3 frases), cta (uma só ação), why (pilar e objetivo que serve).\n" +
@@ -251,5 +268,98 @@ export const TOOLS: Record<string, Tool> = {
       "Ignora spam, emojis soltos e marcações sem texto. themes: 2 a 5 temas que se repetem.\n" +
       `Segmentos da marca: ${(b.brand?.personas ?? []).map((p) => p.name).filter(Boolean).join(", ") || "(nenhum)"}\n\nMaterial:\n${str(b.text, 20000)}`,
     needs: (b) => (str(b.text).trim().length > 20 ? null : "Cola primeiro os comentários."),
+  },
+  /** skills content-audit, competitors, reverse-engineer-marketing (padrões de conteúdo): agrupa as publicações públicas em temas */
+  temas: {
+    effort: "medium",
+    system: "Classificas publicações reais. Usa só os ids dados; cada publicação entra no máximo num tema. Não inventes ids.",
+    schema: obj({ themes: arr(obj({ name: S, description: S, posts: arr(S), signals: arr(S) })) }),
+    prompt: (b) =>
+      "Agrupa estas publicações públicas (da marca e dos concorrentes) em 6 a 10 temas de conteúdo (método content-audit e reverse-engineer-marketing, fase 'padrões de conteúdo'). " +
+      "Um tema é o assunto da publicação, não o formato (ex.: 'Bastidores da produção', 'Receitas rápidas', 'Promoções e descontos', 'Histórias de clientes'). " +
+      "Nomes curtos (2 a 4 palavras), em português europeu, que sirvam para a marca e para os concorrentes. description: uma frase. " +
+      "posts: ids das publicações desse tema. signals: ids dos sinais do público (comentários) que pedem ou falam desse tema.\n\n" +
+      `Publicações (id · conta · rede e tipo · legenda):\n${str(b.posts, 30000)}\n\nSinais do público (id · texto):\n${str(b.signals, 6000) || "(nenhum)"}\n\nFicha da marca:\n${brandContext(b.brand ?? {})}`,
+    needs: (b) => (str(b.posts).trim().length > 40 ? null : "Ainda não há publicações públicas recolhidas. Recolhe primeiro as contas da marca e dos concorrentes em Concorrentes."),
+  },
+
+  /** skills reverse-engineer-marketing, viral-reverse-engineering, hook-writer (Sandcastles: porque funcionou) */
+  porque: {
+    effort: "medium",
+    system: HONEST,
+    schema: obj({ items: arr(obj({ id: S, hook: S, pattern: S, tags: arr(S), replicate: S })) }),
+    prompt: (b) =>
+      "Estas publicações tiveram pelo menos 2,5 vezes as interações normais da própria conta. Para cada uma explica porque é provável que tenha funcionado (método viral-reverse-engineering), só a partir da legenda, do tipo e dos números dados:\n" +
+      "- hook: a primeira frase, copiada tal e qual da legenda;\n- pattern: o padrão do gancho em poucas palavras (ex.: 'segredo revelado', 'pergunta direta', 'número + promessa', 'história de pessoa real');\n" +
+      "- tags: 2 a 4 etiquetas curtas (tema, formato, emoção, estrutura);\n- replicate: como esta marca pode usar o mesmo mecanismo sem copiar, numa frase concreta.\n" +
+      "Quando a razão não se vê na legenda (ex.: depende do vídeo), diz que é hipótese.\n\n" +
+      `Publicações (id · conta · rede e tipo · vezes a mediana · legenda):\n${str(b.posts, 12000)}\n\nFicha da marca:\n${brandContext(b.brand ?? {})}`,
+  },
+
+  /** skills voice-builder, writing-style-and-tone, copy-editing: mede o tom, faz o jogo "isto ou aquilo" com legendas reais e propõe traços */
+  voz: {
+    effort: "medium",
+    maxTokens: 12000,
+    system: "Mede o tom só a partir dos textos dados. Nas reescritas, mantém os factos da legenda original e não acrescentes números, promessas nem emojis que não estavam lá.",
+    schema: obj({
+      accounts: arr(obj({ id: S, axes: arr(I), note: S })),
+      pairs: arr(obj({ axis: I, source: S, a: S, b: S })),
+      traits: arr(obj({ trait: S, not: S, example: S, basis: S })),
+      words_use: arr(S), words_avoid: arr(S),
+    }),
+    prompt: (b) =>
+      "Ajuda a descobrir a voz desta marca, em três partes (método voice-builder).\n" +
+      "1. Medir: o tom de cada conta em 4 réguas de 0 a 100, por esta ordem: 0 formal a 100 próxima; 0 séria a 100 divertida; 0 técnica a 100 simples; 0 contida a 100 entusiasta. accounts: uma entrada por id dado, com axes (4 números) e note (uma frase, citando uma expressão real).\n" +
+      "2. Isto ou aquilo: 8 pares, 2 por régua (axis 0 a 3). Cada par pega numa legenda real da marca (source = os primeiros 8 a 10 palavras dessa legenda, tal e qual) e reescreve-a duas vezes com os mesmos factos: a = mais perto do lado 0 da régua, b = mais perto do lado 100; tudo o resto igual. Até 220 caracteres cada. Usa legendas diferentes.\n" +
+      "3. Traços: 6 a 8 traços possíveis para a marca, distintos entre si, no formato trait ('Próxima') e not ('mas não lamechas'); example: uma frase de legenda nesse traço; basis: em que texto real te apoias (do site ou das legendas) ou 'para se distinguir dos concorrentes'.\n" +
+      "words_use: 6 a 10 palavras ou expressões que soam a esta marca (preferir as que o público usa); words_avoid: 6 a 10 a evitar (jargão, clichés, palavras com ar de texto gerado por IA, palavras típicas dos concorrentes).\n\n" +
+      (b.site ? `Texto do site e da bio (para medir a voz fora das redes):\n${str(b.site, 5000)}\n\n` : "") +
+      `Legendas por conta (id · nome · legendas):\n${str(b.accounts, 20000)}\n\nFicha da marca:\n${brandContext(b.brand ?? {})}`,
+    needs: (b) => (str(b.accounts).trim().length > 40 ? null : "Faltam legendas públicas da marca. Faz primeiro a auditoria (recolhe as publicações) ou junta a conta em Concorrentes."),
+  },
+
+  /** skills content-audit, profile-audit, social-strategy, competitor-analysis: auditoria da marca a partir dos links e dos dados públicos */
+  auditoria: {
+    effort: "high",
+    maxTokens: 16000,
+    system: HONEST + " Uma citação (evidence.text, voiceTraits.quote) tem de existir tal e qual no texto do site ou numa legenda dada. source: 'site', o URL, ou o id da publicação.",
+    research: (b) =>
+      `Abre estes links da marca ${b.brand?.name ?? ""} e recolhe o que é preciso para uma auditoria de redes sociais: o que vende e a quem, como fala (copia 6 a 10 frases reais do site e da bio, tal e qual), que público aparece (testemunhos, avaliações, a quem se dirige), que chamadas à ação usa e para onde leva quem vem das redes, que redes liga a partir do site. ` +
+      `Se uma rede bloquear o acesso, diz isso e não inventes.\n\nLinks:\n${str(b.links, 2000)}`,
+    schema: obj({
+      oneLiner: S,
+      offer: arr(S),
+      areas: arr(obj({
+        area: en(["perfil", "voz", "publico", "pilares", "formatos", "conversao"]),
+        score: I, verdict: S, works: arr(S), fails: arr(S),
+        evidence: arr(obj({ text: S, source: S })),
+      })),
+      voiceSite: arr(I), voicePosts: arr(I),
+      voiceTraits: arr(obj({ trait: S, quote: S, source: S })),
+      audience: arr(obj({ segment: S, evidence: S, source: S, confirmed: B })),
+      pillars: arr(obj({ name: S, description: S, posts: arr(S) })),
+      goals: arr(obj({ goal: S, evidence: S })),
+      changes: arr(obj({ area: en(["perfil", "voz", "publico", "pilares", "formatos", "conversao"]), change: S, why: S, how: S, effort: en(["baixo", "medio", "alto"]), impact: en(["baixo", "medio", "alto"]) })),
+      sources: arr(S),
+    }),
+    prompt: (b) =>
+      "Faz a auditoria de redes sociais desta marca (métodos content-audit, profile-audit, social-strategy e competitor-analysis), a partir do site e das publicações públicas abaixo. Não escrevas generalidades: cada frase tem de vir do que está nos dados.\n" +
+      "- oneLiner: o que a marca parece ser hoje, numa frase, como a percebe um estranho que chega ao site.\n" +
+      "- offer: produtos ou serviços que se veem (curtos).\n" +
+      "- areas: exatamente 6, uma por área: perfil (bio, nome, link, destaques, coerência entre redes e site), voz (como fala no site e nas redes, se é igual), publico (a quem se dirige e quem responde), pilares (os temas que publica hoje e o que rende), formatos (formatos e redes usados, frequência, o que rende), conversao (o caminho das redes para o site ou a venda, chamadas à ação). " +
+      "score de 1 (mau) a 5 (muito bom), verdict (uma frase direta), works e fails (2 a 4 pontos concretos cada, com números quando os há nos dados), evidence (1 a 3 citações reais com source).\n" +
+      "- voiceSite e voicePosts: o tom do site e das legendas em 4 réguas de 0 a 100 (0 formal a 100 próxima; 0 séria a 100 divertida; 0 técnica a 100 simples; 0 contida a 100 entusiasta). Lista vazia se não houver texto.\n" +
+      "- voiceTraits: 3 a 5 traços da voz atual, cada um com uma citação real que o mostra.\n" +
+      "- audience: 2 a 4 públicos que se veem hoje (a quem o site fala, quem comenta), com a evidência e a source; confirmed só com prova.\n" +
+      "- pillars: os pilares atuais, deduzidos das publicações (3 a 6), com os ids das publicações da marca que entram em cada um (usa só ids dados; cada publicação no máximo num pilar).\n" +
+      "- goals: os objetivos que a marca parece ter hoje nas redes (pelo que pede nas chamadas à ação, links, promoções), com a evidência.\n" +
+      "- changes: 6 a 10 mudanças concretas, ordenadas por impacto, cada uma com area, change (o que mudar), why (que dado mostra o problema), how (o primeiro passo prático), effort e impact.\n" +
+      "- sources: URLs abertos.\n\n" +
+      (b.current ? `A marca já tem esta estratégia definida pela equipa:\n${str(b.current, 3000)}\nEm cada área, verifica se o que se publica a segue, diz o que não bate certo e propõe mudanças a partir dessa diferença (não recomeces do zero).\n\n` : "") +
+      (b.site ? `O que foi lido no site e nos links:\n${str(b.site, 12000)}\n\n` : `Links da marca (abre-os para ler o site e a bio):\n${str(b.links, 2000)}\n\n`) +
+      `Contas públicas (marca e concorrentes, com números):\n${str(b.accounts, 4000) || "(nenhuma recolhida)"}\n\n` +
+      `Publicações da marca (id · data · rede e tipo · interações · vezes a mediana da conta · legenda):\n${str(b.posts, 24000) || "(nenhuma recolhida)"}\n\n` +
+      `Sinais do público (comentários guardados):\n${str(b.signals, 4000) || "(nenhum)"}\n\nFicha da marca:\n${brandContext(b.brand ?? {})}`,
+    needs: (b) => (str(b.links).trim().length > 8 ? null : "Indica pelo menos o link do site ou de uma rede."),
   },
 };

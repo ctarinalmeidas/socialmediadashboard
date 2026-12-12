@@ -9,6 +9,7 @@ import { FormatLine } from "@/components/brief";
 import { addDays, dayMonth, daysUntil, parseDate, today, uid, weekday } from "@/lib/format";
 import { coverOf } from "@/lib/posts";
 import { emptyPost } from "@/lib/seed";
+import { StrategyAdvice } from "@/components/estrategia/advice";
 
 function greeting() {
   const h = new Date().getHours();
@@ -55,9 +56,11 @@ export default function Overview() {
       <div className="stats-row">
         <Link href="/calendario" className="stat"><span className="s-label"><CalendarDays /> Próximos 30 dias</span><b>{next30.length}</b><span className="s-sub">{pct}% já aprovadas</span></Link>
         <Link href="/calendario" className="stat"><span className="s-label"><ThumbsUp /> À espera do cliente</span><b>{waiting.length}</b><span className="s-sub">{[overdue.length ? `${overdue.length} fora de prazo` : "", changes.length ? `${changes.length} com alterações pedidas` : ""].filter(Boolean).join(" · ") || "sem alterações pedidas"}</span></Link>
-        <Link href="/producao" className="stat"><span className="s-label"><Layers /> Em produção</span><b>{inProd.length}</b><span className="s-sub">briefs e criativos</span></Link>
+        <Link href="/criacao" className="stat"><span className="s-label"><Layers /> Em produção</span><b>{inProd.length}</b><span className="s-sub">briefs e criativos</span></Link>
         <Link href="/calendario" className={`stat ${late.length ? "warn" : ""}`}><span className="s-label"><AlertCircle /> Em atraso</span><b>{late.length}</b><span className="s-sub">entregas ou datas passadas</span></Link>
       </div>
+
+      {brand && <StrategyAdvice brand={brand} />}
 
       <div className="card pad">
         <div className="section-title"><h2>Esta semana</h2><span className="muted small">clica num dia para criar uma publicação</span></div>

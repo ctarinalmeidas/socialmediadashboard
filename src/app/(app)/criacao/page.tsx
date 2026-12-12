@@ -38,7 +38,7 @@ export default function ProductionPage() {
     <>
       <div className="page-head">
         <div>
-          <h1>Produção</h1>
+          <h1>Criação</h1>
         </div>
         <span className="spacer" />
         {owners.length > 0 && (

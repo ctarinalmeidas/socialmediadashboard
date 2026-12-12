@@ -111,7 +111,7 @@ const flat = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u
  * e o Claude separa-os em dúvidas, objeções, pedidos, elogios e queixas. Só ficam as frases que
  * existem mesmo no texto colado (verificado aqui), para nunca entrar um sinal inventado.
  */
-function ReadComments({ brand, onAdd }: { brand: Brand; onAdd: (s: AudienceSignal[]) => void }) {
+export function ReadComments({ brand, onAdd }: { brand: Brand; onAdd: (s: AudienceSignal[]) => void }) {
   const { toast } = useStore();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");

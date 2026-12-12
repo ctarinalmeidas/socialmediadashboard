@@ -1,0 +1,315 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, Check, ExternalLink, Globe, RefreshCw, Sparkles } from "lucide-react";
+import { useStore } from "@/lib/store";
+import { useTool } from "@/lib/use-tool";
+import { isLive, LIVE_HINT, postApi } from "@/lib/api-client";
+import { uid } from "@/lib/format";
+import { scorePosts } from "@/lib/outliers";
+import { accountStats, stratOf } from "@/lib/strategy";
+import { COUNTRIES } from "@/lib/constants";
+import type { Audit, AuditAreaId, AuditChange, BrandLinks } from "@/lib/types";
+import { PlatformIcon } from "../platform-icon";
+import { ToolStatus } from "../tool-ui";
+import { Competition } from "./diagnostico";
+import { NeedData, Quote, Score, found, sourceLabel, n1, saveStrat, x1, type StepId, type StepProps } from "./shared";
+
+const clip = (s: string, n: number) => (s || "").replace(/\s+/g, " ").trim().slice(0, n);
+
+const LINKS: { key: keyof BrandLinks; label: string; icon: string }[] = [
+  { key: "site", label: "Site", icon: "" },
+  { key: "instagram", label: "Instagram", icon: "Instagram" },
+  { key: "tiktok", label: "TikTok", icon: "TikTok" },
+  { key: "facebook", label: "Facebook", icon: "Facebook" },
+  { key: "linkedin", label: "LinkedIn", icon: "LinkedIn" },
+  { key: "youtube", label: "YouTube", icon: "YouTube" },
+];
+
+export const AREAS: Record<AuditAreaId, { label: string; step: StepId; stepLabel: string }> = {
+  perfil: { label: "Perfil e bio", step: "redes", stepLabel: "Redes e ritmo" },
+  voz: { label: "Voz", step: "voz", stepLabel: "Voz" },
+  publico: { label: "Público", step: "publico", stepLabel: "Público" },
+  pilares: { label: "Pilares", step: "pilares", stepLabel: "Pilares" },
+  formatos: { label: "Formatos e redes", step: "redes", stepLabel: "Redes e ritmo" },
+  conversao: { label: "Conversão", step: "objetivos", stepLabel: "Objetivos" },
+};
+const LEVEL = { baixo: 1, medio: 2, alto: 3 } as const;
+const quadrant = (c: AuditChange) => (LEVEL[c.impact] >= 2 && LEVEL[c.effort] <= 1 ? "Ganho rápido" : LEVEL[c.impact] >= 2 ? "Projeto" : LEVEL[c.effort] <= 1 ? "Se houver tempo" : "Não compensa");
+
+type Out = Omit<Audit, "changes"> & { changes: Omit<AuditChange, "id">[]; _site?: string };
+
+/**
+ * 1 Auditoria: colam-se os links (site e redes), o painel recolhe as publicações públicas
+ * e o Claude lê o site. Sai uma nota por área com o que funciona e o que não funciona,
+ * as citações reais que o mostram e as mudanças a fazer, que se aceitam uma a uma.
+ */
+export function Auditoria({ brand, save, go }: StepProps) {
+  const { db, upsert, toast } = useStore();
+  const st = stratOf(brand);
+  const audit = st.audit;
+  const t = useTool<Out>("auditoria");
+  const [syncing, setSyncing] = useState(false);
+  const [area, setArea] = useState<AuditAreaId | "">("");
+
+  const own = db.competitors.find((c) => c.brand_id === brand.id && c.kind === "marca");
+  const rivals = db.competitors.filter((c) => c.brand_id === brand.id && c.kind !== "marca");
+  const scored = useMemo(() => scorePosts(db.competitor_posts.filter((p) => p.brand_id === brand.id)), [db.competitor_posts, brand.id]);
+  const mine = scored.filter((s) => s.post.competitor_id === own?.id);
+  const byNet = mine.reduce<Record<string, number>>((a, s) => ({ ...a, [s.post.platform]: (a[s.post.platform] ?? 0) + 1 }), {});
+  const intel = db.brand_intel.filter((i) => i.brand_id === brand.id).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  const links = LINKS.map((l) => brand.links[l.key]).filter(Boolean) as string[];
+  const hay = useMemo(() => mine.map((s) => s.post.caption).join("\n") + "\n" + (intel?.summary ?? ""), [mine, intel]);
+
+  const setLink = (k: keyof BrandLinks, v: string) => { if (v !== (brand.links[k] ?? "")) save({ ...brand, links: { ...brand.links, [k]: v || undefined } }); };
+
+  const collect = async () => {
+    if (!isLive) { toast(LIVE_HINT); return; }
+    setSyncing(true);
+    try {
+      const j = await postApi<{ posts: number; errors: string[] }>("/api/competitors/sync", { brand_id: brand.id });
+      toast(j.errors.length ? `Recolhido com avisos: ${j.errors[0]}` : `Recolhidas ${j.posts} publicações.`);
+    } catch (e) { toast(e instanceof Error ? e.message : "Não foi possível recolher."); }
+    finally { setSyncing(false); }
+  };
+
+  const personas = (brand.personas ?? []).filter((p) => p.name);
+  const goals = db.goals.filter((g) => g.brand_id === brand.id);
+  const existing = [
+    brand.pillars.length >= 2 && `Pilares: ${brand.pillars.join(", ")}`,
+    personas.length > 0 && `Público: ${personas.map((p) => p.name).join(", ")}`,
+    ((st.traits ?? []).length > 0 || (brand.voice_traits ?? []).length > 0) && `Voz: ${(st.traits ?? brand.voice_traits ?? []).map((x) => x.trait).join(", ")}`,
+    (brand.channels ?? []).some((c) => c.role === "foco") && `Redes: ${(brand.channels ?? []).filter((c) => c.role !== "fora").map((c) => `${c.platform} ${c.role}`).join(", ")}`,
+    goals.length > 0 && `Objetivos: ${goals.map((g) => g.name).join(", ")}`,
+  ].filter(Boolean) as string[];
+
+  const run = () => {
+    const stats = accountStats(db, brand.id);
+    t.run({
+      brand,
+      current: existing.join("\n"),
+      links: LINKS.filter((l) => brand.links[l.key]).map((l) => `${l.label}: ${brand.links[l.key]}`).join("\n"),
+      site: intel?.summary ?? "",
+      accounts: stats.map((s) => `${s.kind === "marca" ? "MARCA" : "concorrente"} ${s.name}: ${s.followers ?? "?"} seguidores · ${n1(s.perWeek)} por semana · ${Math.round((s.video ?? 0) * 100)}% vídeo · mediana ${n1(s.medianInter)} interações · ${n1(s.perThousand)} por mil seguidores`).join("\n"),
+      posts: mine.slice().sort((a, b) => b.post.posted_at.localeCompare(a.post.posted_at)).slice(0, 60)
+        .map((s) => `${s.post.id} · ${s.post.posted_at.slice(0, 10)} · ${s.post.platform} ${s.post.media_type} · ${s.total} · ${s.ratio ? s.ratio.toFixed(1) + "×" : "?"} · ${clip(s.post.caption, 260)}`).join("\n"),
+      signals: (brand.signals ?? []).slice(0, 40).map((s) => `- ${s.kind}: "${clip(s.text, 160)}" (${s.source})`).join("\n"),
+    });
+  };
+
+  useEffect(() => {
+    if (!t.data) return;
+    const d = t.data;
+    const ids = new Set(mine.map((s) => s.post.id));
+    const clean: Audit = {
+      ...d,
+      areas: (d.areas ?? []).map((a) => ({ ...a, score: Math.max(1, Math.min(5, Math.round(a.score))) })),
+      voiceSite: (d.voiceSite ?? []).length === 4 ? d.voiceSite : [],
+      voicePosts: (d.voicePosts ?? []).length === 4 ? d.voicePosts : [],
+      pillars: (d.pillars ?? []).map((p) => ({ ...p, posts: p.posts.filter((i) => ids.has(i)) })),
+      changes: (d.changes ?? []).map((c) => ({ ...c, id: uid("ch") })),
+    };
+    delete (clean as Partial<Out>)._site;
+    saveStrat(brand, save, { audit: clean, auditAt: new Date().toISOString(), changes: {}, auditSkip: false });
+    if (d._site) upsert("brand_intel", { id: uid("i_"), brand_id: brand.id, sources: d.sources ?? [], summary: d._site, proposal: {}, created_at: new Date().toISOString() });
+    t.reset();
+    toast("Auditoria pronta.");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t.data]);
+
+  const decide = (id: string, v: "aceite" | "depois" | "feito") => {
+    const cur = st.changes ?? {};
+    saveStrat(brand, save, { changes: { ...cur, [id]: cur[id] === v ? undefined! : v } });
+  };
+
+  // O que funciona e o que não funciona, só com os números reais da conta.
+  const ranked = mine.filter((s) => s.ratio > 0).sort((a, b) => b.ratio - a.ratio);
+  const top = ranked.slice(0, 3), bottom = ranked.length >= 6 ? ranked.slice(-3).reverse() : [];
+  const sel = audit?.areas.find((a) => a.area === area);
+
+  return (
+    <div className="col" style={{ gap: 18 }}>
+      {!audit && !st.auditSkip && existing.length > 0 && (
+        <section className="strat-block has-strat">
+          <div className="strat-block-h"><h3>Esta marca já tem estratégia</h3><span className="tiny muted">A auditoria é opcional. Feita agora, compara o que já está decidido com o que a marca realmente publica.</span></div>
+          <ul className="exists">{existing.map((e) => <li key={e} className="small">{e}</li>)}</ul>
+          <div className="row wrap" style={{ gap: 8 }}>
+            <button className="btn primary" onClick={run} disabled={t.busy || !links.length}><Sparkles /> Auditar contra o que já existe</button>
+            <button className="btn" onClick={() => { saveStrat(brand, save, { auditSkip: true }); go?.("publico"); }}>Dispensar a auditoria</button>
+          </div>
+          {!links.length && <span className="tiny muted">Para auditar, junta primeiro os links em baixo.</span>}
+        </section>
+      )}
+
+      <details className="strat-block audit-in" open={!audit || undefined}>
+        <summary className="strat-block-h"><h3>Links da marca</h3><span className="tiny muted">{audit ? `Auditoria de ${(st.auditAt ?? "").slice(0, 10)}. Abre para mudar os links ou refazer.` : "Só links públicos. Não é preciso entrar nas contas."}</span></summary>
+        <div className="link-grid">
+          {LINKS.map((l) => (
+            <label key={l.key} className="link-field">
+              <span className="link-ic">{l.icon ? <PlatformIcon name={l.icon} size={14} /> : <Globe size={14} />}</span>
+              <input className="input" defaultValue={brand.links[l.key] ?? ""} key={brand.id + l.key} placeholder={`${l.label} (https://…)`} aria-label={l.label}
+                onBlur={(e) => setLink(l.key, e.target.value.trim())} />
+            </label>
+          ))}
+          <label className="link-field">
+            <span className="link-ic tiny">País</span>
+            <select className="input" value={brand.country || "PT"} onChange={(e) => save({ ...brand, country: e.target.value })} aria-label="País do mercado">
+              {COUNTRIES.map((c) => <option key={c.v} value={c.v}>{c.label}</option>)}
+            </select>
+          </label>
+        </div>
+
+        <ol className="audit-sources">
+          <li className={intel ? "ok" : ""}>
+            <span className="src-n">{intel ? <Check size={13} aria-hidden /> : 1}</span>
+            <span className="col"><b className="small">Site e bio</b><span className="tiny muted">{intel ? `Lido a ${intel.created_at.slice(0, 10)}` : brand.links.site ? "Lido pelo Claude ao fazer a auditoria" : "Falta o link do site"}</span></span>
+          </li>
+          <li className={mine.length ? "ok" : ""}>
+            <span className="src-n">{mine.length ? <Check size={13} aria-hidden /> : 2}</span>
+            <span className="col"><b className="small">Publicações da marca</b><span className="tiny muted">{mine.length ? `${mine.length} recolhidas · ${Object.entries(byNet).map(([k, v]) => `${k} ${v}`).join(", ")}` : "Por recolher"}</span></span>
+            <button className="btn sm" onClick={collect} disabled={syncing || !links.length}><RefreshCw /> {syncing ? "A recolher…" : mine.length ? "Atualizar" : "Recolher"}</button>
+          </li>
+          <li className={rivals.length ? "ok" : ""}>
+            <span className="src-n">{rivals.length ? <Check size={13} aria-hidden /> : 3}</span>
+            <span className="col"><b className="small">Concorrentes</b><span className="tiny muted">{rivals.length ? `${rivals.length} ${rivals.length === 1 ? "conta" : "contas"}` : "Opcional: dá a comparação"}</span></span>
+            <a className="btn ghost sm" href="/concorrentes">{rivals.length ? "Gerir" : "Juntar"}</a>
+          </li>
+        </ol>
+        <div className="row" style={{ gap: 10 }}>
+          <button className="btn primary" onClick={run} disabled={t.busy || !links.length}><Sparkles /> {audit ? "Refazer a auditoria" : "Fazer a auditoria"}</button>
+          {st.auditAt && <span className="tiny muted">Última: {st.auditAt.slice(0, 10)}</span>}
+        </div>
+      </details>
+      <ToolStatus t={t} busyText="O Claude está a ler o site e as publicações. Demora um a dois minutos." />
+
+      {!audit && !t.busy && !existing.length && <NeedData text="Sem auditoria. Cola os links e carrega em Fazer a auditoria: sai uma nota por área (perfil, voz, público, pilares, formatos, conversão), com o que funciona, o que não funciona e o que mudar." />}
+
+      {audit && (
+        <>
+          <section className="strat-block">
+            <div className="audit-head">
+              <div className="col" style={{ gap: 6 }}>
+                <span className="cmp-h">Como a marca se apresenta hoje</span>
+                <p className="audit-one">{audit.oneLiner}</p>
+                {audit.offer.length > 0 && <div className="row wrap" style={{ gap: 4 }}>{audit.offer.map((o) => <span key={o} className="chip">{o}</span>)}</div>}
+              </div>
+              <div className="audit-total" aria-label="Média das notas">
+                <b>{(audit.areas.reduce((a, x) => a + x.score, 0) / Math.max(audit.areas.length, 1)).toFixed(1).replace(".", ",")}</b>
+                <span className="tiny muted">média de 5</span>
+              </div>
+            </div>
+            <div className="area-grid" role="group" aria-label="Áreas da auditoria">
+              {audit.areas.map((a) => (
+                <button key={a.area} className={`area-tile ${area === a.area ? "on" : ""} sc${a.score}`} aria-pressed={area === a.area} onClick={() => setArea(area === a.area ? "" : a.area)}>
+                  <span className="row" style={{ gap: 8, width: "100%" }}><b>{AREAS[a.area]?.label ?? a.area}</b><span className="spacer" /><Score n={a.score} label={AREAS[a.area]?.label} /></span>
+                  <span className="small">{a.verdict}</span>
+                </button>
+              ))}
+            </div>
+            {sel && (
+              <div className="area-detail rise">
+                <div className="grid g2" style={{ gap: 14 }}>
+                  <div className="col" style={{ gap: 6 }}>
+                    <span className="cmp-h ok-h">Funciona</span>
+                    {sel.works.length ? <ul className="tight">{sel.works.map((w) => <li key={w} className="small">{w}</li>)}</ul> : <span className="tiny faint">Nada a apontar.</span>}
+                  </div>
+                  <div className="col" style={{ gap: 6 }}>
+                    <span className="cmp-h bad-h">Não funciona</span>
+                    {sel.fails.length ? <ul className="tight">{sel.fails.map((w) => <li key={w} className="small">{w}</li>)}</ul> : <span className="tiny faint">Nada a apontar.</span>}
+                  </div>
+                </div>
+                {sel.evidence.length > 0 && <div className="col" style={{ gap: 6 }}>{sel.evidence.map((q) => <Quote key={q.text} text={q.text} source={sourceLabel(q.source, mine.map((x) => x.post))} ok={found(q.text, hay)} />)}</div>}
+                {go && <button className="btn sm" style={{ alignSelf: "flex-start" }} onClick={() => go(AREAS[sel.area].step)}>Trabalhar em {AREAS[sel.area].stepLabel} <ArrowRight /></button>}
+              </div>
+            )}
+          </section>
+
+          <section className="strat-block">
+            <div className="strat-block-h"><h3>Publicações que resultaram, e as que não</h3><span className="tiny muted">Comparadas com a publicação típica da própria conta (1× = normal).</span></div>
+            {!ranked.length ? <NeedData text="Sem publicações com números. Recolhe as publicações da marca." /> : (
+              <div className="grid g2" style={{ gap: 14 }}>
+                <div className="col" style={{ gap: 6 }}>
+                  <span className="cmp-h ok-h">Acima da mediana</span>
+                  {top.map((s) => <PostRow key={s.post.id} caption={s.post.caption} meta={`${s.post.platform} · ${s.post.media_type} · ${s.post.posted_at.slice(0, 10)}`} ratio={s.ratio} url={s.post.url} />)}
+                </div>
+                <div className="col" style={{ gap: 6 }}>
+                  <span className="cmp-h bad-h">Abaixo da mediana</span>
+                  {bottom.length ? bottom.map((s) => <PostRow key={s.post.id} caption={s.post.caption} meta={`${s.post.platform} · ${s.post.media_type} · ${s.post.posted_at.slice(0, 10)}`} ratio={s.ratio} url={s.post.url} />) : <span className="tiny faint">Precisa de pelo menos 6 publicações.</span>}
+                </div>
+              </div>
+            )}
+          </section>
+
+          <ChangesBoard audit={audit} decisions={st.changes ?? {}} decide={decide} go={go} />
+        </>
+      )}
+
+      {rivals.length > 0 && (
+        <details className="strat-block compete">
+          <summary className="strat-block-h"><h3>Concorrentes, temas e publicações fora do normal</h3><span className="tiny muted">A marca ao lado de {rivals.length} {rivals.length === 1 ? "concorrente" : "concorrentes"}, os temas onde há espaço e o que resultou muito acima do normal.</span></summary>
+          <div className="col" style={{ gap: 6, marginTop: 8 }}><Competition brand={brand} save={save} /></div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function PostRow({ caption, meta, ratio, url }: { caption: string; meta: string; ratio: number; url: string }) {
+  return (
+    <a className="post-row" href={url || undefined} target="_blank" rel="noreferrer">
+      <b className="post-ratio">{x1(ratio)}</b>
+      <span className="col" style={{ gap: 2, minWidth: 0 }}><span className="small">{clip(caption, 110) || "(sem legenda)"}</span><span className="tiny muted">{meta}</span></span>
+      {url && <ExternalLink size={12} aria-hidden />}
+    </a>
+  );
+}
+
+/** Mudanças propostas: impacto vs. esforço; cada uma aceita-se, adia-se ou marca-se como feita. */
+function ChangesBoard({ audit, decisions, decide, go }: { audit: Audit; decisions: Record<string, string>; decide: (id: string, v: "aceite" | "depois" | "feito") => void; go?: (s: StepId) => void }) {
+  const [only, setOnly] = useState<AuditAreaId | "">("");
+  const list = audit.changes.filter((c) => !only || c.area === only)
+    .sort((a, b) => LEVEL[b.impact] - LEVEL[a.impact] || LEVEL[a.effort] - LEVEL[b.effort]);
+  const counts = { aceite: 0, feito: 0, depois: 0 } as Record<string, number>;
+  for (const v of Object.values(decisions)) if (v) counts[v] = (counts[v] ?? 0) + 1;
+  return (
+    <section className="strat-block">
+      <div className="strat-block-h">
+        <h3>Mudanças recomendadas</h3>
+        <span className="tiny muted">{counts.aceite} aceites · {counts.feito} feitas · {counts.depois} para depois</span>
+        <span className="spacer" />
+        <div className="seg-btns" role="group" aria-label="Filtrar por área">
+          <button className={`btn sm ${!only ? "primary" : ""}`} aria-pressed={!only} onClick={() => setOnly("")}>Todas</button>
+          {(Object.keys(AREAS) as AuditAreaId[]).filter((k) => audit.changes.some((c) => c.area === k)).map((k) => (
+            <button key={k} className={`btn sm ${only === k ? "primary" : ""}`} aria-pressed={only === k} onClick={() => setOnly(k)}>{AREAS[k].label}</button>
+          ))}
+        </div>
+      </div>
+      <div className="change-list">
+        {list.map((c) => {
+          const d = decisions[c.id];
+          return (
+            <article key={c.id} className={`change ${d ? `is-${d}` : ""}`}>
+              <div className="change-tag">
+                <span className={`chip ${quadrant(c) === "Ganho rápido" ? "t-sage" : quadrant(c) === "Projeto" ? "t-sky" : "t-sand"}`}>{quadrant(c)}</span>
+                <span className="tiny muted">impacto {c.impact === "medio" ? "médio" : c.impact} · esforço {c.effort === "medio" ? "médio" : c.effort}</span>
+              </div>
+              <div className="col" style={{ gap: 4, minWidth: 0 }}>
+                <b className="small">{c.change}</b>
+                <span className="small muted">{c.why}</span>
+                <span className="small"><b>Primeiro passo:</b> {c.how}</span>
+              </div>
+              <div className="change-act">
+                <span className="tiny muted">{AREAS[c.area]?.label}</span>
+                <div className="seg-btns" role="group" aria-label="Decisão">
+                  <button className={`btn sm ${d === "aceite" ? "primary" : ""}`} aria-pressed={d === "aceite"} onClick={() => decide(c.id, "aceite")}>Aceitar</button>
+                  <button className={`btn sm ${d === "feito" ? "primary" : ""}`} aria-pressed={d === "feito"} onClick={() => decide(c.id, "feito")}>Feito</button>
+                  <button className={`btn sm ${d === "depois" ? "primary" : ""}`} aria-pressed={d === "depois"} onClick={() => decide(c.id, "depois")}>Depois</button>
+                </div>
+                {d === "aceite" && go && <button className="btn ghost sm" onClick={() => go(AREAS[c.area].step)}>{AREAS[c.area].stepLabel} <ArrowRight /></button>}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
