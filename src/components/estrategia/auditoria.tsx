@@ -116,6 +116,23 @@ export function Auditoria({ brand, save, go }: StepProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t.data]);
 
+  // Marca acabada de criar (?auto=1): recolhe as publicações públicas e faz a auditoria sem esperar por um clique.
+  const [auto, setAuto] = useState<"" | "recolher" | "auditar" | "feito">("");
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get("auto") !== "1" || audit || !links.length || !isLive) return;
+    const u = new URL(location.href); u.searchParams.delete("auto"); history.replaceState(null, "", u);
+    setAuto("recolher");
+    collect().finally(() => setAuto("auditar"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (auto !== "auditar" || syncing) return;
+    setAuto("feito");
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto, syncing]);
+
   const decide = (id: string, v: "aceite" | "depois" | "feito") => {
     const cur = st.changes ?? {};
     saveStrat(brand, save, { changes: { ...cur, [id]: cur[id] === v ? undefined! : v } });
@@ -128,6 +145,16 @@ export function Auditoria({ brand, save, go }: StepProps) {
 
   return (
     <div className="col" style={{ gap: 18 }}>
+      {(auto === "recolher" || (auto === "feito" && t.busy)) && (
+        <section className="strat-block auto-audit" role="status">
+          <div className="strat-block-h"><h3>Auditoria inicial em curso</h3></div>
+          <ol className="auto-steps">
+            <li className={auto === "recolher" ? "on" : "ok"}>Recolha das publicações públicas dos últimos 30 dias</li>
+            <li className={auto === "feito" ? "on" : ""}>Leitura do site e das redes</li>
+            <li className={auto === "feito" ? "on" : ""}>Diagnóstico por área: perfil, tom de voz, público-alvo, pilares, formatos e conversão</li>
+          </ol>
+        </section>
+      )}
       {!audit && !st.auditSkip && existing.length > 0 && (
         <section className="strat-block has-strat">
           <div className="strat-block-h"><h3>Esta marca já tem estratégia</h3><span className="tiny muted">A auditoria é opcional. Feita agora, compara o que já está decidido com o que a marca realmente publica.</span></div>

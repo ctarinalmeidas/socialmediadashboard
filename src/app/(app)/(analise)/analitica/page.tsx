@@ -14,6 +14,7 @@ import { analyse, change, insights } from "@/lib/analytics";
 import { fmt, pct, PLATFORM_COLOR } from "@/lib/metrics";
 import { PLATFORMS } from "@/lib/constants";
 import { PillarScore } from "@/components/estrategia/advice";
+import { TopicPerformance } from "@/components/topic-performance";
 
 function FollowersModal({ onClose }: { onClose: () => void }) {
   const { db, brandId, upsert, toast } = useStore();
@@ -100,6 +101,7 @@ export default function PerformancePage() {
         ])} />
       </div>
 
+      {brand && <TopicPerformance brand={brand} />}
       {brand && <PillarScore brand={brand} />}
 
       <div className="card pad">

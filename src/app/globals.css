@@ -1648,3 +1648,26 @@ a.ready-item:hover .ready-add { color: var(--ink); }
 .opp-pot { font-size: 11.5px; font-weight: 600; color: var(--muted); }
 .opp-pot.alto { color: var(--peach-ink, #9a4b22); }
 .select.sm { height: 30px; font-size: 13px; padding: 0 28px 0 10px; width: auto; }
+.auto-audit { background: linear-gradient(140deg, rgba(253,236,226,.6), rgba(230,241,234,.6)) !important; border-radius: 20px !important; padding: 20px !important; border: 0 !important; }
+.auto-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.auto-steps li { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+.auto-steps li::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 1.5px dashed #b9b9bf; flex: none; }
+.auto-steps li.on { color: var(--ink); font-weight: 600; }
+.auto-steps li.on::before { border: 0; background: var(--ink); animation: toolPulse 1.2s ease-in-out infinite; }
+.auto-steps li.ok { color: var(--sage-ink); }
+.auto-steps li.ok::before { border: 0; background: var(--sage-ink); }
+@media (prefers-reduced-motion: reduce) { .auto-steps li.on::before { animation: none; } }
+.ad-accounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.ad-acc { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: rgba(255,255,255,.75); border: 1px solid var(--line); }
+.ad-acc.marca { background: linear-gradient(160deg, rgba(226,239,230,.7), rgba(255,255,255,.8)); }
+.ad-acc .btn svg { width: 13px; height: 13px; }
+.topic-rows { display: flex; flex-direction: column; gap: 10px; }
+.topic-row { display: grid; grid-template-columns: 12px 150px minmax(60px, 1fr) 44px 138px; align-items: center; gap: 10px; }
+.topic-row .sw { width: 12px; height: 12px; border-radius: 4px; }
+.topic-track { position: relative; height: 10px; border-radius: 99px; background: rgba(118,118,128,.12); }
+.topic-track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; }
+.topic-track em { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--ink); opacity: .35; z-index: 1; }
+.topic-x { text-align: right; }
+button.opp-src { text-align: left; cursor: pointer; color: var(--ink); font: inherit; }
+button.opp-src:hover { background: rgba(255,255,255,.95); }
+.topic-row .chip { justify-self: start; }

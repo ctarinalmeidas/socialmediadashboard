@@ -47,7 +47,7 @@ export function NewBrand({ onClose, onCreated }: { onClose: () => void; onCreate
         <label className="field"><span>Nome</span><input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Damatta" /></label>
         <label className="field">
           <span>Links da marca</span>
-          <textarea className="input" rows={3} value={links} onChange={(e) => setLinks(e.target.value)} placeholder={"Cola aqui o site e as redes, um por linha\nhttps://www.instagram.com/…\nhttps://www.tiktok.com/@…"} />
+          <textarea className="input" rows={3} value={links} onChange={(e) => setLinks(e.target.value)} placeholder={"Site e redes sociais, um por linha\nhttps://www.instagram.com/…\nhttps://www.tiktok.com/@…"} />
         </label>
         {Object.keys(parsed).length > 0 && (
           <div className="row wrap tiny muted" style={{ gap: 6 }}>
@@ -59,7 +59,7 @@ export function NewBrand({ onClose, onCreated }: { onClose: () => void; onCreate
             {COUNTRIES.map((c) => <option key={c.v} value={c.v}>{c.label}</option>)}
           </select>
         </label>
-        <p className="small muted">Com os links, o Claude propõe a ficha da marca e os concorrentes, e o painel começa a recolher os dados públicos das redes. Não é preciso entrar nas contas.</p>
+        <p className="small muted">Ao criar a marca, o painel recolhe as publicações públicas dos últimos 30 dias e faz a auditoria inicial a partir do site e das redes. Não é necessário aceder às contas.</p>
         <div className="row"><span className="spacer" /><button type="button" className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn primary" type="submit" disabled={!name.trim()}>Criar marca</button></div>
       </form>
     </Modal>

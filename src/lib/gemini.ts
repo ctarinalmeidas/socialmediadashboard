@@ -17,9 +17,10 @@ function clean(s: unknown): unknown {
   return s;
 }
 
-async function call(prompt: string, opts: { system?: string; schema?: Record<string, unknown>; maxTokens?: number }): Promise<string> {
+async function call(prompt: string, opts: { system?: string; schema?: Record<string, unknown>; maxTokens?: number; light?: boolean }): Promise<string> {
   let last = "";
-  for (const model of MODELS) {
+  // Tarefas simples (escolher pesquisas) usam primeiro o modelo leve, que tem mais pedidos gratuitos por dia.
+  for (const model of opts.light ? [...MODELS].reverse() : MODELS) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
@@ -47,7 +48,7 @@ async function call(prompt: string, opts: { system?: string; schema?: Record<str
   throw new Error(last || "Erro da API do Gemini.");
 }
 
-export async function geminiStructured<T>(prompt: string, schema: Record<string, unknown>, opts: { system?: string; maxTokens?: number } = {}): Promise<T> {
+export async function geminiStructured<T>(prompt: string, schema: Record<string, unknown>, opts: { system?: string; maxTokens?: number; light?: boolean } = {}): Promise<T> {
   const text = await call(prompt, { ...opts, schema });
   const a = text.indexOf("{"), b = text.lastIndexOf("}");
   return JSON.parse(text.slice(a, b + 1)) as T;
@@ -85,7 +86,7 @@ export async function geminiResearch(prompt: string, maxSearch = 6): Promise<str
   if (apifyReady) {
     const q = await geminiStructured<{ queries: string[] }>(
       `Para responder ao pedido abaixo, que pesquisas no Google farias? Dá até ${Math.min(maxSearch, 5)} pesquisas curtas, em português quando o mercado é Portugal.\n\nPedido:\n${prompt.slice(0, 6000)}`,
-      { type: "object", properties: { queries: { type: "array", items: { type: "string" } } }, required: ["queries"] },
+      { type: "object", properties: { queries: { type: "array", items: { type: "string" } } }, required: ["queries"] }, { light: true },
     ).catch(() => ({ queries: [] }));
     const res = await Promise.all(q.queries.slice(0, 5).map(async (x) => `## Pesquisa: ${x}\n${await webSearch(x)}`));
     searched = res.join("\n\n");
