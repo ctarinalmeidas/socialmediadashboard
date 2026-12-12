@@ -48,11 +48,11 @@ export function BrandResearch({ brand, auto }: { brand: Brand; auto?: boolean })
   };
 
   return (
-    <div className="card pad col" style={{ gap: 12 }}>
+    <div className="research col" style={{ gap: 12 }}>
       <div className="row wrap">
         <div className="col" style={{ gap: 2, flex: 1 }}>
-          <h2>Preencher a ficha com o Claude</h2>
-          <span className="small muted">{busy ? "A ler o site e as redes. Demora 1 a 3 minutos." : latest ? "Última pesquisa guardada. Podes repetir quando a marca mudar." : "Lê os links acima e propõe tom, público, pilares, linha visual e mais. Tu escolhes o que entra."}</span>
+          <h3>Pesquisar a marca</h3>
+          <span className="small muted">{busy ? "A ler o site e as redes. Demora 1 a 3 minutos." : latest ? "Última pesquisa guardada. Podes repetir quando a marca mudar." : "Lê os links acima (site e redes) e propõe a ficha: oferta, tom, público, linha visual. Tu escolhes o que entra. Os passos seguintes usam esta pesquisa."}</span>
         </div>
         <button className="btn" onClick={run} disabled={busy}><Sparkles className={busy ? "spin" : ""} /> {busy ? "A pesquisar…" : latest ? "Pesquisar de novo" : "Pesquisar a marca"}</button>
       </div>

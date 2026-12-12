@@ -39,6 +39,30 @@ export interface BrandCheck { banned?: string[]; noClaims?: string[]; keywords?:
 
 const norm = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
+/**
+ * Sinais de texto gerado por IA (skill copywriting, references/ai-tells.md, adaptado ao português).
+ * Cada padrão aparece uma vez na lista, com o trecho encontrado.
+ */
+const TELLS: { re: RegExp; text: string }[] = [
+  { re: /\bn[ãa]o [ée] (s[óo] |apenas |sobre )?[^.!?\n]{1,60}[,.;:]\s*[ée](?=\s)/i, text: "“Não é X, é Y”: diz logo o que é, com a razão concreta." },
+  { re: /\bn[ãa]o (s[óo]|apenas) [^.!?\n]{1,60},? mas (tamb[ée]m )?/i, text: "“Não só X, mas também Y”: escolhe o mais forte e di-lo." },
+  { re: /\bsem [^,.\n]{1,30}, sem [^,.\n]{1,30}/i, text: "Lista “sem X, sem Y”: diz o que acontece em vez do que não acontece." },
+  { re: /\b(o resultado|o segredo|a verdade|a melhor parte|a diferen[çc]a|o truque|porqu[êe])\?\s/i, text: "Pergunta retórica seguida da resposta (“O resultado?”): apaga a pergunta e fica com a resposta." },
+  { re: /\b(o segredo|a melhor parte|uma palavra|a verdade|spoiler)\s*:/i, text: "Revelação com dois pontos: escreve como frase normal." },
+  { re: /\s[—–]\s|[—]/, text: "Travessão: numa legenda soa a texto gerado. Usa ponto, vírgula ou parênteses." },
+  { re: /\b(mergulh(ar|e|a)|jornada|elevar|eleve|desbloque(ar|ie)|potenci(ar|e)|no mundo (acelerado|de hoje|atual)|experi[êe]ncia [úu]nica|verdadeiramente|inesquec[íi]vel|transforma(r|dor)|descobr(e|a) o poder|fascinante|revolucion[áa]ri[oa]|incr[íi]vel)\b/i, text: "Vocabulário vazio que soa a IA" },
+  { re: /(!.*){3,}/s, text: "Muitos pontos de exclamação. Um chega." },
+];
+
+export function aiTells(caption: string): Check[] {
+  return TELLS.flatMap((t) => {
+    const m = caption.match(t.re);
+    if (!m) return [];
+    const word = t.text.startsWith("Vocabulário") ? `: “${m[0].trim()}”. Troca por uma palavra concreta.` : "";
+    return [{ ok: false, text: t.text + word }];
+  });
+}
+
 export function checkCaption(caption: string, hashtags: string, platform: string, brand?: BrandCheck): Check[] {
   const rule = CAPTION_RULES[platform] ?? CAPTION_RULES.Instagram;
   const text = caption.trim();
@@ -59,6 +83,7 @@ export function checkCaption(caption: string, hashtags: string, platform: string
   if (ctas.size === 0) out.push({ ok: false, text: "Sem chamada à ação. Diz o que queres que a pessoa faça (guardar, comentar, enviar, clicar)." });
   else if (ctas.size > 2) out.push({ ok: false, text: "Várias chamadas à ação. Uma só funciona melhor." });
   else out.push({ ok: true, text: "Tem uma chamada à ação." });
+  out.push(...aiTells(text));
   if (brand) {
     const t = norm(text);
     const hit = (list?: string[]) => (list ?? []).filter((w) => w.trim() && t.includes(norm(w.replace(/[“”"]/g, "").trim())));

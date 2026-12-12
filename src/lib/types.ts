@@ -212,7 +212,8 @@ export interface PanoramaData {
 export interface Insight {
   id: string;
   brand_id: string;
-  kind: "panorama";
+  /** panorama = leitura das contas públicas; afinar = sugestões a partir dos resultados (dados noutro formato). */
+  kind: "panorama" | "afinar";
   data: PanoramaData;
   sources: string[];
   created_at: string;
@@ -269,6 +270,12 @@ export interface Post {
   apr_copy: Approval;
   approved_at: string;
   project_id: string;
+  /** Intenção: educar, entreter, inspirar, ligar ou promover (migração 0009). */
+  intent?: string;
+  /** Lugar guardado para conteúdo reativo (tendências, momentos). */
+  reactive?: boolean;
+  /** Publicação de onde esta foi reaproveitada. */
+  origin_id?: string;
   /** Resultados (introduzidos à mão até haver ligação à Meta). null = sem dados. */
   views: number | null;
   reach: number | null;

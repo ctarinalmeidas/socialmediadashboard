@@ -23,10 +23,10 @@ export async function research(prompt: string, maxSearch = 6): Promise<string> {
 }
 
 /** Resposta em JSON garantida pelo esquema. */
-export async function structured<T>(prompt: string, schema: Record<string, unknown>): Promise<T> {
+export async function structured<T>(prompt: string, schema: Record<string, unknown>, opts: { effort?: "low" | "medium" | "high"; system?: string; maxTokens?: number } = {}): Promise<T> {
   const res = await anthropic().beta.messages.create({
-    model: MODEL, max_tokens: 8000, betas: BETAS, fallbacks: "default", system: PT_STYLE,
-    output_config: { effort: "low", format: { type: "json_schema", schema } },
+    model: MODEL, max_tokens: opts.maxTokens ?? 8000, betas: BETAS, fallbacks: "default", system: PT_STYLE + (opts.system ? " " + opts.system : ""),
+    output_config: { effort: opts.effort ?? "low", format: { type: "json_schema", schema } },
     messages: [{ role: "user", content: prompt }],
   });
   if (res.stop_reason === "refusal") throw new Error("O Claude recusou este pedido.");

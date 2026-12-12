@@ -5,40 +5,27 @@ import { useStore } from "@/lib/store";
 import { AutoText } from "@/components/brief";
 import { BrandAvatar, ConfirmButton, Modal, Seg } from "@/components/ui";
 import { IntegrationsPanel } from "@/components/integrations";
-import { AudienceSection, JourneySection, VoiceSection } from "@/components/brand-strategy";
-import { ContentHub, StrategyHub } from "@/components/brand-hub";
-import { ProfileEssence, ProfileRules } from "@/components/brand-profile";
-import { AudienceSignals } from "@/components/audience-signals";
+import { StrategyPath } from "@/components/strategy-path";
+import { ProfileRules } from "@/components/brand-profile";
 import { Campaigns } from "@/components/campaigns";
 import { PlatformIcon } from "@/components/platform-icon";
 import { BRAND_FIELDS } from "@/lib/constants";
 import { NewBrand } from "@/components/new-brand";
-import { BrandResearch } from "@/components/brand-research";
 import type { Brand, BrandLinks } from "@/lib/types";
 import { COUNTRIES } from "@/lib/constants";
 import { fieldValue, setField } from "@/lib/brand";
 
-const LINKS: { key: keyof BrandLinks; label: string; icon: string }[] = [
-  { key: "site", label: "Site", icon: "" },
-  { key: "instagram", label: "Instagram", icon: "Instagram" },
-  { key: "facebook", label: "Facebook", icon: "Facebook" },
-  { key: "tiktok", label: "TikTok", icon: "TikTok" },
-  { key: "linkedin", label: "LinkedIn", icon: "LinkedIn" },
-  { key: "youtube", label: "YouTube", icon: "YouTube" },
-];
 
-type Tab = "estrategia" | "identidade" | "publico" | "conteudo" | "campanhas" | "ligacoes";
+type Tab = "estrategia" | "ficha" | "campanhas" | "ligacoes";
 const TABS: { v: Tab; label: string }[] = [
-  { v: "estrategia", label: "Estratégia" }, { v: "identidade", label: "Identidade" }, { v: "publico", label: "Público" },
-  { v: "conteudo", label: "Conteúdo" }, { v: "campanhas", label: "Campanhas" }, { v: "ligacoes", label: "Ligações" },
+  { v: "estrategia", label: "Estratégia" }, { v: "ficha", label: "Ficha" }, { v: "campanhas", label: "Campanhas" }, { v: "ligacoes", label: "Ligações" },
 ];
-/** Links antigos (?tab=ficha#secção) continuam a funcionar. */
-const OLD: Record<string, Tab> = { ficha: "identidade", publico: "publico", jornada: "publico" };
+/** Links antigos continuam a funcionar: público e conteúdo passaram a passos da Estratégia. */
+const OLD: Record<string, [Tab, string?]> = { identidade: ["ficha"], publico: ["estrategia", "publico"], jornada: ["estrategia", "publico"], conteudo: ["estrategia", "pilares"] };
 /** Campos tratados noutras secções (voz, público, pilares, plano de comunicação, aprendizagens). */
-const ELSEWHERE = new Set(["tone", "audience", "pillars", "dos", "donts", "goals", "positioning", "strategy", "frequency", "hashtags", "opportunities", "working", "notworking", "competitors"]);
+const ELSEWHERE = new Set(["audience", "pillars", "goals", "working", "notworking", "competitors"]);
 const SECTIONS = [
-  { id: "links", label: "Links" }, { id: "dados", label: "Dados" }, { id: "essencia", label: "Essência" }, { id: "voz", label: "Voz" },
-  { id: "guardrails", label: "Guardrails" }, { id: "referencias", label: "Referências" }, { id: "notas", label: "Notas" },
+  { id: "dados", label: "Dados" }, { id: "guardrails", label: "Guardrails" }, { id: "referencias", label: "Referências" }, { id: "notas", label: "Notas" },
 ];
 
 export default function BrandPage() {
@@ -48,10 +35,10 @@ export default function BrandPage() {
   const setTab = (t: Tab) => { setTabState(t); const u = new URL(location.href); u.searchParams.set("tab", t); history.replaceState(null, "", u); };
   useEffect(() => {
     const q = new URLSearchParams(location.search); const t = q.get("tab"); const h = location.hash.slice(1);
-    if (t === "ficha" && OLD[h]) setTabState(OLD[h]);
+    const old = (t === "ficha" && OLD[h]) ? OLD[h] : t && OLD[t] ? OLD[t] : null;
+    if (old) { setTabState(old[0]); if (old[1]) location.hash = old[1]; }
     else if (t && TABS.some((x) => x.v === t)) setTabState(t as Tab);
-    else if (t && OLD[t]) setTabState(OLD[t]);
-    if (q.get("pesquisar")) setTabState("identidade");
+    if (q.get("pesquisar")) setTabState("estrategia");
   }, []);
   const logoRef = useRef<HTMLInputElement>(null);
   const [auto, setAuto] = useState(false);
@@ -70,7 +57,7 @@ export default function BrandPage() {
             </button>
           ))}
         </div>
-        {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => { setAuto(true); setTabState("identidade"); }} />}
+        {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => { setAuto(true); setTabState("estrategia"); }} />}
       </>
     );
   }
@@ -108,43 +95,14 @@ export default function BrandPage() {
       </div>
 
       <div className="tabs-scroll"><Seg value={tab} onChange={setTab} options={TABS} /></div>
-      {tab === "estrategia" && <StrategyHub brand={brand} save={save} go={(t) => { setTab(t as Tab); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
-      {tab === "conteudo" && <ContentHub brand={brand} save={save} />}
+      {tab === "estrategia" && <StrategyPath brand={brand} save={save} auto={auto} />}
       {tab === "campanhas" && <Campaigns brand={brand} />}
       {tab === "ligacoes" && <IntegrationsPanel />}
-      {tab === "publico" && (
-        <>
-          <section id="publico" className="col" style={{ gap: 12 }} aria-label="Segmentos"><AudienceSection brand={brand} save={save} /></section>
-          <AudienceSignals brand={brand} save={save} />
-          <section id="jornada" className="col" style={{ gap: 12 }}><h2 className="sec-h">Customer journey</h2><JourneySection brand={brand} save={save} /></section>
-        </>
-      )}
-      {tab === "identidade" && (
+      {tab === "ficha" && (
         <>
           <nav className="anchor-nav" aria-label="Secções da identidade">
             {SECTIONS.map((x) => <a key={x.id} href={`#${x.id}`}>{x.label}</a>)}
           </nav>
-
-          <BrandResearch brand={brand} auto={auto} />
-
-          <div className="card pad" id="links">
-            <div className="section-title"><h2>Links</h2><span className="muted small">o Claude usa-os para pesquisar a marca</span></div>
-            <div className="grid g3" style={{ gap: 12 }}>
-              {LINKS.map((l) => (
-                <label key={l.key} className="field">
-                  <span className="row" style={{ gap: 6 }}>{l.icon ? <PlatformIcon name={l.icon} size={13} /> : <Globe size={13} />} {l.label}</span>
-                  <input className="input" defaultValue={brand.links[l.key] ?? ""} key={brand.id + l.key} placeholder="https://"
-                    onBlur={(e) => { const v = e.target.value.trim(); if (v !== (brand.links[l.key] ?? "")) save({ ...brand, links: { ...brand.links, [l.key]: v || undefined } }); }} />
-                </label>
-              ))}
-              <label className="field">
-                <span>País do mercado</span>
-                <select className="input" value={brand.country || "PT"} onChange={(e) => save({ ...brand, country: e.target.value })}>
-                  {COUNTRIES.map((c) => <option key={c.v} value={c.v}>{c.label}</option>)}
-                </select>
-              </label>
-            </div>
-          </div>
 
           <div className="card pad" id="dados">
             <div className="section-title"><h2>Dados da marca</h2></div>
@@ -158,8 +116,6 @@ export default function BrandPage() {
             </div>
           </div>
 
-          <ProfileEssence brand={brand} save={save} />
-          <section id="voz" className="col" style={{ gap: 12 }}><h2 className="sec-h">Voz</h2><VoiceSection brand={brand} save={save} /></section>
           <ProfileRules brand={brand} save={save} />
 
           <div className="card pad" id="notas">
@@ -174,7 +130,7 @@ export default function BrandPage() {
         <button className="btn" onClick={() => setCreating(true)}><Plus /> Nova marca</button>
         <ConfirmButton className="btn danger" confirmLabel="Apagar a marca e tudo o que tem?" onConfirm={() => { db.posts.filter((p) => p.brand_id === brand.id).forEach((p) => remove("posts", p.id)); remove("brands", brand.id); setBrandId("all"); }}><Trash2 /> Apagar marca</ConfirmButton>
       </div>
-      {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => { setAuto(true); setTabState("identidade"); }} />}
+      {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => { setAuto(true); setTabState("estrategia"); }} />}
     </>
   );
 }

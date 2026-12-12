@@ -5,7 +5,6 @@ import { useParams, useRouter } from "next/navigation";
 import { BellRing, ChevronLeft, Copy, CopyPlus, MoreHorizontal, Send, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { brandCheck } from "@/lib/caption-check";
-import { CaptionAssist } from "@/components/caption-assist";
 import { AutoText, Brief, CaptionEditor, Conversation, Properties, VersionsPanel } from "@/components/brief";
 import { NetSwitch, NetworkPreview } from "@/components/network-preview";
 import { Seg, useCopy } from "@/components/ui";
@@ -17,6 +16,9 @@ import { useSendForApproval, useRemindClient, useTeamDecide } from "@/lib/send-a
 import { DecisionBox } from "@/components/decision";
 import { ShareButton } from "@/components/share-button";
 import type { Post } from "@/lib/types";
+import { INTENTS, INTENT_LABEL } from "@/lib/content-mix";
+import { Repurpose } from "@/components/repurpose";
+import { CopyAssistant } from "@/components/copy-assistant";
 
 const NOT_SENT = ["Ideia", "Briefing", "Em produção", "Revisão interna"];
 
@@ -116,6 +118,7 @@ export default function PostPage() {
           { icon: <CopyPlus size={15} />, label: "Duplicar", onClick: duplicate },
           { icon: <Trash2 size={15} />, label: "Apagar", danger: true, onClick: () => { remove("posts", post.id); router.push("/calendario"); } },
         ]} />
+        <Repurpose post={post} />
         <ShareButton postId={post.id} label="esta publicação" />
         <button className="btn primary" onClick={sendToClient}><Send /> <span>{post.round ? "Reenviar" : "Enviar"}<span className="hide-s"> ao cliente</span></span></button>
       </div>
@@ -125,6 +128,7 @@ export default function PostPage() {
           {STATUSES.map((s) => <option key={s}>{s}</option>)}
         </select>
         <AutoText value={post.title} editable placeholder="Título" className="title-input" onCommit={(title) => patch({ title })} />
+        {post.origin_id && db.posts.some((x) => x.id === post.origin_id) && <Link className="tiny muted linklike" href={`/publicacao/${post.origin_id}`}>Reaproveitada de “{db.posts.find((x) => x.id === post.origin_id)!.title}”</Link>}
         <div className="meta-row">
           <label className="pill-field" title="Data">
             <span>{post.date ? `${weekday(post.date)}, ${dayMonth(post.date)}` : "Sem data"}</span>
@@ -145,6 +149,14 @@ export default function PostPage() {
               {(brand?.pillars ?? []).map((p) => <option key={p}>{p}</option>)}
             </select>
           </label>
+          <label className="pill-field" title="Intenção">
+            <span>{post.intent ? INTENT_LABEL[post.intent] : "Intenção"}</span>
+            <select value={post.intent ?? ""} onChange={(e) => patch({ intent: e.target.value })} aria-label="Intenção">
+              <option value="">Sem intenção</option>
+              {INTENTS.map((i) => <option key={i} value={i}>{INTENT_LABEL[i]}</option>)}
+            </select>
+          </label>
+          <button className={`pill-field ${post.reactive ? "on" : ""}`} aria-pressed={!!post.reactive} onClick={() => patch({ reactive: !post.reactive })} title="Lugar guardado para tendências e momentos">{post.reactive ? "Reativo" : "Planeado"}</button>
           <span className="pill-group">
             {PLATFORMS.slice(0, 4).map((pl) => (
               <button key={pl} className={`pill-icon ${post.platforms.includes(pl) ? "on" : ""}`} aria-pressed={post.platforms.includes(pl)} title={pl} onClick={() => togglePlatform(pl)}>
@@ -168,7 +180,7 @@ export default function PostPage() {
       <div className="tab-pane" key={tab}>
         {tab === "briefing" && (
           <>
-            <Brief post={post} brand={brand} editable onPatch={patch} upload={(f) => upload(f, `refs/${post.id}`)} net={net} assist={(n, c, a) => <CaptionAssist post={post} net={n} current={c} onApply={a} />} />
+            <Brief post={post} brand={brand} editable onPatch={patch} upload={(f) => upload(f, `refs/${post.id}`)} net={net} assist={(n, c, a) => <CopyAssistant post={post} net={n} current={c} onApply={a} />} />
             <Properties post={post} brands={db.brands} projects={db.projects} onPatch={patch} />
           </>
         )}
@@ -178,7 +190,7 @@ export default function PostPage() {
               <div className="preview-stage">
                 <NetworkPreview post={post} brand={brand} platform={net} versions={versions} />
               </div>
-              <CaptionEditor post={post} net={net} editable onPatch={patch} rules={brandCheck(brandOf(post.brand_id))} assist={(c, a) => <CaptionAssist post={post} net={net} current={c} onApply={a} />} />
+              <CaptionEditor post={post} net={net} editable onPatch={patch} rules={brandCheck(brandOf(post.brand_id))} assist={(c, a) => <CopyAssistant post={post} net={net} current={c} onApply={a} />} />
             <VersionsPanel
               versions={versions} seed={post.id} canUpload onUpload={addVersion}
               platform={net} multi={nets.length > 1} ratioOf={(pl) => variantOf(post, pl).ratio}
