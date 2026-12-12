@@ -103,7 +103,7 @@ export function Voz({ brand, save }: StepProps) {
     <div className="col" style={{ gap: 18 }}>
       <section className="strat-block">
         <div className="strat-block-h">
-          <h3>Como soa hoje</h3>
+          <h3>Como a marca fala hoje</h3>
           <span className="spacer" />
           <button className="btn primary sm" onClick={run} disabled={t.busy || !own}><Sparkles /> {v.measured.length ? "Medir e propor de novo" : "Medir a voz"}</button>
         </div>
@@ -147,7 +147,7 @@ export function Voz({ brand, save }: StepProps) {
       </section>
 
       <section className="strat-block">
-        <div className="strat-block-h"><h3>Isto ou aquilo</h3><span className="tiny muted">A mesma legenda real, escrita de duas maneiras. Escolhe a que soa à marca que queres.</span></div>
+        <div className="strat-block-h"><h3>Escolher o tom: isto ou aquilo</h3><span className="tiny muted">A mesma legenda real, escrita de duas maneiras. Escolhe a que soa à marca que queres.</span></div>
         {!pairs.length ? (
           v.target.length === 4 ? <span className="small muted">Alvo guardado. Mede a voz de novo para refazer o jogo.</span> : <span className="tiny faint">Os pares aparecem depois de medir a voz.</span>
         ) : pair ? (
@@ -185,7 +185,7 @@ export function Voz({ brand, save }: StepProps) {
 
       <section className="strat-block">
         <div className="strat-block-h">
-          <h3>Traços</h3><span className="tiny muted">Escolhe três. Cada traço diz o que a marca é e até onde não vai.</span><span className="spacer" />
+          <h3>Traços da voz</h3><span className="tiny muted">Escolhe três. Cada traço diz o que a marca é e até onde não vai.</span><span className="spacer" />
           {options.length > 0 && <button className="btn primary sm" onClick={saveTraits} disabled={!traitsOn.size}><Check /> Guardar {traitsOn.size}</button>}
         </div>
         {options.length > 0 ? (
@@ -209,7 +209,7 @@ export function Voz({ brand, save }: StepProps) {
       </section>
 
       <section className="strat-block">
-        <div className="strat-block-h"><h3>Palavras</h3><span className="tiny muted">Clica para trocar entre usar e evitar. Entram na verificação de legendas.</span></div>
+        <div className="strat-block-h"><h3>Palavras a usar e a evitar</h3><span className="tiny muted">Clica para trocar entre usar e evitar. Entram na verificação de legendas.</span></div>
         {t.data && (use.size > 0 || avoid.size > 0) && (
           <div className="col" style={{ gap: 8 }}>
             <div className="row wrap" style={{ gap: 6 }}>

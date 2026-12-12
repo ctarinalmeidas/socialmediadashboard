@@ -65,7 +65,7 @@ export function Objetivos({ brand }: StepProps) {
     <div className="col" style={{ gap: 18 }}>
 
       <section className="strat-block">
-        <div className="strat-block-h"><h3><Target size={16} aria-hidden /> Novo objetivo</h3><span className="tiny muted">Três cliques: objetivo, métrica e ambição. O alvo sai do valor de agora.</span></div>
+        <div className="strat-block-h"><h3><Target size={16} aria-hidden /> Criar um objetivo</h3><span className="tiny muted">Três cliques: objetivo, métrica e ambição. O alvo sai do valor de agora.</span></div>
         <div className="col" style={{ gap: 6 }}>
           <span className="tiny muted">1. O que a marca quer</span>
           <div className="seg-btns" role="group" aria-label="Objetivo de negócio">

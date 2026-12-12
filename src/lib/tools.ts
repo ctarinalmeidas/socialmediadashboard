@@ -355,6 +355,7 @@ export const TOOLS: Record<string, Tool> = {
       "- goals: os objetivos que a marca parece ter hoje nas redes (pelo que pede nas chamadas à ação, links, promoções), com a evidência.\n" +
       "- changes: 6 a 10 mudanças concretas, ordenadas por impacto, cada uma com area, change (o que mudar), why (que dado mostra o problema), how (o primeiro passo prático), effort e impact.\n" +
       "- sources: URLs abertos.\n\n" +
+      (b.current ? `A marca já tem esta estratégia definida pela equipa:\n${str(b.current, 3000)}\nEm cada área, verifica se o que se publica a segue, diz o que não bate certo e propõe mudanças a partir dessa diferença (não recomeces do zero).\n\n` : "") +
       (b.site ? `O que foi lido no site e nos links:\n${str(b.site, 12000)}\n\n` : `Links da marca (abre-os para ler o site e a bio):\n${str(b.links, 2000)}\n\n`) +
       `Contas públicas (marca e concorrentes, com números):\n${str(b.accounts, 4000) || "(nenhuma recolhida)"}\n\n` +
       `Publicações da marca (id · data · rede e tipo · interações · vezes a mediana da conta · legenda):\n${str(b.posts, 24000) || "(nenhuma recolhida)"}\n\n` +

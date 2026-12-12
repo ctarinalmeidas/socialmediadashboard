@@ -88,7 +88,7 @@ export function Adaptar({ brand, save }: StepProps) {
     <div className="col" style={{ gap: 18 }}>
 
       <section className="strat-block">
-        <div className="strat-block-h"><h3>Pilar a pilar</h3><span className="tiny muted">Barra: peso no calendário dos próximos 30 dias. Traço: a meta. Resultado: mediana de interações face à da marca (90 dias).</span></div>
+        <div className="strat-block-h"><h3>Cada pilar: plano, meta e resultado</h3><span className="tiny muted">Barra: peso no calendário dos próximos 30 dias. Traço: a meta. Resultado: mediana de interações face à da marca (90 dias).</span></div>
         {!health.length ? <NeedData text="Sem pilares definidos." href="/estrategia?passo=pilares" cta="Escolher pilares" /> : (
           <div className="health">
             {health.map((h) => (
@@ -109,7 +109,7 @@ export function Adaptar({ brand, save }: StepProps) {
 
       <section className="strat-block">
         <div className="strat-block-h">
-          <h3>Sinais</h3><span className="tiny muted">{all.length} por tratar</span>
+          <h3>O que mudar agora</h3><span className="tiny muted">{all.length} por tratar</span>
           <span className="spacer" />
           <button className="btn sm" onClick={runClaude} disabled={t.busy}><Sparkles /> {tune ? "Nova leitura do Claude" : "Pedir leitura ao Claude"}</button>
         </div>

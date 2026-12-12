@@ -190,6 +190,8 @@ export interface Reach {
 export interface StrategyState {
   audit?: Audit;
   auditAt?: string;
+  /** A marca já chegou com estratégia e a equipa dispensou a auditoria. */
+  auditSkip?: boolean;
   /** Decisão sobre cada mudança proposta na auditoria. */
   changes?: Record<string, "aceite" | "depois" | "feito">;
   reach?: Record<string, Reach>;

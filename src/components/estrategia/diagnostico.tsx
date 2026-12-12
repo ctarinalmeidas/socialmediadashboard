@@ -28,7 +28,7 @@ export function Competition({ brand, save }: StepProps) {
     <>
       {stats.length > 1 && (
         <section className="strat-block">
-          <div className="strat-block-h"><h3>Marca vs. concorrentes</h3><span className="tiny muted">Interações por mil seguidores compara contas grandes e pequenas.</span></div>
+          <div className="strat-block-h"><h3>Comparação com os concorrentes</h3><span className="tiny muted">Interações por mil seguidores permite comparar contas grandes e pequenas.</span></div>
           <div className="grid g2" style={{ gap: 14 }}>
             <VsBar label="Publicações por semana" me={own?.perWeek ?? null} them={avg.perWeek} note={verdict(own?.perWeek ?? null, avg.perWeek)} />
             <VsBar label="Vídeo no total" me={own?.video ?? null} them={avg.video} fmt={pc} note={verdict(own?.video ?? null, avg.video)} />
@@ -98,7 +98,7 @@ function OpportunityMap({ brand, save, points }: StepProps & { points: ThemePoin
   return (
     <section className="strat-block" aria-labelledby="mapa-h">
       <div className="strat-block-h">
-        <h3 id="mapa-h"><MapIcon size={16} aria-hidden /> Mapa de oportunidades</h3>
+        <h3 id="mapa-h"><MapIcon size={16} aria-hidden /> Temas: onde há espaço para a marca</h3>
         <span className="tiny muted">Cada círculo é um tema. Altura: resposta do público. Para a direita: quanto os concorrentes já fazem. Tamanho: quanto a marca já publicou.</span>
         <span className="spacer" />
         <button className="btn sm" onClick={run} disabled={t.busy || !pub.length}><Sparkles /> {points.length ? "Voltar a encontrar temas" : "Encontrar temas"}</button>
@@ -222,7 +222,7 @@ function Outliers({ brand, save }: StepProps) {
   return (
     <section className="strat-block" aria-labelledby="fora-h">
       <div className="strat-block-h">
-        <h3 id="fora-h"><Lightbulb size={16} aria-hidden /> Fora do normal: porque funcionou</h3>
+        <h3 id="fora-h"><Lightbulb size={16} aria-hidden /> Publicações muito acima do normal, e porquê</h3>
         <span className="tiny muted">Publicações com pelo menos 2,5 vezes a mediana da própria conta.</span>
         <span className="spacer" />
         <div className="seg-btns" role="group" aria-label="Filtrar contas">

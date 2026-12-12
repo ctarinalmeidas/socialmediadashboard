@@ -70,7 +70,7 @@ export function Redes({ brand, save }: StepProps) {
 
       <section className="strat-block">
         <div className="strat-block-h">
-          <h3>Redes</h3><span className="tiny muted">Mediana de interações por publicação, da marca e dos concorrentes, em cada rede.</span><span className="spacer" />
+          <h3>Em que redes apostar</h3><span className="tiny muted">Mediana de interações por publicação, da marca e dos concorrentes, em cada rede.</span><span className="spacer" />
           <span className={`chip ${perWeekTotal > cap ? "t-rose" : "t-sage"}`}>{perWeekTotal} por semana · capacidade {cap}</span>
         </div>
         <div className="net-grid">
@@ -104,7 +104,7 @@ export function Redes({ brand, save }: StepProps) {
 
       <section className="strat-block">
         <div className="strat-block-h">
-          <h3>Semana tipo</h3><span className="tiny muted">Clica no pilar, na rede ou no formato para trocar. O + junta um lugar nesse dia.</span><span className="spacer" />
+          <h3>Semana-tipo de publicações</h3><span className="tiny muted">Clica no pilar, na rede ou no formato para trocar. O + junta um lugar nesse dia.</span><span className="spacer" />
           <span className="streak" title="Semanas seguidas a cumprir o ritmo"><Flame size={14} aria-hidden /> {st.weeks} {st.weeks === 1 ? "semana seguida" : "semanas seguidas"} a cumprir</span>
         </div>
         <div className="week">
@@ -130,7 +130,7 @@ export function Redes({ brand, save }: StepProps) {
 
       <section className="strat-block">
         <div className="strat-block-h">
-          <h3>Proposta do Claude</h3>
+          <h3>Pedir uma proposta ao Claude</h3>
           <label className="row small" style={{ gap: 6 }}>Capacidade da equipa
             <button className="btn ghost sm icon-btn" aria-label="Menos" onClick={() => setCap(Math.max(1, cap - 1))}><Minus /></button><b>{cap}</b><button className="btn ghost sm icon-btn" aria-label="Mais" onClick={() => setCap(cap + 1)}><Plus /></button> por semana</label>
           <span className="spacer" />

@@ -72,10 +72,21 @@ export function Auditoria({ brand, save, go }: StepProps) {
     finally { setSyncing(false); }
   };
 
+  const personas = (brand.personas ?? []).filter((p) => p.name);
+  const goals = db.goals.filter((g) => g.brand_id === brand.id);
+  const existing = [
+    brand.pillars.length >= 2 && `Pilares: ${brand.pillars.join(", ")}`,
+    personas.length > 0 && `Público: ${personas.map((p) => p.name).join(", ")}`,
+    ((st.traits ?? []).length > 0 || (brand.voice_traits ?? []).length > 0) && `Voz: ${(st.traits ?? brand.voice_traits ?? []).map((x) => x.trait).join(", ")}`,
+    (brand.channels ?? []).some((c) => c.role === "foco") && `Redes: ${(brand.channels ?? []).filter((c) => c.role !== "fora").map((c) => `${c.platform} ${c.role}`).join(", ")}`,
+    goals.length > 0 && `Objetivos: ${goals.map((g) => g.name).join(", ")}`,
+  ].filter(Boolean) as string[];
+
   const run = () => {
     const stats = accountStats(db, brand.id);
     t.run({
       brand,
+      current: existing.join("\n"),
       links: LINKS.filter((l) => brand.links[l.key]).map((l) => `${l.label}: ${brand.links[l.key]}`).join("\n"),
       site: intel?.summary ?? "",
       accounts: stats.map((s) => `${s.kind === "marca" ? "MARCA" : "concorrente"} ${s.name}: ${s.followers ?? "?"} seguidores · ${n1(s.perWeek)} por semana · ${Math.round((s.video ?? 0) * 100)}% vídeo · mediana ${n1(s.medianInter)} interações · ${n1(s.perThousand)} por mil seguidores`).join("\n"),
@@ -98,7 +109,7 @@ export function Auditoria({ brand, save, go }: StepProps) {
       changes: (d.changes ?? []).map((c) => ({ ...c, id: uid("ch") })),
     };
     delete (clean as Partial<Out>)._site;
-    saveStrat(brand, save, { audit: clean, auditAt: new Date().toISOString(), changes: {} });
+    saveStrat(brand, save, { audit: clean, auditAt: new Date().toISOString(), changes: {}, auditSkip: false });
     if (d._site) upsert("brand_intel", { id: uid("i_"), brand_id: brand.id, sources: d.sources ?? [], summary: d._site, proposal: {}, created_at: new Date().toISOString() });
     t.reset();
     toast("Auditoria pronta.");
@@ -117,8 +128,20 @@ export function Auditoria({ brand, save, go }: StepProps) {
 
   return (
     <div className="col" style={{ gap: 18 }}>
-      <section className="strat-block audit-in">
-        <div className="strat-block-h"><h3>Ponto de partida</h3><span className="tiny muted">Os links públicos da marca. Não é preciso entrar nas contas.</span></div>
+      {!audit && !st.auditSkip && existing.length > 0 && (
+        <section className="strat-block has-strat">
+          <div className="strat-block-h"><h3>Esta marca já tem estratégia</h3><span className="tiny muted">A auditoria é opcional. Feita agora, compara o que já está decidido com o que a marca realmente publica.</span></div>
+          <ul className="exists">{existing.map((e) => <li key={e} className="small">{e}</li>)}</ul>
+          <div className="row wrap" style={{ gap: 8 }}>
+            <button className="btn primary" onClick={run} disabled={t.busy || !links.length}><Sparkles /> Auditar contra o que já existe</button>
+            <button className="btn" onClick={() => { saveStrat(brand, save, { auditSkip: true }); go?.("publico"); }}>Dispensar a auditoria</button>
+          </div>
+          {!links.length && <span className="tiny muted">Para auditar, junta primeiro os links em baixo.</span>}
+        </section>
+      )}
+
+      <details className="strat-block audit-in" open={!audit || undefined}>
+        <summary className="strat-block-h"><h3>Links da marca</h3><span className="tiny muted">{audit ? `Auditoria de ${(st.auditAt ?? "").slice(0, 10)}. Abre para mudar os links ou refazer.` : "Só links públicos. Não é preciso entrar nas contas."}</span></summary>
         <div className="link-grid">
           {LINKS.map((l) => (
             <label key={l.key} className="link-field">
@@ -155,10 +178,10 @@ export function Auditoria({ brand, save, go }: StepProps) {
           <button className="btn primary" onClick={run} disabled={t.busy || !links.length}><Sparkles /> {audit ? "Refazer a auditoria" : "Fazer a auditoria"}</button>
           {st.auditAt && <span className="tiny muted">Última: {st.auditAt.slice(0, 10)}</span>}
         </div>
-        <ToolStatus t={t} busyText="O Claude está a ler o site e as publicações. Demora um a dois minutos." />
-      </section>
+      </details>
+      <ToolStatus t={t} busyText="O Claude está a ler o site e as publicações. Demora um a dois minutos." />
 
-      {!audit && !t.busy && <NeedData text="Sem auditoria. Cola os links e carrega em Fazer a auditoria: sai uma nota por área (perfil, voz, público, pilares, formatos, conversão), com o que funciona, o que não funciona e o que mudar." />}
+      {!audit && !t.busy && !existing.length && <NeedData text="Sem auditoria. Cola os links e carrega em Fazer a auditoria: sai uma nota por área (perfil, voz, público, pilares, formatos, conversão), com o que funciona, o que não funciona e o que mudar." />}
 
       {audit && (
         <>
@@ -201,7 +224,7 @@ export function Auditoria({ brand, save, go }: StepProps) {
           </section>
 
           <section className="strat-block">
-            <div className="strat-block-h"><h3>Publicações da marca: o que rende e o que não</h3><span className="tiny muted">Vezes a mediana da própria conta. Só publicações recolhidas.</span></div>
+            <div className="strat-block-h"><h3>Publicações que resultaram, e as que não</h3><span className="tiny muted">Comparadas com a publicação típica da própria conta (1× = normal).</span></div>
             {!ranked.length ? <NeedData text="Sem publicações com números. Recolhe as publicações da marca." /> : (
               <div className="grid g2" style={{ gap: 14 }}>
                 <div className="col" style={{ gap: 6 }}>
@@ -220,7 +243,12 @@ export function Auditoria({ brand, save, go }: StepProps) {
         </>
       )}
 
-      <Competition brand={brand} save={save} />
+      {rivals.length > 0 && (
+        <details className="strat-block compete">
+          <summary className="strat-block-h"><h3>Concorrentes, temas e publicações fora do normal</h3><span className="tiny muted">A marca ao lado de {rivals.length} {rivals.length === 1 ? "concorrente" : "concorrentes"}, os temas onde há espaço e o que resultou muito acima do normal.</span></summary>
+          <div className="col" style={{ gap: 6, marginTop: 8 }}><Competition brand={brand} save={save} /></div>
+        </details>
+      )}
     </div>
   );
 }
@@ -245,7 +273,7 @@ function ChangesBoard({ audit, decisions, decide, go }: { audit: Audit; decision
   return (
     <section className="strat-block">
       <div className="strat-block-h">
-        <h3>O que mudar</h3>
+        <h3>Mudanças recomendadas</h3>
         <span className="tiny muted">{counts.aceite} aceites · {counts.feito} feitas · {counts.depois} para depois</span>
         <span className="spacer" />
         <div className="seg-btns" role="group" aria-label="Filtrar por área">

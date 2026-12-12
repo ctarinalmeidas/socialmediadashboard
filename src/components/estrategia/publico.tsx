@@ -96,7 +96,7 @@ export function Publico({ brand, save }: StepProps) {
     <div className="col" style={{ gap: 18 }}>
       <section className="strat-block">
         <div className="strat-block-h">
-          <h3>Quem aparece hoje</h3>
+          <h3>Quem a marca já atrai hoje</h3>
           <span className="spacer" />
           <button className="btn primary sm" onClick={run} disabled={t.busy}><Sparkles /> {personas.length ? "Encontrar de novo" : "Encontrar o público"}</button>
         </div>
@@ -115,7 +115,7 @@ export function Publico({ brand, save }: StepProps) {
       </section>
 
       <section className="strat-block">
-        <div className="strat-block-h"><h3>Prioridade</h3><span className="tiny muted">Clica num segmento para ver como chegar a ele. As propostas novas aparecem a tracejado.</span></div>
+        <div className="strat-block-h"><h3>Que públicos priorizar</h3><span className="tiny muted">Clica num segmento para ver como chegar a ele. As propostas novas aparecem a tracejado.</span></div>
         <div className="prio-board">
           {PRIO.map((col) => {
             const saved = personas.filter((p) => (reach[p.id]?.priority ?? "secundario") === col.v);
@@ -248,7 +248,7 @@ export function Publico({ brand, save }: StepProps) {
       ) : null}
 
       <section className="strat-block">
-        <div className="strat-block-h"><h3>O que o público diz</h3><span className="tiny muted">Frases reais, por frequência e intensidade (queixas e objeções pesam mais).</span></div>
+        <div className="strat-block-h"><h3>Comentários reais do público</h3><span className="tiny muted">Frases reais, por frequência e intensidade (queixas e objeções pesam mais).</span></div>
         {signals.length > 0 ? (
           <div className="grid g2" style={{ gap: 18, alignItems: "start" }}>
             <ol className="quote-list">

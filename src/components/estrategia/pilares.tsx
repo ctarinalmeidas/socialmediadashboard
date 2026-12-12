@@ -106,7 +106,7 @@ export function Pilares({ brand, save }: StepProps) {
   return (
     <div className="col" style={{ gap: 18 }}>
       <section className="strat-block">
-        <div className="strat-block-h"><h3>Pilares de hoje</h3><span className="tiny muted">Os temas que a marca já publica, agrupados na auditoria e medidos face à mediana da própria conta.</span></div>
+        <div className="strat-block-h"><h3>Pilares atuais e como rendem</h3><span className="tiny muted">Os temas que a marca já publica, agrupados na auditoria e medidos face à mediana da própria conta.</span></div>
         {nowRows.length ? (
           <div className="table-scroll">
             <table className="strat-table now-table">
@@ -133,7 +133,7 @@ export function Pilares({ brand, save }: StepProps) {
 
       <section className="strat-block">
         <div className="strat-block-h">
-          <h3>Três caminhos</h3>
+          <h3>Três propostas de pilares</h3>
           <span className="tiny muted">Afinar o que existe, responder ao público, ou ocupar o espaço que os concorrentes deixam.</span>
           <span className="spacer" />
           <button className="btn primary sm" onClick={run} disabled={t.busy}><Sparkles /> {t.data ? "Propor outros" : "Propor caminhos"}</button>
@@ -175,7 +175,7 @@ export function Pilares({ brand, save }: StepProps) {
 
       {names.length > 0 && (
         <section className="strat-block">
-          <div className="strat-block-h"><h3>Divisão</h3><span className="tiny muted">O total tem de dar 100%.</span><span className="spacer" /><button className="btn sm" onClick={balance} disabled={total === 100}><Scale /> Acertar para 100%</button><button className="btn primary sm" onClick={apply} disabled={!dirty || total !== 100}><Check /> Guardar pilares</button></div>
+          <div className="strat-block-h"><h3>Peso de cada pilar</h3><span className="tiny muted">O total tem de dar 100%.</span><span className="spacer" /><button className="btn sm" onClick={balance} disabled={total === 100}><Scale /> Acertar para 100%</button><button className="btn primary sm" onClick={apply} disabled={!dirty || total !== 100}><Check /> Guardar pilares</button></div>
           <div className="ring-row">
             <PillarRing items={names.map((n) => ({ name: n, share: chosen[n] }))} />
             <div className="col" style={{ gap: 10, flex: 1, minWidth: 0 }}>
