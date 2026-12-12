@@ -104,10 +104,10 @@ export function Redes({ brand, save }: StepProps) {
 
       <section className="strat-block">
         <div className="strat-block-h">
-          <h3>Semana-tipo de publicações</h3><span className="tiny muted">Clica no pilar, na rede ou no formato para trocar. O + junta um lugar nesse dia.</span><span className="spacer" />
+          <h3>Semana-tipo de publicações</h3><span className="tiny muted">Selecione o pilar, a rede ou o formato para o trocar. O + acrescenta um lugar nesse dia.</span><span className="spacer" />
           <span className="streak" title="Semanas seguidas a cumprir o ritmo"><Flame size={14} aria-hidden /> {st.weeks} {st.weeks === 1 ? "semana seguida" : "semanas seguidas"} a cumprir</span>
         </div>
-        <div className="week">
+        <div className="week-plan">
           {DAYS.map((d, i) => (
             <div key={d} className="week-day">
               <b className="tiny">{d}</b>

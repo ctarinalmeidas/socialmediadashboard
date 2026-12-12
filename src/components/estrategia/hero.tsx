@@ -159,7 +159,7 @@ export function StepHero({ step, brand }: { step: StepId; brand: Brand }) {
     if (!ch.length) return null;
     const total = ch.reduce((a, c) => a + (c.perWeek ?? 0), 0);
     return (
-      <Hero ring={<Ring segs={ch.map((c, i) => ({ label: c.platform, value: c.perWeek || 0.001, color: RING[i % RING.length] }))} center={String(total)} sub="publicações por semana" label={`${total} publicações por semana`} />}>
+      <Hero ring={<Ring segs={ch.map((c, i) => ({ label: c.platform, value: c.perWeek || 0.001, color: RING[i % RING.length] }))} center={String(total)} sub="por semana" label={`${total} publicações por semana`} />}>
         {ch.map((c, i) => (
           <HeroItem key={c.platform} color={RING[i % RING.length]} name={c.platform} value={c.perWeek ? `${c.perWeek} por semana` : "Frequência por definir"} detail={c.role === "foco" ? "Canal principal" : "Canal de manutenção"}>
             {c.why && <span className="tiny muted">{c.why}</span>}

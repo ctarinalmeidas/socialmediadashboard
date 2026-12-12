@@ -1341,7 +1341,7 @@ button.pill-field { font-family: inherit; color: inherit; }
 .net.role-fora { background: rgba(255,255,255,.5); } .net.role-foco { box-shadow: inset 0 0 0 2px var(--sage-ink); }
 .net-nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .net-nums > span { display: flex; flex-direction: column; }
-.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.week-plan { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .week-day { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 14px; background: #fff; border: 1px solid var(--line); min-height: 120px; }
 .slot { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 7px 8px; border-radius: 10px; background: var(--bg); border-left: 4px solid transparent; }
 .slot button { border: 0; background: none; padding: 0; text-align: left; color: inherit; cursor: pointer; font: inherit; }
@@ -1380,7 +1380,7 @@ button.pill-field { font-family: inherit; color: inherit; }
 @media (max-width: 860px) {
   .strat-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .compare3, .axes { grid-template-columns: 1fr; }
-  .week { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .week-plan { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .health-row { grid-template-columns: 1fr 1fr; }
   .share-row { grid-template-columns: 12px 1fr 40px; }
   .share-row input, .share-now { grid-column: 1 / -1; }
