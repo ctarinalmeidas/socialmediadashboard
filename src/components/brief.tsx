@@ -294,6 +294,7 @@ export function Brief({ post, brand, editable, onPatch, upload, net, assist }: {
             {post.slides.length === 0 && !editable && <p className="small muted">Sem textos definidos.</p>}
             {editable && <p className="tiny faint" style={{ marginTop: 8 }}>Cada cartão tem a proporção de {cur} ({main}). Escreve **assim** para pôr o título a negrito.</p>}
           </section>
+          {brand && <BrandGuide brand={brand} pillar={post.pillar} />}
         </div>
       </div>
     </div>
@@ -461,3 +462,24 @@ export function FormatLine({ post }: { post: Post }) {
   );
 }
 
+
+const TONE: [string, string][] = [["formal", "próxima"], ["séria", "divertida"], ["técnica", "simples"], ["contida", "entusiasta"]];
+/** Guia da marca para quem cria: o pilar, o tom pretendido e as palavras, vindos da página Estratégia. */
+function BrandGuide({ brand, pillar }: { brand: Brand; pillar: string }) {
+  const d = brand.pillar_details.find((x) => x.name === pillar);
+  const t = brand.strat?.voice?.target ?? [];
+  const tone = t.length === 4 ? TONE.map(([a, b], i) => (t[i] >= 60 ? b : t[i] <= 40 ? a : "")).filter(Boolean) : [];
+  const avoid = brand.words_avoid.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 8);
+  if (!d?.description && !tone.length && !avoid.length) return null;
+  return (
+    <section>
+      <div className="guide-head"><span className="step">4</span><h2>Tom e pilar</h2></div>
+      <div className="col small" style={{ gap: 6 }}>
+        {pillar && <span><b>{pillar}</b>{d?.share != null ? ` · ${d.share}% do calendário` : ""}{d?.description ? `: ${d.description}` : ""}</span>}
+        {tone.length > 0 && <span><b>Tom:</b> {tone.join(", ")}.</span>}
+        {brand.strat?.voice?.pick && <span className="muted">Exemplo da voz: “{brand.strat.voice.pick}”</span>}
+        {avoid.length > 0 && <span><b>Evitar:</b> {avoid.join(", ")}.</span>}
+      </div>
+    </section>
+  );
+}

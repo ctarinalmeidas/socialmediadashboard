@@ -1,0 +1,201 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { Check, Plus, Scale, Sparkles } from "lucide-react";
+import { useStore } from "@/lib/store";
+import { useTool } from "@/lib/use-tool";
+import { buildEvidence } from "@/lib/evidence";
+import { pillarHealth, stratOf, themePoints, HEALTH } from "@/lib/strategy";
+import type { PillarDetail } from "@/lib/types";
+import { ToolStatus } from "../tool-ui";
+import { NeedData, pc, x1, type StepProps } from "./shared";
+import { scorePosts } from "@/lib/outliers";
+
+const clip = (s: string, n: number) => (s || "").replace(/\s+/g, " ").trim().slice(0, n);
+
+export const RING = ["#e8a27c", "#8fc0a0", "#d98e9b", "#7aa7d6", "#c8a46a"];
+
+/** Anel com a divisão dos pilares. */
+export function PillarRing({ items, size = 150 }: { items: { name: string; share: number }[]; size?: number }) {
+  const total = items.reduce((a, i) => a + i.share, 0);
+  let acc = 0;
+  return (
+    <svg width={size} height={size} viewBox="0 0 42 42" role="img" aria-label={`Divisão dos pilares: ${items.map((i) => `${i.name} ${i.share}%`).join(", ")}`}>
+      <circle cx="21" cy="21" r="15.9" fill="none" stroke="rgba(118,118,128,.12)" strokeWidth="6" />
+      {items.map((it, i) => {
+        const el = <circle key={it.name} cx="21" cy="21" r="15.9" fill="none" stroke={RING[i % RING.length]} strokeWidth="6" strokeDasharray={`${it.share} ${100 - it.share}`} strokeDashoffset={25 - acc} />;
+        acc += it.share;
+        return el;
+      })}
+      {size >= 80 && <text x="21" y="22.6" textAnchor="middle" fontSize="5" fontWeight="600" fill={total === 100 ? "#1d1d1f" : "#a2303f"}>{total}%</text>}
+    </svg>
+  );
+}
+
+type PillarIn = { name: string; description: string; share: number; intent: string; segment: string; formats: string; examples: string[]; why: string; theme: string; keep: boolean };
+type Option = { name: string; logic: string; risk: string; pillars: PillarIn[] };
+type Out = { diagnosis: string; options: Option[] };
+
+/**
+ * 4 Pilares: primeiro os pilares de hoje, medidos nas publicações reais (o que rende e o que não);
+ * depois três caminhos alternativos (afinar o que existe, responder ao público, ocupar o espaço livre)
+ * lado a lado; escolhe-se um, ou mistura-se, e acerta-se a divisão no anel.
+ */
+export function Pilares({ brand, save }: StepProps) {
+  const { db, toast } = useStore();
+  const ev = useMemo(() => buildEvidence(db, brand), [db, brand]);
+  const points = useMemo(() => themePoints(db, brand), [db, brand]);
+  const health = useMemo(() => pillarHealth(brand, db.posts), [brand, db.posts]);
+  const st = stratOf(brand);
+  const t = useTool<Out>("pilares");
+
+  // Pilares de hoje, medidos nas publicações públicas da marca (agrupadas na auditoria).
+  const scored = useMemo(() => new Map(scorePosts(db.competitor_posts.filter((p) => p.brand_id === brand.id)).map((x) => [x.post.id, x])), [db.competitor_posts, brand.id]);
+  const nowRows = (st.audit?.pillars ?? []).map((p) => {
+    const list = p.posts.map((i) => scored.get(i)).filter(Boolean) as NonNullable<ReturnType<typeof scored.get>>[];
+    const ratios = list.map((x) => x.ratio).filter((r) => r > 0).sort((a, b) => a - b);
+    const med = ratios.length ? ratios[Math.floor(ratios.length / 2)] : null;
+    const best = list.slice().sort((a, b) => b.ratio - a.ratio)[0];
+    return { ...p, n: list.length, med, best };
+  });
+  const totalNow = nowRows.reduce((a, r) => a + r.n, 0);
+  const verdictOf = (r: (typeof nowRows)[number]) => r.n < 3 || r.med === null ? { l: "Pouco testado", c: "t-sand" } : r.med >= 1.2 ? { l: "Funciona", c: "t-sage" } : r.med <= 0.8 ? { l: "Não funciona", c: "t-rose" } : { l: "Na média", c: "" };
+
+  const [chosen, setChosen] = useState<Record<string, number>>({});
+  const [src, setSrc] = useState<Record<string, PillarIn>>({});
+  useEffect(() => { setChosen(Object.fromEntries(brand.pillars.map((n) => [n, brand.pillar_details.find((d) => d.name === n)?.share ?? Math.round(100 / Math.max(brand.pillars.length, 1))]))); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [brand.id, brand.pillars.join("|")]);
+  const names = Object.keys(chosen);
+  const total = names.reduce((a, n) => a + chosen[n], 0);
+  const dirty = names.join("|") !== brand.pillars.join("|") || names.some((n) => (brand.pillar_details.find((d) => d.name === n)?.share ?? null) !== chosen[n]);
+
+  const follow = (o: Option) => {
+    setChosen(Object.fromEntries(o.pillars.slice(0, 5).map((p) => [p.name, p.share])));
+    setSrc((s) => ({ ...s, ...Object.fromEntries(o.pillars.map((p) => [p.name, p])) }));
+    toast(`Caminho "${o.name}" na divisão. Ajusta e guarda.`);
+  };
+  const togglePillar = (p: PillarIn) => {
+    const n = { ...chosen };
+    if (p.name in n) delete n[p.name];
+    else { if (Object.keys(n).length >= 5) return toast("Máximo de 5 pilares."); n[p.name] = p.share || 15; setSrc((s) => ({ ...s, [p.name]: p })); }
+    setChosen(n);
+  };
+  const balance = () => {
+    if (!total) return;
+    const k = Object.keys(chosen);
+    const scaled = k.map((n) => Math.round((chosen[n] / total) * 100));
+    scaled[0] += 100 - scaled.reduce((a, b) => a + b, 0);
+    setChosen(Object.fromEntries(k.map((n, i) => [n, scaled[i]])));
+  };
+  const apply = () => {
+    const details: PillarDetail[] = names.map((n) => {
+      const c = src[n];
+      const old = brand.pillar_details.find((d) => d.name === n);
+      return { name: n, description: c?.description || old?.description || "", share: chosen[n], examples: (c?.examples ?? []).join("\n") || old?.examples || "" };
+    });
+    save({ ...brand, pillars: names, pillar_details: details });
+    toast("Pilares guardados. O plano do mês e a Analítica já os usam.");
+  };
+  const run = () => {
+    const stance = st.stance ?? {};
+    const themes = points.map((p) => `${p.theme.name} · ${pc(p.mine)} · ${pc(p.rivals)} · ${x1(p.response)} · ${p.demand} · ${stance[p.theme.name] || "-"}`).join("\n");
+    const current = nowRows.length
+      ? nowRows.map((r) => `${r.name} · ${r.n} · ${totalNow ? Math.round((r.n / totalNow) * 100) : 0}% · ${x1(r.med)}`).join("\n")
+      : brand.pillars.map((n) => { const h = health.find((x) => x.name === n); return `${n} · ? · ${h?.plannedShare != null ? Math.round(h.plannedShare) : "?"}% · ${x1(h?.result ?? null)}`; }).join("\n");
+    t.run({ brand, evidence: ev.text, current, themes });
+  };
+
+  return (
+    <div className="col" style={{ gap: 18 }}>
+      <section className="strat-block">
+        <div className="strat-block-h"><h3>Pilares de hoje</h3><span className="tiny muted">Os temas que a marca já publica, agrupados na auditoria e medidos face à mediana da própria conta.</span></div>
+        {nowRows.length ? (
+          <div className="table-scroll">
+            <table className="strat-table now-table">
+              <thead><tr><th>Pilar</th><th>Publicações</th><th>Peso</th><th>Resposta</th><th></th><th>Melhor publicação</th></tr></thead>
+              <tbody>
+                {nowRows.map((r) => {
+                  const v = verdictOf(r);
+                  return (
+                    <tr key={r.name}>
+                      <td><b>{r.name}</b><br /><span className="tiny muted">{r.description}</span></td>
+                      <td>{r.n}</td>
+                      <td><span className="share-bar"><i style={{ width: `${totalNow ? (r.n / totalNow) * 100 : 0}%` }} /></span> {totalNow ? Math.round((r.n / totalNow) * 100) : 0}%</td>
+                      <td><b>{x1(r.med)}</b></td>
+                      <td><span className={`chip ${v.c}`}>{v.l}</span></td>
+                      <td className="small">{r.best ? <a className="linklike" href={r.best.post.url || undefined} target="_blank" rel="noreferrer">{clip(r.best.post.caption, 60) || "(sem legenda)"} · {x1(r.best.ratio)}</a> : "–"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : <NeedData text="Os pilares de hoje saem da auditoria (passo 1): agrupa as publicações reais da marca por tema e mede cada grupo." />}
+      </section>
+
+      <section className="strat-block">
+        <div className="strat-block-h">
+          <h3>Três caminhos</h3>
+          <span className="tiny muted">Afinar o que existe, responder ao público, ou ocupar o espaço que os concorrentes deixam.</span>
+          <span className="spacer" />
+          <button className="btn primary sm" onClick={run} disabled={t.busy}><Sparkles /> {t.data ? "Propor outros" : "Propor caminhos"}</button>
+        </div>
+        <ToolStatus t={t} busyText="O Claude está a comparar os pilares de hoje com o público e os concorrentes." />
+        {t.data?.diagnosis && <p className="small diag" style={{ margin: 0 }}>{t.data.diagnosis}</p>}
+        {t.data?.options?.length ? (
+          <div className="path-grid">
+            {t.data.options.map((o) => (
+              <article key={o.name} className="path">
+                <div className="row" style={{ gap: 10, alignItems: "flex-start" }}>
+                  <PillarRing items={o.pillars.map((p) => ({ name: p.name, share: p.share }))} size={64} />
+                  <div className="col" style={{ gap: 2, minWidth: 0 }}><b>{o.name}</b><span className="tiny muted">{o.logic}</span></div>
+                </div>
+                <ul className="path-pillars">
+                  {o.pillars.map((p, i) => {
+                    const on = p.name in chosen;
+                    return (
+                      <li key={p.name}>
+                        <button className={`path-p ${on ? "on" : ""}`} aria-pressed={on} onClick={() => togglePillar(p)} title={on ? "Tirar da divisão" : "Juntar à divisão"}>
+                          <span className="sw" style={{ background: RING[i % RING.length] }} aria-hidden />
+                          <span className="col" style={{ gap: 1, minWidth: 0, textAlign: "left" }}>
+                            <span className="small"><b>{p.name}</b> {p.share}%{p.keep && <span className="tiny muted"> · atual</span>}</span>
+                            <span className="tiny muted">{p.why}</span>
+                          </span>
+                          <span className="cand-mark" aria-hidden>{on ? <Check size={13} /> : <Plus size={13} />}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <span className="tiny"><b>Risco:</b> {o.risk}</span>
+                <button className="btn sm" style={{ marginTop: "auto" }} onClick={() => follow(o)}>Seguir este caminho</button>
+              </article>
+            ))}
+          </div>
+        ) : !t.busy && <span className="tiny faint">Carrega em Propor caminhos. O Claude usa os pilares de hoje, o público e o mapa de temas.</span>}
+      </section>
+
+      {names.length > 0 && (
+        <section className="strat-block">
+          <div className="strat-block-h"><h3>Divisão</h3><span className="tiny muted">O total tem de dar 100%.</span><span className="spacer" /><button className="btn sm" onClick={balance} disabled={total === 100}><Scale /> Acertar para 100%</button><button className="btn primary sm" onClick={apply} disabled={!dirty || total !== 100}><Check /> Guardar pilares</button></div>
+          <div className="ring-row">
+            <PillarRing items={names.map((n) => ({ name: n, share: chosen[n] }))} />
+            <div className="col" style={{ gap: 10, flex: 1, minWidth: 0 }}>
+              {names.map((n, i) => {
+                const h = health.find((x) => x.name === n);
+                return (
+                  <div key={n} className="share-row">
+                    <span className="sw" style={{ background: RING[i % RING.length] }} aria-hidden />
+                    <span className="small share-name">{n}</span>
+                    <input type="range" min={0} max={60} value={chosen[n]} onChange={(e) => setChosen({ ...chosen, [n]: Number(e.target.value) })} aria-label={`Percentagem de ${n}`} />
+                    <b className="small">{chosen[n]}%</b>
+                    <span className="tiny muted share-now">{h?.plannedShare != null ? `no calendário: ${Math.round(h.plannedShare)}%` : "sem plano"}</span>
+                    {h && h.state !== "sem-dados" ? <span className={`chip ${HEALTH[h.state].tone}`}>{HEALTH[h.state].label}</span> : <span />}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

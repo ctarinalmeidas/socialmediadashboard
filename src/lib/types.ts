@@ -89,6 +89,8 @@ export interface Brand {
   repurpose?: RepurposeRule[];
   /** Fontes verificadas para factos e números usados no conteúdo. */
   sources?: SourceEntry[];
+  /** Página Estratégia: temas, posição em cada tema, ganchos, voz, objetivo e sinais tratados (migração 0010). */
+  strat?: StrategyState;
   placeholder: boolean;
   created_at: string;
 }
@@ -151,6 +153,56 @@ export interface Persona {
   source?: string;
   /** confirmado = com fonte; vazio = hipótese por validar */
   evidence?: "" | "confirmado";
+}
+/** Tema de conteúdo encontrado nas publicações públicas (da marca e dos concorrentes). */
+export interface StratTheme { name: string; description: string; posts: string[]; signals: string[] }
+export type Stance = "atacar" | "defender" | "evitar" | "";
+/** Porque é que uma publicação fora do normal funcionou (por id da publicação pública). */
+export interface WhyItWorked { hook: string; pattern: string; tags: string[]; replicate: string }
+export interface Hook { id: string; text: string; pattern: string; source: string; post_id: string; created_at: string }
+/** Voz: 4 réguas (0 a 100): formal→próxima, séria→divertida, técnica→simples, contida→entusiasta. */
+export interface VoiceAxes { target: number[]; measured: { id: string; name: string; kind: "marca" | "concorrente"; axes: number[] }[]; sample?: string; pick?: string }
+/** Auditoria da marca a partir dos links (site e redes) e das publicações públicas. */
+export type AuditAreaId = "perfil" | "voz" | "publico" | "pilares" | "formatos" | "conversao";
+export interface AuditQuote { text: string; source: string }
+export interface AuditArea { area: AuditAreaId; score: number; verdict: string; works: string[]; fails: string[]; evidence: AuditQuote[] }
+export interface AuditChange { id: string; area: AuditAreaId; change: string; why: string; how: string; effort: "baixo" | "medio" | "alto"; impact: "baixo" | "medio" | "alto" }
+export interface Audit {
+  oneLiner: string;
+  offer: string[];
+  areas: AuditArea[];
+  voiceSite: number[];
+  voicePosts: number[];
+  voiceTraits: { trait: string; quote: string; source: string }[];
+  audience: { segment: string; evidence: string; source: string; confirmed: boolean }[];
+  pillars: { name: string; description: string; posts: string[] }[];
+  goals: { goal: string; evidence: string }[];
+  changes: AuditChange[];
+  sources: string[];
+}
+/** Plano para chegar a um segmento: onde está, o que o faz parar, como saber que chegámos. */
+export interface Reach {
+  priority: "primario" | "secundario" | "fora";
+  where: { kind: "pesquisa" | "hashtag" | "conta" | "comunidade" | "local" | "formato"; value: string; why: string; on?: boolean }[];
+  hooks: string[];
+  proof: string;
+}
+export interface StrategyState {
+  audit?: Audit;
+  auditAt?: string;
+  /** Decisão sobre cada mudança proposta na auditoria. */
+  changes?: Record<string, "aceite" | "depois" | "feito">;
+  reach?: Record<string, Reach>;
+  /** Traços de voz escolhidos ("é X, não é Y"). */
+  traits?: { trait: string; not: string; example: string }[];
+  themes?: StratTheme[];
+  themesAt?: string;
+  stance?: Record<string, Stance>;
+  why?: Record<string, WhyItWorked>;
+  hooks?: Hook[];
+  voice?: VoiceAxes;
+  /** Sinais do passo Adaptar já tratados: aplicado, em teste ou ignorado. */
+  handled?: Record<string, "apply" | "test" | "skip">;
 }
 export interface ChannelPlan { platform: string; role: "foco" | "manter" | "fora"; perWeek: number | null; why: string }
 export interface RhythmSlot { id: string; day: number; platform: string; pillar: string; format: string; series: string }

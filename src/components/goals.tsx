@@ -29,7 +29,7 @@ const SUGGEST: Record<string, string> = { Notoriedade: "reach", "Consideração"
 
 const show = (v: number | null | undefined, unit: string) => (v === null || v === undefined ? "–" : unit === "%" ? pct(v) : fmt(v));
 
-function useMeasured(brand: Brand) {
+export function useMeasured(brand: Brand) {
   const { db } = useStore();
   const to = today(), from = addDays(to, -29);
   return useMemo(() => (metric: string, platform: string): number | null => {
@@ -103,7 +103,7 @@ export function GoalsSection({ brand }: { brand: Brand }) {
           })}
         </ul>
       )}
-      <Link href="/desempenho" className="small muted linklike" style={{ alignSelf: "flex-start" }}>Ver os números no Desempenho</Link>
+      <Link href="/analitica" className="small muted linklike" style={{ alignSelf: "flex-start" }}>Ver os números na Analítica</Link>
 
       {edit && (
         <GoalSheet goal={edit} isNew={!goals.some((g) => g.id === edit.id)} onClose={() => setEdit(null)}
@@ -160,7 +160,7 @@ function GoalSheet({ goal, isNew, onClose, onSave, onRemove }: { goal: Goal; isN
           <textarea className="input" rows={2} value={g.description} onChange={(e) => set({ description: e.target.value })} placeholder="Por que razão este objetivo, e o que fazemos se não chegarmos lá" />
         </label>
       </div>
-      <p className="tiny muted">O valor atual vem do Desempenho quando há dados. Sem ponto de partida, o primeiro mês serve para o medir.</p>
+      <p className="tiny muted">O valor atual vem da Analítica quando há dados. Sem ponto de partida, o primeiro mês serve para o medir.</p>
       <div className="row" style={{ gap: 8, marginTop: 8 }}>
         {!isNew && <button className="btn ghost danger" onClick={onRemove}><Trash2 /> Apagar</button>}
         <span className="spacer" />
@@ -178,9 +178,9 @@ const KICKOFF: { text: string; href?: string }[] = [
   { text: "Acessos às contas e ao gestor de anúncios" },
   { text: "Brand kit recebido (logótipos, cores, fontes, fotos)", href: "/marca?tab=ficha" },
   { text: "Reunião de arranque feita" },
-  { text: "Auditoria inicial: ponto de partida das contas", href: "/desempenho" },
+  { text: "Auditoria inicial: ponto de partida das contas", href: "/analitica" },
   { text: "Concorrentes escolhidos", href: "/concorrentes" },
-  { text: "Pilares e tom de voz aprovados pelo cliente", href: "/marca?tab=conteudo" },
+  { text: "Pilares e tom de voz aprovados pelo cliente", href: "/estrategia?passo=pilares" },
   { text: "Objetivos e KPIs acordados" },
   { text: "Fluxo de aprovação e prazos de resposta acordados" },
   { text: "Primeiro mês planeado no calendário", href: "/calendario" },

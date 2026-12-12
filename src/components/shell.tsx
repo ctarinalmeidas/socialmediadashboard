@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays, ChevronsUpDown, Check, Columns3, Home, Link2, LogOut, Menu, Plus, Search, Sparkles,
-  BookOpen, ThumbsUp, BarChart3, LayoutGrid, Users,
+  BookOpen, ThumbsUp, BarChart3, LayoutGrid, Users, Compass,
 } from "lucide-react";
 import { BrandPicker } from "./brand-picker";
 import { NewBrand } from "./new-brand";
@@ -102,11 +102,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const nav = [
     [
       { href: "/", icon: Home, text: "Visão geral", also: ["/registo"] },
+      { href: "/estrategia", icon: Compass, text: "Estratégia" },
       { href: "/calendario", icon: CalendarDays, text: "Calendário", also: ["/publicacao"], count: waiting },
-      { href: "/producao", icon: Columns3, text: "Produção", count: inProd },
+      { href: "/criacao", icon: Columns3, text: "Criação", count: inProd },
     ],
     [
-      { href: "/desempenho", icon: BarChart3, text: "Desempenho", also: ["/relatorios"] },
+      { href: "/analitica", icon: BarChart3, text: "Analítica", also: ["/relatorios"] },
       { href: "/concorrentes", icon: Users, text: "Concorrentes" },
       { href: "/marca", icon: BookOpen, text: "Marca" },
     ],
@@ -132,7 +133,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           onPick={(id) => { setBrandId(id); setPicked(true); if (path !== "/" && !brand) router.push("/"); }}
           onNew={() => setCreatingBrand(true)}
         />
-        {creatingBrand && <NewBrand onClose={() => setCreatingBrand(false)} onCreated={() => { setPicked(true); router.push("/marca?pesquisar=1"); }} />}
+        {creatingBrand && <NewBrand onClose={() => setCreatingBrand(false)} onCreated={() => { setPicked(true); router.push("/estrategia?passo=auditoria"); }} />}
         <div className="toasts" aria-live="polite">{toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}</div>
       </>
     );

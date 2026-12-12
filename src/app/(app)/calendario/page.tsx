@@ -17,8 +17,8 @@ import { DecisionBox } from "@/components/decision";
 import { ShareButton } from "@/components/share-button";
 import { BellRing, MessageCircle, Send, Sparkles, Wand2 } from "lucide-react";
 import { MonthPlan } from "@/components/month-plan";
-import { ContentBalance } from "@/components/content-balance";
 import { INTENT_LABEL } from "@/lib/content-mix";
+import { StrategyAdvice } from "@/components/estrategia/advice";
 
 
 type Filter = "todas" | "espera" | "alteracoes" | "rejeitadas";
@@ -34,7 +34,7 @@ function firstLine(s: string, n = 70) {
 }
 
 export default function CalendarPage() {
-  const { visiblePosts, db, brandOf, brandId, upsert } = useStore();
+  const { visiblePosts, db, brandOf, brandId, upsert, brand } = useStore();
   const router = useRouter();
   const send = useSendForApproval();
   const decide = useTeamDecide();
@@ -113,7 +113,6 @@ export default function CalendarPage() {
       </div>
       {batch && <BatchSend posts={ready} onDone={() => setBatch(false)} send={send.many} />}
       {planning && brandId !== "all" && <MonthPlan brandId={brandId} month={cursor} onClose={() => setPlanning(false)} />}
-      {brandId !== "all" && <ContentBalance brandId={brandId} month={cursor} setMonth={setCursor} />}
 
       {view === "lista" && (
         <div className="row wrap" style={{ gap: 8 }}>
@@ -170,6 +169,7 @@ export default function CalendarPage() {
         <MonthView cursor={cursor} setCursor={setCursor} posts={visiblePosts} onCreate={createOn} showDates={showDates} />
       )}
 
+      {brand && <StrategyAdvice brand={brand} sources={["Calendário", "Concorrentes", "Público"]} title="Conselhos da estratégia para o calendário" />}
       {brandId !== "all" && <RhythmGaps brandId={brandId} />}
       {brandId !== "all" && <IdeaBank brandId={brandId} />}
 
