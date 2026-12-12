@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { CompetitorsSection } from "@/components/brand-strategy";
 import { CompetitiveBriefs } from "@/components/competitive-brief";
@@ -8,6 +8,8 @@ import { Placeholder } from "@/components/analytics";
 import { PlatformIcon } from "@/components/platform-icon";
 import { summarise } from "@/lib/panorama-data";
 import { fmt } from "@/lib/metrics";
+import { Seg } from "@/components/ui";
+import { PaidMedia } from "@/components/paid-media";
 
 const FORMAT_PT: Record<string, string> = { Video: "Vídeo", Image: "Imagem", Sidecar: "Carrossel", video: "Vídeo", image: "Imagem", carousel: "Carrossel" };
 
@@ -17,6 +19,7 @@ export default function CompetitorsPage() {
   const accounts = useMemo(() => db.competitors.filter((c) => c.brand_id === brand?.id), [db.competitors, brand?.id]);
   const posts = useMemo(() => db.competitor_posts.filter((p) => p.brand_id === brand?.id), [db.competitor_posts, brand?.id]);
   const { rows } = useMemo(() => summarise(accounts, posts), [accounts, posts]);
+  const [view, setView] = useState<"organico" | "pago">("organico");
   if (!brand) return <div className="empty"><h3>Escolhe uma marca</h3><Link className="btn" href="/">Voltar</Link></div>;
   const sorted = [...rows].sort((a, b) => (a.kind === "marca" ? -1 : b.kind === "marca" ? 1 : b.avgInteractions - a.avgInteractions));
   const best = Math.max(0, ...rows.map((r) => r.avgInteractions));
@@ -26,6 +29,10 @@ export default function CompetitorsPage() {
       <div className="page-head">
         <div><h1>Análise de concorrentes</h1></div>
       </div>
+
+      <div className="tabs-scroll"><Seg value={view} onChange={setView} options={[{ v: "organico" as const, label: "Orgânico" }, { v: "pago" as const, label: "Paid Media" }]} /></div>
+
+      {view === "pago" ? <PaidMedia brand={brand} /> : <>
 
       <div className="card pad">
         <div className="section-title"><h2>Comparação</h2><span className="tiny muted">últimos 30 dias, dados públicos</span></div>
@@ -65,6 +72,7 @@ export default function CompetitorsPage() {
       <CompetitiveBriefs brand={brand} />
 
       <CompetitorsSection brand={brand} />
+      </>}
     </>
   );
 }

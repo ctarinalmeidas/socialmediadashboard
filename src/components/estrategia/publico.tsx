@@ -111,7 +111,7 @@ export function Publico({ brand, save }: StepProps) {
             ))}
           </div>
         ) : <NeedData text="A auditoria ainda não foi feita: é dela que sai quem o site e as publicações já atraem." />}
-        <ToolStatus t={t} busyText="O Claude está a cruzar a auditoria, os comentários e as publicações." />
+        <ToolStatus t={t} busyText="A cruzar a auditoria, os comentários e as publicações." />
       </section>
 
       <section className="strat-block">

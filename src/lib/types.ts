@@ -269,7 +269,7 @@ export interface Insight {
   id: string;
   brand_id: string;
   /** panorama = leitura das contas públicas; afinar = sugestões a partir dos resultados (dados noutro formato). */
-  kind: "panorama" | "afinar" | "oportunidades";
+  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc";
   data: PanoramaData;
   sources: string[];
   created_at: string;

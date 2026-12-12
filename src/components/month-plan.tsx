@@ -78,7 +78,7 @@ export function MonthPlan({ brandId, month, onClose }: { brandId: string; month:
         <p className="small">O plano parte da estratégia. Define primeiro os pilares em <Link className="linklike" href="/marca#pilares">Marca › Estratégia</Link>; com o ritmo semanal fica ainda mais certo.</p>
       ) : (
         <>
-          <p className="small muted" style={{ margin: 0 }}>O Claude usa os pilares e as percentagens, o ritmo semanal, o espaço reativo, as datas-chave, as ideias por usar e o que já resultou. Não toca no que já está no calendário.</p>
+          <p className="small muted" style={{ margin: 0 }}>A proposta usa os pilares e as percentagens, o ritmo semanal, o espaço reativo, as datas-chave, as ideias por usar e o que já resultou. Não toca no que já está no calendário.</p>
           <div className="col" style={{ gap: 10 }}>
             <div className="row wrap" style={{ gap: 8 }}>
               <span className="lbl">Mês</span>

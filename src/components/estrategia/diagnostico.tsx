@@ -103,7 +103,7 @@ function OpportunityMap({ brand, save, points }: StepProps & { points: ThemePoin
         <span className="spacer" />
         <button className="btn sm" onClick={run} disabled={t.busy || !pub.length}><Sparkles /> {points.length ? "Repetir a identificação de temas" : "Identificar temas"}</button>
       </div>
-      <ToolStatus t={t} busyText="O Claude está a agrupar as publicações em temas." />
+      <ToolStatus t={t} busyText="A agrupar as publicações em temas." />
       {!points.length ? (
         <NeedData text={pub.length ? `${pub.length} publicações públicas prontas. Utilize "Identificar temas" para as agrupar.` : "Sem publicações públicas para agrupar."} href={pub.length ? undefined : "/concorrentes"} />
       ) : (
@@ -230,7 +230,7 @@ function Outliers({ brand, save }: StepProps) {
         </div>
         {missing.length > 0 && <button className="btn sm" onClick={explain} disabled={t.busy}><Sparkles /> Analisar {missing.length} {missing.length === 1 ? "publicação" : "publicações"}</button>}
       </div>
-      <ToolStatus t={t} busyText="O Claude está a ler as publicações." />
+      <ToolStatus t={t} busyText="A ler as publicações." />
       {!shown.length ? <NeedData text="Ainda não há publicações fora do normal. Aparecem quando houver pelo menos 6 publicações recolhidas por conta." /> : (
         <div className="outlier-grid">
           {shown.map((s) => {

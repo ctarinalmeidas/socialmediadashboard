@@ -60,7 +60,7 @@ export default function BrandPage() {
             </button>
           ))}
         </div>
-        {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => router.push("/estrategia?passo=auditoria")} />}
+        {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => router.push("/estrategia?passo=auditoria&auto=1")} />}
       </>
     );
   }
@@ -129,7 +129,7 @@ export default function BrandPage() {
         <button className="btn" onClick={() => setCreating(true)}><Plus /> Nova marca</button>
         <ConfirmButton className="btn danger" confirmLabel="Apagar a marca e tudo o que tem?" onConfirm={() => { db.posts.filter((p) => p.brand_id === brand.id).forEach((p) => remove("posts", p.id)); remove("brands", brand.id); setBrandId("all"); }}><Trash2 /> Apagar marca</ConfirmButton>
       </div>
-      {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => router.push("/estrategia?passo=auditoria")} />}
+      {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => router.push("/estrategia?passo=auditoria&auto=1")} />}
     </>
   );
 }

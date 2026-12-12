@@ -182,7 +182,7 @@ export type SignalAction =
   | { kind: "go"; href: string };
 
 export interface StratSignal {
-  id: string; source: "Analítica" | "Concorrentes" | "Calendário" | "Público" | "Claude";
+  id: string; source: "Analítica" | "Concorrentes" | "Calendário" | "Público" | "Análise";
   title: string; evidence: string; proposal: string; impact: string; action: SignalAction;
 }
 

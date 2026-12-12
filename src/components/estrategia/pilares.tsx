@@ -138,7 +138,7 @@ export function Pilares({ brand, save }: StepProps) {
           <span className="spacer" />
           <button className="btn primary sm" onClick={run} disabled={t.busy}><Sparkles /> {t.data ? "Gerar novas propostas" : "Gerar propostas de pilares"}</button>
         </div>
-        <ToolStatus t={t} busyText="O Claude está a comparar os pilares de hoje com o público e os concorrentes." />
+        <ToolStatus t={t} busyText="A comparar os pilares de hoje com o público e os concorrentes." />
         {t.data?.diagnosis && <p className="small diag" style={{ margin: 0 }}>{t.data.diagnosis}</p>}
         {t.data?.options?.length ? (
           <div className="path-grid">

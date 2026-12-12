@@ -86,7 +86,7 @@ export function Voz({ brand, save }: StepProps) {
       voice_traits: chosen.map((c) => ({ id: uid("vt"), trait: c.trait, description: `${c.trait}, ${c.not}`, example: c.example })),
       strat: { ...st, traits: chosen, voice: { ...v, pick: chosen[0]?.example ?? v.pick } },
     });
-    toast("Traços guardados. Entram nos pedidos ao Claude e nos briefs.");
+    toast("Traços guardados. Passam a ser usados nas propostas e nos briefings.");
   };
 
   const [use, setUse] = useState<Set<string>>(new Set());
@@ -107,7 +107,7 @@ export function Voz({ brand, save }: StepProps) {
           <span className="spacer" />
           <button className="btn primary sm" onClick={run} disabled={t.busy || !own}><Sparkles /> {v.measured.length ? "Repetir a análise do tom" : "Analisar o tom de voz"}</button>
         </div>
-        <ToolStatus t={t} busyText="O Claude está a ler o site e as legendas e a preparar os pares." />
+        <ToolStatus t={t} busyText="A ler o site e as legendas e a preparar os pares." />
         {!own && <NeedData text="Faz primeiro a auditoria: a voz mede-se nas legendas e no site da marca." />}
         {(mine || siteAxes) && (
           <>

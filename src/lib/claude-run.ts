@@ -1,9 +1,16 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { anthropic, BETAS, MODEL, PT_STYLE, textOf } from "./claude";
+import { geminiReady, geminiResearch, geminiStructured } from "./gemini";
+
+/** Há um modelo configurado: Claude (pago) ou Gemini (nível gratuito). */
+export const aiReady = () => Boolean(process.env.ANTHROPIC_API_KEY) || geminiReady();
+export const NO_AI = "Falta ligar um modelo: a chave gratuita do Gemini (GEMINI_API_KEY) nas variáveis da Vercel.";
+const useClaude = () => Boolean(process.env.ANTHROPIC_API_KEY);
 
 /** Pesquisa com web_search/web_fetch (texto livre, com fontes), retomando pause_turn. */
 export async function research(prompt: string, maxSearch = 6): Promise<string> {
+  if (!useClaude()) return geminiResearch(prompt, maxSearch);
   const client = anthropic();
   const tools: Anthropic.Beta.BetaToolUnion[] = [
     { type: "web_search_20260318", name: "web_search", max_uses: maxSearch },
@@ -24,6 +31,7 @@ export async function research(prompt: string, maxSearch = 6): Promise<string> {
 
 /** Resposta em JSON garantida pelo esquema. */
 export async function structured<T>(prompt: string, schema: Record<string, unknown>, opts: { effort?: "low" | "medium" | "high"; system?: string; maxTokens?: number } = {}): Promise<T> {
+  if (!useClaude()) return geminiStructured<T>(prompt, schema, { system: opts.system, maxTokens: opts.maxTokens });
   const res = await anthropic().beta.messages.create({
     model: MODEL, max_tokens: opts.maxTokens ?? 8000, betas: BETAS, fallbacks: "default", system: PT_STYLE + (opts.system ? " " + opts.system : ""),
     output_config: { effort: opts.effort ?? "low", format: { type: "json_schema", schema } },

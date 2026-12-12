@@ -48,7 +48,7 @@ export function Repurpose({ post }: { post: Post }) {
       <button className="btn" onClick={() => setOpen(true)}><Repeat2 /> <span className="hide-s">Reaproveitar</span></button>
       {open && (
         <Sheet title="Reaproveitar noutras redes" onClose={() => setOpen(false)}>
-          <p className="small muted" style={{ margin: 0 }}>O Claude adapta esta publicação a outras redes e formatos, com as regras de cada rede da marca. Adaptar, nunca copiar.</p>
+          <p className="small muted" style={{ margin: 0 }}>Adapta esta publicação a outras redes e formatos, com as regras de cada rede da marca. Adaptar, nunca copiar.</p>
           <button className="btn primary" style={{ alignSelf: "flex-start" }} disabled={t.busy || !brand} onClick={run}><Sparkles className={t.busy ? "spin" : ""} /> {t.data ? "Propor outras" : "Propor versões"}</button>
           <ToolStatus t={t} />
           {t.data && (

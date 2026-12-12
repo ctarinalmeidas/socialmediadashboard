@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ExternalLink, FileText, Lightbulb, Search, X } from "lucide-react";
 import { useStore } from "@/lib/store";
@@ -11,8 +11,9 @@ import { stratOf } from "@/lib/strategy";
 import { ToolStatus } from "../tool-ui";
 import { Seg } from "../ui";
 import { saveStrat, type StepProps } from "./shared";
+import { gscOpportunities, parseGsc, type GscRow } from "@/lib/gsc";
 
-type Src = "Google Trends" | "Perguntas do público" | "Reddit e fóruns" | "Meta Ad Library" | "Avaliações Google" | "Concorrentes";
+type Src = "Google Trends" | "Perguntas do público" | "Reddit e fóruns" | "Meta Ad Library" | "Avaliações Google" | "Concorrentes" | "Google Search Console";
 type Opp = { title: string; type: string; source: Src; evidence: string; url: string; potential: "alto" | "medio" | "baixo"; pillar: string; idea: string; format: string };
 type Out = { sources: { source: Src; status: "lido" | "sem_acesso" | "sem_dados"; note: string }[]; opportunities: Opp[] };
 
@@ -24,6 +25,8 @@ export const OPP_TYPES: Record<string, { label: string; tone: string }> = {
   pergunta: { label: "Pergunta do público", tone: "t-sand" },
   tendencia: { label: "Tendência de pesquisa", tone: "t-sage" },
   evitar: { label: "A evitar", tone: "t-rose" },
+  perda_trafego: { label: "Perda de tráfego", tone: "t-rose" },
+  ctr_baixo: { label: "CTR abaixo do esperado", tone: "t-peach" },
 };
 const SOURCES: { name: Src; what: string }[] = [
   { name: "Google Trends", what: "Pesquisas a subir no mercado" },
@@ -46,8 +49,20 @@ export function Oportunidades({ brand, save }: StepProps) {
   const t = useTool<Out>("oportunidades");
   const ev = useMemo(() => buildEvidence(db, brand), [db, brand]);
   const saved = db.insights.filter((i) => i.brand_id === brand.id && i.kind === "oportunidades").sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-  const out = t.data ?? (saved?.data as unknown as Out | undefined);
-  const keyOf = (o: Opp) => `${saved?.id ?? "novo"}:${o.title}`;
+  const ai = t.data ?? (saved?.data as unknown as Out | undefined);
+  const gsc = db.insights.filter((i) => i.brand_id === brand.id && i.kind === "gsc").sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  const gscRows = (gsc?.data as unknown as { rows?: GscRow[] } | undefined)?.rows ?? [];
+  const gscOpps: Opp[] = useMemo(() => gscOpportunities(gscRows).map((o) => ({ ...o, source: "Google Search Console" as Src, pillar: "", idea: "", format: "" })), [gscRows]);
+  const out: Out | undefined = ai || gscOpps.length ? { sources: ai?.sources ?? [], opportunities: [...gscOpps, ...(ai?.opportunities ?? [])] } : undefined;
+  const keyOf = (o: Opp) => o.source === "Google Search Console" ? `gsc:${o.title}` : `${saved?.id ?? "novo"}:${o.title}`;
+  const fileRef = useRef<HTMLInputElement>(null);
+  const importGsc = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const rows = (await Promise.all([...files].map(async (f) => parseGsc(await f.text())))).flat();
+    if (!rows.length) { toast("Não foi possível ler o ficheiro. Use o CSV exportado em Search Console, Desempenho, Exportar."); return; }
+    await upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "gsc", data: { rows } as unknown as never, sources: [], created_at: new Date().toISOString() });
+    toast(`Search Console importado: ${rows.length} linhas.`);
+  };
   const opps = stratOf(brand).opps ?? {};
   const [view, setView] = useState<"abertas" | "feita" | "descartada">("abertas");
   const [type, setType] = useState("");
@@ -98,11 +113,12 @@ export function Oportunidades({ brand, save }: StepProps) {
             </div>
           );
         })}
-        <div className="opp-src locked">
+        <button className={`opp-src gsc ${gscRows.length ? "lido" : "locked"}`} onClick={() => fileRef.current?.click()} title="Search Console, Desempenho, Exportar, Transferir CSV. Escolha os ficheiros Consultas.csv e Páginas.csv do zip.">
           <b className="small">Google Search Console</b>
-          <span className="tiny muted">Páginas a perder tráfego e CTR abaixo do esperado</span>
-          <span className="tiny opp-state none">Requer ligação à conta Google do site</span>
-        </div>
+          <span className="tiny muted">Perda de tráfego, CTR abaixo do esperado, perguntas e lacunas</span>
+          <span className={`tiny opp-state ${gscRows.length ? "lido" : "none"}`}>{gscRows.length ? `Importado a ${new Date(gsc!.created_at).toLocaleDateString("pt-PT")}: ${gscRows.length} linhas` : "Importar CSV (Consultas e Páginas)"}</span>
+        </button>
+        <input ref={fileRef} type="file" accept=".csv,text/csv" multiple hidden onChange={(e) => { importGsc(e.target.files); e.target.value = ""; }} />
       </div>
 
       {out && (

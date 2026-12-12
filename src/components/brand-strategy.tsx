@@ -274,7 +274,7 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
 
       {found && (
         <div className="card pad col rise" style={{ gap: 10 }}>
-          <div className="section-title"><h2>O Claude propõe {found.length} concorrentes em {brand.country || "PT"}</h2><span className="spacer" /><button className="btn ghost sm" onClick={() => setFound(null)}>Fechar</button></div>
+          <div className="section-title"><h2>{found.length} concorrentes propostos em {brand.country || "PT"}</h2><span className="spacer" /><button className="btn ghost sm" onClick={() => setFound(null)}>Fechar</button></div>
           {found.length === 0 && <p className="small muted">Não encontrou concorrentes com contas confirmadas. Acrescenta-os à mão.</p>}
           {found.map((x, i) => (
             <label key={i} className="proposal">

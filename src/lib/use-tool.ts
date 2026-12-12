@@ -3,8 +3,8 @@ import { useState } from "react";
 import { isLive, postApi } from "./api-client";
 import { TOOLS } from "./tools";
 
-/** Mensagem única quando o painel ainda não está ligado ao Claude (sem chave da Anthropic ou em modo demonstração). */
-export const NO_CLAUDE = "Esta análise é feita pelo Claude e precisa da chave da Anthropic configurada no Vercel (ANTHROPIC_API_KEY).";
+/** Mensagem única quando o painel ainda não tem modelo ligado (modo demonstração ou sem GEMINI_API_KEY). */
+export const NO_CLAUDE = "As propostas precisam do Supabase ligado e da chave gratuita do Gemini (GEMINI_API_KEY) nas variáveis da Vercel.";
 
 /**
  * Chama uma ferramenta do painel (/api/tool/<nome>). O trabalho é sempre feito dentro do painel:
@@ -33,7 +33,7 @@ export function useTool<T>(name: string) {
       return r;
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
-      if (/ANTHROPIC_API_KEY|Supabase/.test(msg)) setSetup(true);
+      if (/GEMINI_API_KEY|ANTHROPIC_API_KEY|Supabase/.test(msg)) setSetup(true);
       else setError(msg || "Não foi possível concluir.");
       return null;
     } finally { setBusy(false); }
