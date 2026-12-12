@@ -89,7 +89,7 @@ export function MonthPlan({ brandId, month, onClose }: { brandId: string; month:
               })}
             </div>
             <label className="row small" style={{ gap: 8 }}>Publicações por semana <input className="input sm" type="number" min={1} max={30} value={perWeek} onChange={(e) => setPerWeek(Math.max(1, Number(e.target.value) || 1))} style={{ width: 64 }} /></label>
-            <span className="tiny muted">{rhythm.length ? `Ritmo da marca: ${rhythm.length} por semana.` : "Sem ritmo semanal definido: o Claude distribui."} {existing.length} já no calendário neste período · {ideas.length} ideias por usar · reativo {brand.reactive ?? 20}%.</span>
+            <span className="tiny muted">{rhythm.length ? `Ritmo da marca: ${rhythm.length} por semana.` : "Sem ritmo semanal definido: o painel distribui."} {existing.length} já no calendário neste período · {ideas.length} ideias por usar · reativo {brand.reactive ?? 20}%.</span>
             <textarea className="input" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notas para este mês (opcional): lançamentos, eventos, o que o cliente pediu…" aria-label="Notas para este mês" />
             <button className="btn primary" style={{ alignSelf: "flex-start" }} disabled={t.busy} onClick={run}><Sparkles className={t.busy ? "spin" : ""} /> {t.data ? "Propor outro plano" : "Propor o plano"}</button>
           </div>

@@ -9,6 +9,7 @@ const LINKS: { key: keyof BrandLinks; label: string; icon: string }[] = [
   { key: "instagram", label: "Instagram", icon: "Instagram" },
   { key: "facebook", label: "Facebook", icon: "Facebook" },
   { key: "tiktok", label: "TikTok", icon: "TikTok" },
+  { key: "x", label: "X (Twitter)", icon: "X" },
   { key: "linkedin", label: "LinkedIn", icon: "LinkedIn" },
   { key: "youtube", label: "YouTube", icon: "YouTube" },
 ];
@@ -17,7 +18,7 @@ const LINKS: { key: keyof BrandLinks; label: string; icon: string }[] = [
 export function BrandLinksCard({ brand, save, bare }: { brand: Brand; save: (b: Brand) => void; bare?: boolean }) {
   return (
     <div className={bare ? "col" : "card pad"} id="links">
-            <div className="section-title"><h2>Links</h2><span className="muted small">o Claude usa-os para pesquisar a marca</span></div>
+            <div className="section-title"><h2>Links</h2><span className="muted small">ponto de partida da auditoria e da recolha de dados públicos</span></div>
             <div className="grid g3" style={{ gap: 12 }}>
               {LINKS.map((l) => (
                 <label key={l.key} className="field">

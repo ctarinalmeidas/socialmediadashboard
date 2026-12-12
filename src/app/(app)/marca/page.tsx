@@ -6,6 +6,8 @@ import { AutoText } from "@/components/brief";
 import { BrandAvatar, ConfirmButton, Modal, Seg } from "@/components/ui";
 import { IntegrationsPanel } from "@/components/integrations";
 import { BrandLinksCard } from "@/components/brand-links";
+import { BrandResearch } from "@/components/brand-research";
+import { BrandAssets } from "@/components/brand-assets";
 import { useRouter } from "next/navigation";
 import { ProfileRules } from "@/components/brand-profile";
 import { PlatformIcon } from "@/components/platform-icon";
@@ -26,7 +28,7 @@ const TO_STRATEGY: Record<string, string> = { estrategia: "auditoria", publico: 
 /** Campos tratados noutras secções (voz, público, pilares, plano de comunicação, aprendizagens). */
 const ELSEWHERE = new Set(["audience", "pillars", "goals", "working", "notworking", "competitors"]);
 const SECTIONS = [
-  { id: "dados", label: "Dados" }, { id: "guardrails", label: "Guardrails" }, { id: "referencias", label: "Referências" }, { id: "notas", label: "Notas" },
+  { id: "proposta", label: "Ficha proposta" }, { id: "imagens", label: "Logótipo e imagens" }, { id: "dados", label: "Dados" }, { id: "guardrails", label: "Guardrails" }, { id: "referencias", label: "Referências" }, { id: "notas", label: "Notas" },
 ];
 
 export default function BrandPage() {
@@ -102,6 +104,8 @@ export default function BrandPage() {
           </nav>
 
           <BrandLinksCard brand={brand} save={save} />
+          <BrandResearch brand={brand} />
+          <BrandAssets brand={brand} save={save} />
 
           <div className="card pad" id="dados">
             <div className="section-title"><h2>Dados da marca</h2></div>

@@ -26,12 +26,12 @@ export function BrandResearch({ brand, auto }: { brand: Brand; auto?: boolean })
 
   const run = async () => {
     if (!isLive) { toast(LIVE_HINT); return; }
-    if (!urls.length) { toast("Acrescenta pelo menos um link da marca."); return; }
+    if (!urls.length) { toast("Falta pelo menos um link da marca."); return; }
     setBusy(true);
     try {
       const d = await postApi<{ summary: string; proposal: BrandIntel["proposal"]; sources: string[] }>("/api/intel", { brand, urls });
       await upsert("brand_intel", { id: uid("i_"), brand_id: brand.id, sources: d.sources, summary: d.summary, proposal: d.proposal, created_at: new Date().toISOString() });
-      toast("Pesquisa concluída. Revê as propostas.");
+      toast("Ficha proposta. Os campos estão prontos para rever.");
     } catch (e) { toast(e instanceof Error ? e.message : "Não foi possível pesquisar."); }
     finally { setBusy(false); }
   };
@@ -48,13 +48,13 @@ export function BrandResearch({ brand, auto }: { brand: Brand; auto?: boolean })
   };
 
   return (
-    <div className="research col" style={{ gap: 12 }}>
+    <div className="research card pad col" id="proposta" style={{ gap: 12 }}>
       <div className="row wrap">
         <div className="col" style={{ gap: 2, flex: 1 }}>
-          <h3>Pesquisar a marca</h3>
-          <span className="small muted">{busy ? "A ler o site e as redes. Demora 1 a 3 minutos." : latest ? "Última pesquisa guardada. Podes repetir quando a marca mudar." : "Lê os links acima (site e redes) e propõe a ficha: oferta, tom, público, linha visual. Tu escolhes o que entra. Os passos seguintes usam esta pesquisa."}</span>
+          <h2 style={{ margin: 0, fontSize: 17 }}>Ficha proposta a partir do site e das redes</h2>
+          <span className="small muted">{busy ? "A ler o site e as redes. Demora 1 a 3 minutos." : latest ? `Última leitura a ${new Date(latest.created_at).toLocaleDateString("pt-PT")}.` : "Setor, posicionamento, público, tom de voz, linha visual, paleta, o que fazer e o que evitar, propostos a partir dos links acima. Só entra na ficha o que for aceite."}</span>
         </div>
-        <button className="btn" onClick={run} disabled={busy}><Sparkles className={busy ? "spin" : ""} /> {busy ? "A pesquisar…" : latest ? "Pesquisar de novo" : "Pesquisar a marca"}</button>
+        <button className="btn sm" onClick={run} disabled={busy}><Sparkles className={busy ? "spin" : ""} /> {busy ? "A ler o site e as redes…" : latest ? "Voltar a ler o site e as redes" : "Ler o site e propor a ficha"}</button>
       </div>
       {latest && keys.length > 0 && dismissed !== latest.id && (
         <div className="col rise" style={{ gap: 8 }}>
@@ -69,7 +69,7 @@ export function BrandResearch({ brand, auto }: { brand: Brand; auto?: boolean })
               </div>
             </label>
           ))}
-          <div className="row"><span className="spacer" /><button className="btn primary" onClick={apply}><Check /> Aplicar selecionadas</button></div>
+          <div className="row"><span className="spacer" /><button className="btn primary" onClick={apply}><Check /> Aplicar os campos selecionados</button></div>
         </div>
       )}
     </div>
