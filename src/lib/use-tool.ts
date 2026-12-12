@@ -1,51 +1,43 @@
 "use client";
 import { useState } from "react";
 import { isLive, postApi } from "./api-client";
-import { PT_STYLE } from "./brand-context";
 import { TOOLS } from "./tools";
 
+/** Mensagem única quando o painel ainda não está ligado ao Claude (sem chave da Anthropic ou em modo demonstração). */
+export const NO_CLAUDE = "Esta análise é feita pelo Claude e precisa da chave da Anthropic configurada no Vercel (ANTHROPIC_API_KEY).";
+
 /**
- * Chama uma ferramenta do painel (/api/tool/<nome>). Sem a chave da Anthropic (ou em modo demonstração)
- * passa a modo manual: copia-se o pedido para uma conversa com o Claude e cola-se a resposta de volta.
+ * Chama uma ferramenta do painel (/api/tool/<nome>). O trabalho é sempre feito dentro do painel:
+ * sem ligação ao Claude mostra só um aviso de configuração, nunca passos para fazer fora.
  */
 export function useTool<T>(name: string) {
   const [data, setData] = useState<T | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [manual, setManual] = useState<string>("");
-
-  const promptFor = (body: Record<string, unknown>) => {
-    const t = TOOLS[name];
-    return `${PT_STYLE} ${t.system ?? ""}\n\n${t.prompt(body)}\n\nResponde só com um objeto JSON válido (sem texto antes nem depois) que siga este esquema JSON:\n${JSON.stringify(t.schema)}`;
-  };
+  const [setup, setSetup] = useState(false);
 
   const run = async (body: Record<string, unknown>): Promise<T | null> => {
-    setError("");
+    setError(""); setSetup(false);
     const missing = TOOLS[name]?.needs?.(body);
     if (missing) { setError(missing); return null; }
-    if (!isLive) { setManual(promptFor(body)); return null; }
+    if (!isLive) {
+      // Só para testes visuais locais: respostas injetadas no navegador.
+      const mock = typeof window !== "undefined" ? (window as unknown as { __smdTool?: Record<string, unknown> }).__smdTool?.[name] : undefined;
+      if (mock) { setData(mock as T); return mock as T; }
+      setSetup(true); return null;
+    }
     setBusy(true);
     try {
       const r = await postApi<T>(`/api/tool/${name}`, body);
-      setData(r); setManual("");
+      setData(r);
       return r;
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
-      if (/ANTHROPIC_API_KEY|Supabase/.test(msg)) setManual(promptFor(body));
+      if (/ANTHROPIC_API_KEY|Supabase/.test(msg)) setSetup(true);
       else setError(msg || "Não foi possível concluir.");
       return null;
     } finally { setBusy(false); }
   };
 
-  /** Lê a resposta colada do Claude (o primeiro objeto JSON que lá estiver). */
-  const paste = (text: string): T | null => {
-    const a = text.indexOf("{"), b = text.lastIndexOf("}");
-    try {
-      const r = JSON.parse(text.slice(a, b + 1)) as T;
-      setData(r); setManual(""); setError("");
-      return r;
-    } catch { setError("Não consegui ler a resposta. Cola a resposta completa do Claude, com as chavetas { }."); return null; }
-  };
-
-  return { data, setData, busy, error, run, manual, paste, cancelManual: () => setManual(""), reset: () => { setData(null); setError(""); setManual(""); } };
+  return { data, setData, busy, error, setup, run, reset: () => { setData(null); setError(""); setSetup(false); } };
 }

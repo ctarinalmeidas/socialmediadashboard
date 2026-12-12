@@ -139,6 +139,20 @@ export function CopyAssistant({ post, net, current, onApply }: { post: Post; net
               <p className="small muted" style={{ margin: 0 }}>Só a primeira linha muda. {current.trim() ? <>Atual: “{firstLine(current)}”</> : "Ainda sem legenda: o gancho escolhido começa a legenda."}</p>
               <button className="btn primary sm" style={{ alignSelf: "flex-start" }} disabled={hooks.busy} onClick={() => hooks.run(base)}><Sparkles className={hooks.busy ? "spin" : ""} /> {hooks.data ? "Outros ganchos" : "Propor ganchos"}</button>
               <ToolStatus t={hooks} />
+              {(brand?.strat?.hooks ?? []).length > 0 && (
+                <div className="col" style={{ gap: 6 }}>
+                  <span className="lbl">Ganchos guardados na Estratégia</span>
+                  <span className="tiny muted">Publicações fora do normal (da marca ou de concorrentes). Usa o padrão; o Claude adapta-o quando carregas em Propor ganchos.</span>
+                  <ul className="cap-opts">
+                    {(brand?.strat?.hooks ?? []).slice(0, 8).map((h) => (
+                      <li key={h.id}>
+                        <div className="row" style={{ gap: 8 }}><span className="chip t-sky">{h.pattern}</span><span className="tiny muted">{h.source}</span></div>
+                        <div className="cap-opt-text">{h.text}</div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {hooks.data && (
                 <ul className="cap-opts rise">
                   {hooks.data.hooks.map((h, i) => (

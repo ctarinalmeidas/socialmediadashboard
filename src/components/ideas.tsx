@@ -53,7 +53,7 @@ export function IdeaBank({ brandId }: { brandId: string }) {
         <h2 id="ideas-h"><Lightbulb size={18} aria-hidden /> Banco de ideias</h2>
         <span className="muted small">{open.length} por usar</span>
         <span className="spacer" />
-        <a className="small muted linklike" href="/marca?tab=conteudo#ideias">Pontuar ideias</a>
+        <a className="small muted linklike" href="/estrategia?passo=pilares">Pontuar ideias</a>
       </div>
 
       <form className="idea-add" onSubmit={add}>

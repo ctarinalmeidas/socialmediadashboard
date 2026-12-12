@@ -108,7 +108,7 @@ function CampaignCard({ p, brand, open, toggle }: { p: Project; brand: Brand; op
               <select className="input sm" style={{ flex: "1 1 140px", width: "auto" }} aria-label="Fase do funil" value={b.stage ?? ""} onChange={(e) => setB({ stage: e.target.value })}>
                 <option value="">Fase</option>{FUNNEL.map((s) => <option key={s}>{s}</option>)}
               </select>
-              {!segments.length && <a href="/marca?tab=publico" className="small linklike">Criar segmentos no Público</a>}
+              {!segments.length && <a href="/estrategia?passo=publico" className="small linklike">Criar segmentos no Público</a>}
             </div>
             <div className="k">Mensagem central</div><div className="v"><AutoText editable label="Mensagem central" value={b.message ?? ""} placeholder="Uma frase que a campanha inteira repete" onCommit={(message) => setB({ message })} /></div>
           </div>
@@ -157,7 +157,7 @@ function CampaignCard({ p, brand, open, toggle }: { p: Project; brand: Brand; op
                 <div className="kpi-mini"><span className="tiny muted">Visualizações</span><b>{views ? fmt(views) : "–"}</b></div>
               </div>
             )}
-            {b.target ? <p className="small muted" style={{ margin: 0 }}>Alvo: {fmt(b.target)} {b.kpi}. O número atual de {b.kpi || "KPI"} lê-se no Desempenho ou no Relatório.</p> : null}
+            {b.target ? <p className="small muted" style={{ margin: 0 }}>Alvo: {fmt(b.target)} {b.kpi}. O número atual de {b.kpi || "KPI"} lê-se na Analítica ou no Relatório.</p> : null}
             <span className="lbl">Aprendizagens</span>
             <AutoText editable label="Aprendizagens" value={b.learnings ?? ""} placeholder="No fim: o que resultou, o que não repetir. Vai para “O que está a funcionar” na Estratégia." onCommit={(learnings) => setB({ learnings })} />
           </div>

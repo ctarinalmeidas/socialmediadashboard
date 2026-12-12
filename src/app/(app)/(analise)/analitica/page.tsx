@@ -13,6 +13,7 @@ import { addDays, dayMonth, today, uid } from "@/lib/format";
 import { analyse, change, insights } from "@/lib/analytics";
 import { fmt, pct, PLATFORM_COLOR } from "@/lib/metrics";
 import { PLATFORMS } from "@/lib/constants";
+import { PillarScore } from "@/components/estrategia/advice";
 
 function FollowersModal({ onClose }: { onClose: () => void }) {
   const { db, brandId, upsert, toast } = useStore();
@@ -66,7 +67,7 @@ export default function PerformancePage() {
     <>
       <div className="page-head">
         <div>
-          <h1>Desempenho</h1>
+          <h1>Analítica</h1>
           <p>{brand ? brand.name : "Todas as marcas"} · {dayMonth(from)} a {dayMonth(to)}, comparado com os {range} dias anteriores.</p>
         </div>
         <span className="spacer" />
@@ -82,7 +83,7 @@ export default function PerformancePage() {
 
       {none && (
         <div className="notice small">
-          Ainda sem números. Aparecem quando a ficha da marca tiver o Instagram, o TikTok ou o Facebook e o panorama for gerado. <Link href="/marca?tab=identidade" className="linklike" style={{ textDecoration: "underline" }}>Abrir a ficha</Link>
+          Ainda sem números. Aparecem quando a ficha da marca tiver o Instagram, o TikTok ou o Facebook e o panorama for gerado. <Link href="/marca?tab=ficha" className="linklike" style={{ textDecoration: "underline" }}>Abrir a ficha</Link>
         </div>
       )}
 
@@ -98,6 +99,8 @@ export default function PerformancePage() {
           { label: "Publicações", value: String(a.now.posts), change: change(a.now.posts, a.before.posts), spark: a.spark.posts },
         ])} />
       </div>
+
+      {brand && <PillarScore brand={brand} />}
 
       <div className="card pad">
         <div className="section-title"><h2>Auditoria do perfil</h2><span className="tiny muted">{plat || "todas as redes"} · {range} dias contra os {range} anteriores</span></div>

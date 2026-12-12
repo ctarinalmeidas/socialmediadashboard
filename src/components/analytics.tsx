@@ -36,12 +36,40 @@ export function Change({ value, suffix = "%", invert }: { value: number | null; 
 export interface KpiItem { label: string; value: string; change: number | null; changeSuffix?: string; spark?: number[]; hint?: string }
 
 /** Grelha de indicadores separada por linhas finas, como num painel do macOS. */
+/** Explicação de cada indicador, mostrada no "?" ao lado do nome. */
+export const KPI_HELP: Record<string, string> = {
+  "Seguidores": "Número total de contas que seguem o perfil no fim do período.",
+  "Novos seguidores": "Diferença entre os seguidores no fim e no início do período.",
+  "Alcance": "Número de contas únicas que viram pelo menos uma publicação. Disponível apenas com acesso à conta.",
+  "Visualizações": "Número de vezes que as publicações foram vistas, incluindo repetições da mesma conta.",
+  "Interações": "Soma de gostos, comentários, guardados e partilhas.",
+  "Taxa de interação": "Interações a dividir pelo alcance (ou pelos seguidores, sem alcance), em percentagem.",
+  "Cliques no link": "Cliques no link da biografia ou nas ligações das publicações. Disponível apenas com acesso à conta.",
+  "Publicações": "Número de publicações feitas no período.",
+  "CPC": "Custo por clique: investimento a dividir pelo número de cliques.",
+  "CPM": "Custo por mil impressões: investimento a dividir pelas impressões, vezes mil.",
+  "CTR": "Taxa de cliques: cliques a dividir pelas impressões, em percentagem.",
+  "Impressões": "Número total de vezes que o conteúdo foi apresentado no ecrã.",
+  "Guardados": "Número de vezes que as publicações foram guardadas.",
+  "Partilhas": "Número de vezes que as publicações foram partilhadas.",
+  "Comentários": "Número de comentários recebidos.",
+  "Gostos": "Número de gostos recebidos.",
+};
+
+export function Help({ text, label }: { text: string; label: string }) {
+  return (
+    <span className="help" tabIndex={0} role="button" aria-label={`O que é ${label}: ${text}`}>
+      ?<span className="help-tip" role="tooltip">{text}</span>
+    </span>
+  );
+}
+
 export function KpiGrid({ items }: { items: KpiItem[] }) {
   return (
     <div className="kgrid">
       {items.map((k) => (
-        <div key={k.label} className="kcell" title={k.hint}>
-          <span className="kl">{k.label}</span>
+        <div key={k.label} className="kcell">
+          <span className="kl">{k.label}{(KPI_HELP[k.label] || k.hint) && <Help label={k.label} text={KPI_HELP[k.label] ?? k.hint ?? ""} />}</span>
           <div className="kval">{k.value}</div>
           <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-end" }}>
             <Change value={k.change} suffix={k.changeSuffix} />

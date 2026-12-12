@@ -36,7 +36,7 @@ export function Panorama({ brand }: { brand: Brand }) {
     setBusy(true);
     try {
       const r = await postApi<{ notes: string[] }>("/api/panorama", { brand_id: brand.id });
-      toast(r.notes?.length ? `Panorama atualizado (aviso: ${r.notes[0]})` : "Panorama atualizado.");
+      toast(r.notes?.length ? `Tendências de mercado atualizadas (aviso: ${r.notes[0]})` : "Tendências de mercado atualizadas.");
     } catch (e) { toast(e instanceof Error ? e.message : "Não foi possível atualizar."); }
     finally { setBusy(false); }
   };
@@ -53,7 +53,7 @@ export function Panorama({ brand }: { brand: Brand }) {
     <section className="card pad col panorama" style={{ gap: 18 }}>
       <div className="row wrap">
         <div className="col" style={{ gap: 2, flex: 1 }}>
-          <h2>Panorama</h2>
+          <h2>Tendências de mercado</h2>
           <span className="small muted">
             {latest ? `Leitura de ${relTime(latest.created_at)} · dados públicos das redes, sem entrar nas contas` : "O que está a funcionar, o que sai do normal e as tendências do nicho"}
           </span>
@@ -65,7 +65,7 @@ export function Panorama({ brand }: { brand: Brand }) {
         <div className="pano-empty">
           <b>Ainda sem dados para esta marca.</b>
           <ol className="small muted">
-            <li className={hasLinks ? "done" : ""}>Põe o Instagram, o TikTok ou o Facebook da marca na <a href="/marca?tab=identidade">ficha</a>.</li>
+            <li className={hasLinks ? "done" : ""}>Põe o Instagram, o TikTok ou o Facebook da marca na <a href="/marca?tab=ficha">ficha</a>.</li>
             <li className={rivals.length || accounts.some((c) => c.kind !== "marca") ? "done" : ""}>Em Marca, Concorrentes, carrega em “Encontrar concorrentes”.</li>
             <li>Carrega em “Gerar panorama”. O painel recolhe as publicações públicas e o Claude escreve a leitura.</li>
           </ol>

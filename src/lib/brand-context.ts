@@ -27,8 +27,28 @@ export function brandContext(b: Partial<Brand>): string {
     channels.length ? `Redes: ${channels.join(", ")}` : "",
     journey.length ? `Customer journey:\n${journey.join("\n")}` : "",
     ...profileContext(b),
+    ...strategyContext(b),
     b.notes ? `Notas: ${b.notes}` : "",
   ].filter(Boolean).join("\n");
+}
+
+const AXES = [["formal", "próxima"], ["séria", "divertida"], ["técnica", "simples"], ["contida", "entusiasta"]];
+/** Decisões da página Estratégia: tom pretendido, exemplo de voz escolhido, temas a atacar e a evitar, ganchos que já funcionaram. */
+function strategyContext(b: Partial<Brand>): string[] {
+  const st = b.strat ?? {};
+  const v = st.voice;
+  const tone = v?.target?.length === 4 ? AXES.map(([a, z], i) => `${a} ${100 - v.target[i]} / ${z} ${v.target[i]}`).join("; ") : "";
+  const stance = Object.entries(st.stance ?? {});
+  const by = (k: string) => stance.filter(([, x]) => x === k).map(([t]) => t).join(", ");
+  const hooks = (st.hooks ?? []).slice(0, 10).map((h) => `- "${h.text}" (${h.pattern}${h.source ? `, de ${h.source}` : ""})`);
+  return [
+    tone ? `Tom pretendido (0 a 100 em cada régua): ${tone}` : "",
+    v?.pick ? `Legenda escolhida como exemplo da voz: "${v.pick}"` : "",
+    by("atacar") ? `Temas a atacar (oportunidade): ${by("atacar")}` : "",
+    by("defender") ? `Temas a defender: ${by("defender")}` : "",
+    by("evitar") ? `Temas a evitar: ${by("evitar")}` : "",
+    hooks.length ? `Ganchos que funcionaram (usar o padrão, nunca copiar):\n${hooks.join("\n")}` : "",
+  ];
 }
 
 function profileContext(b: Partial<Brand>): string[] {

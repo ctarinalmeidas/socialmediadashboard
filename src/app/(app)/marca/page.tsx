@@ -5,23 +5,24 @@ import { useStore } from "@/lib/store";
 import { AutoText } from "@/components/brief";
 import { BrandAvatar, ConfirmButton, Modal, Seg } from "@/components/ui";
 import { IntegrationsPanel } from "@/components/integrations";
-import { StrategyPath } from "@/components/strategy-path";
+import { BrandLinksCard } from "@/components/brand-links";
+import { useRouter } from "next/navigation";
 import { ProfileRules } from "@/components/brand-profile";
-import { Campaigns } from "@/components/campaigns";
 import { PlatformIcon } from "@/components/platform-icon";
 import { BRAND_FIELDS } from "@/lib/constants";
+import { BrandReadiness } from "@/components/readiness";
 import { NewBrand } from "@/components/new-brand";
 import type { Brand, BrandLinks } from "@/lib/types";
 import { COUNTRIES } from "@/lib/constants";
 import { fieldValue, setField } from "@/lib/brand";
 
 
-type Tab = "estrategia" | "ficha" | "campanhas" | "ligacoes";
+type Tab = "ficha" | "ligacoes";
 const TABS: { v: Tab; label: string }[] = [
-  { v: "estrategia", label: "Estratégia" }, { v: "ficha", label: "Ficha" }, { v: "campanhas", label: "Campanhas" }, { v: "ligacoes", label: "Ligações" },
+  { v: "ficha", label: "Ficha" }, { v: "ligacoes", label: "Ligações" },
 ];
-/** Links antigos continuam a funcionar: público e conteúdo passaram a passos da Estratégia. */
-const OLD: Record<string, [Tab, string?]> = { identidade: ["ficha"], publico: ["estrategia", "publico"], jornada: ["estrategia", "publico"], conteudo: ["estrategia", "pilares"] };
+/** Links antigos: a estratégia passou para a página Estratégia. */
+const TO_STRATEGY: Record<string, string> = { estrategia: "auditoria", publico: "publico", jornada: "publico", conteudo: "pilares" };
 /** Campos tratados noutras secções (voz, público, pilares, plano de comunicação, aprendizagens). */
 const ELSEWHERE = new Set(["audience", "pillars", "goals", "working", "notworking", "competitors"]);
 const SECTIONS = [
@@ -30,19 +31,21 @@ const SECTIONS = [
 
 export default function BrandPage() {
   const { brand, db, setBrandId, upsert, remove, upload } = useStore();
+  const router = useRouter();
   const [creating, setCreating] = useState(false);
-  const [tab, setTabState] = useState<Tab>("estrategia");
+  const [tab, setTabState] = useState<Tab>("ficha");
   const setTab = (t: Tab) => { setTabState(t); const u = new URL(location.href); u.searchParams.set("tab", t); history.replaceState(null, "", u); };
   useEffect(() => {
     const q = new URLSearchParams(location.search); const t = q.get("tab"); const h = location.hash.slice(1);
-    const old = (t === "ficha" && OLD[h]) ? OLD[h] : t && OLD[t] ? OLD[t] : null;
-    if (old) { setTabState(old[0]); if (old[1]) location.hash = old[1]; }
+    const to = (t && TO_STRATEGY[t]) || (t === "ficha" && TO_STRATEGY[h]) || (q.get("pesquisar") ? "auditoria" : "");
+    if (to) { router.replace(`/estrategia?passo=${to}`); return; }
+    if (t === "campanhas") { router.replace("/campanhas"); return; }
+    if (t === "identidade") setTabState("ficha");
     else if (t && TABS.some((x) => x.v === t)) setTabState(t as Tab);
-    if (q.get("pesquisar")) setTabState("estrategia");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const logoRef = useRef<HTMLInputElement>(null);
-  const [auto, setAuto] = useState(false);
-  useEffect(() => { const q = new URLSearchParams(location.search); if (q.get("nova")) setCreating(true); if (q.get("pesquisar")) setAuto(true); }, []);
+  useEffect(() => { const q = new URLSearchParams(location.search); if (q.get("nova")) setCreating(true); }, []);
   useEffect(() => { if (!location.hash) return; const t = setTimeout(() => document.querySelector(location.hash)?.scrollIntoView({ behavior: "smooth", block: "start" }), 500); return () => clearTimeout(t); }, []);
 
   if (!brand) {
@@ -57,13 +60,11 @@ export default function BrandPage() {
             </button>
           ))}
         </div>
-        {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => { setAuto(true); setTabState("estrategia"); }} />}
+        {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => router.push("/estrategia?passo=auditoria")} />}
       </>
     );
   }
 
-  const filled = BRAND_FIELDS.filter((f) => fieldValue(brand, f.key).trim()).length;
-  const pct = Math.round((filled / BRAND_FIELDS.length) * 100);
   const save = (b: Brand) => upsert("brands", b);
   const generalFields = BRAND_FIELDS.filter((f) => !ELSEWHERE.has(f.key));
 
@@ -82,10 +83,6 @@ export default function BrandPage() {
               <input type="color" value={brand.color} onChange={(e) => save({ ...brand, color: e.target.value })} aria-label="Cor da marca" style={{ width: 22, height: 22, border: 0, background: "none", padding: 0, marginLeft: 8 }} title="Cor da marca" />
             </div>
           </div>
-          <div className="col" style={{ width: 180, gap: 6 }}>
-            <span className="small muted">Ficha preenchida: {pct}%</span>
-            <div className="progress"><i style={{ width: `${pct}%` }} /></div>
-          </div>
         </div>
         {brand.palette.length > 0 && (
           <div className="row" style={{ marginTop: 16, gap: 8 }}>
@@ -94,15 +91,17 @@ export default function BrandPage() {
         )}
       </div>
 
+      <BrandReadiness brand={brand} />
+
       <div className="tabs-scroll"><Seg value={tab} onChange={setTab} options={TABS} /></div>
-      {tab === "estrategia" && <StrategyPath brand={brand} save={save} auto={auto} />}
-      {tab === "campanhas" && <Campaigns brand={brand} />}
       {tab === "ligacoes" && <IntegrationsPanel />}
       {tab === "ficha" && (
         <>
           <nav className="anchor-nav" aria-label="Secções da identidade">
             {SECTIONS.map((x) => <a key={x.id} href={`#${x.id}`}>{x.label}</a>)}
           </nav>
+
+          <BrandLinksCard brand={brand} save={save} />
 
           <div className="card pad" id="dados">
             <div className="section-title"><h2>Dados da marca</h2></div>
@@ -130,7 +129,7 @@ export default function BrandPage() {
         <button className="btn" onClick={() => setCreating(true)}><Plus /> Nova marca</button>
         <ConfirmButton className="btn danger" confirmLabel="Apagar a marca e tudo o que tem?" onConfirm={() => { db.posts.filter((p) => p.brand_id === brand.id).forEach((p) => remove("posts", p.id)); remove("brands", brand.id); setBrandId("all"); }}><Trash2 /> Apagar marca</ConfirmButton>
       </div>
-      {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => { setAuto(true); setTabState("estrategia"); }} />}
+      {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => router.push("/estrategia?passo=auditoria")} />}
     </>
   );
 }
