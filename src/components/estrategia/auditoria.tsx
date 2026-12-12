@@ -179,7 +179,7 @@ export function Auditoria({ brand, save, go }: StepProps) {
           {st.auditAt && <span className="tiny muted">Última: {st.auditAt.slice(0, 10)}</span>}
         </div>
       </details>
-      <ToolStatus t={t} busyText="O Claude está a ler o site e as publicações. Demora um a dois minutos." />
+      <ToolStatus t={t} busyText="A ler o site e as publicações. Demora um a dois minutos." />
 
       {!audit && !t.busy && !existing.length && <NeedData text="Sem auditoria. Cola os links e carrega em Fazer a auditoria: sai uma nota por área (perfil, voz, público, pilares, formatos, conversão), com o que funciona, o que não funciona e o que mudar." />}
 

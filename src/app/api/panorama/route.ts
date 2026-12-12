@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { admin, liveServer, requireTeam } from "@/lib/server";
 import { apifyReady, tiktokTrends } from "@/lib/apify";
 import { brandContext } from "@/lib/claude";
-import { apiError, research, structured, urlsIn } from "@/lib/claude-run";
+import { apiError, research, structured, urlsIn, aiReady, NO_AI } from "@/lib/claude-run";
 import { interactions } from "@/lib/outliers";
 import { summarise } from "@/lib/panorama-data";
 import { syncBrand } from "@/lib/social-sync";
@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   const auth = await requireTeam(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   if (!liveServer) return NextResponse.json({ error: "Liga o Supabase para gerar o panorama." }, { status: 503 });
-  if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: "Falta a chave da Anthropic (ANTHROPIC_API_KEY) na Vercel." }, { status: 503 });
+  if (!aiReady()) return NextResponse.json({ error: NO_AI }, { status: 503 });
   const { brand_id } = (await req.json().catch(() => ({}))) as { brand_id?: string };
   if (!brand_id) return NextResponse.json({ error: "Falta a marca." }, { status: 400 });
   const sb = admin();

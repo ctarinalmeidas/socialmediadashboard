@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireTeam } from "@/lib/server";
 import { brandContext } from "@/lib/claude";
-import { apiError, research, structured, urlsIn } from "@/lib/claude-run";
+import { apiError, research, structured, urlsIn, aiReady, NO_AI } from "@/lib/claude-run";
 import type { Brand } from "@/lib/types";
 
 export const maxDuration = 300;
@@ -12,7 +12,7 @@ export interface Proposed { name: string; instagram: string; tiktok: string; fac
 export async function POST(req: Request) {
   const auth = await requireTeam(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
-  if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: "Falta a chave da Anthropic (ANTHROPIC_API_KEY) na Vercel." }, { status: 503 });
+  if (!aiReady()) return NextResponse.json({ error: NO_AI }, { status: 503 });
   const body = (await req.json().catch(() => ({}))) as { brand?: Partial<Brand>; exclude?: string[] };
   if (!body.brand?.name) return NextResponse.json({ error: "Falta a marca." }, { status: 400 });
   const country = body.brand.country || "PT";

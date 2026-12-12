@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireTeam } from "@/lib/server";
-import { apiError, research, structured } from "@/lib/claude-run";
+import { apiError, research, structured, aiReady, NO_AI } from "@/lib/claude-run";
 import { TOOLS } from "@/lib/tools";
 
 export const maxDuration = 300;
@@ -9,7 +9,7 @@ export const maxDuration = 300;
 export async function POST(req: Request, ctx: { params: Promise<{ name: string }> }) {
   const auth = await requireTeam(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
-  if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: "Falta configurar a chave da Anthropic (ANTHROPIC_API_KEY)." }, { status: 503 });
+  if (!aiReady()) return NextResponse.json({ error: NO_AI }, { status: 503 });
   const { name } = await ctx.params;
   const tool = TOOLS[name];
   if (!tool) return NextResponse.json({ error: "Ferramenta desconhecida." }, { status: 404 });

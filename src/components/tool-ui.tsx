@@ -6,7 +6,7 @@ import { NO_CLAUDE } from "@/lib/use-tool";
 type ToolState = { busy: boolean; error: string; setup?: boolean };
 
 /** Estado comum das ferramentas: a trabalhar, erro, ou aviso de configuração quando falta a ligação ao Claude. */
-export function ToolStatus({ t, busyText = "O Claude está a analisar. Pode demorar até um minuto." }: { t: ToolState; busyText?: string }) {
+export function ToolStatus({ t, busyText = "A analisar. Pode demorar até um minuto." }: { t: ToolState; busyText?: string }) {
   return (
     <>
       {t.busy && <p className="tool-busy small" role="status"><span className="tool-dot" aria-hidden />{busyText}</p>}
@@ -15,7 +15,7 @@ export function ToolStatus({ t, busyText = "O Claude está a analisar. Pode demo
         <div className="tool-setup rise" role="status">
           <Plug aria-hidden />
           <div className="col" style={{ gap: 2 }}>
-            <b className="small">Ligação ao Claude por configurar</b>
+            <b className="small">Análise automática por configurar</b>
             <span className="small muted">{NO_CLAUDE}</span>
           </div>
         </div>

@@ -1298,7 +1298,7 @@ button.pill-field { font-family: inherit; color: inherit; }
 .src-Concorrentes { background: var(--sky); color: var(--sky-ink); }
 .src-Calendário { background: var(--sand); color: var(--sand-ink); }
 .src-Público { background: var(--peach); color: var(--peach-ink); }
-.src-Claude { background: var(--lilac); color: var(--lilac-ink); }
+.src-Análise { background: var(--lilac); color: var(--lilac-ink); }
 .sage-ink { color: var(--sage-ink); }
 .kind-row { display: grid; grid-template-columns: 90px minmax(0, 1fr) 30px; gap: 8px; align-items: center; }
 .kind-duvida { background: var(--sky-ink); } .kind-objecao { background: var(--peach-ink); } .kind-pedido { background: var(--sage-ink); } .kind-elogio { background: #c8a46a; } .kind-queixa { background: var(--rose-ink); }

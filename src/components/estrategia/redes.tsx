@@ -130,7 +130,7 @@ export function Redes({ brand, save }: StepProps) {
 
       <section className="strat-block">
         <div className="strat-block-h">
-          <h3>Pedir uma proposta ao Claude</h3>
+          <h3>Proposta automática de canais e frequência</h3>
           <label className="row small" style={{ gap: 6 }}>Capacidade da equipa
             <button className="btn ghost sm icon-btn" aria-label="Menos" onClick={() => setCap(Math.max(1, cap - 1))}><Minus /></button><b>{cap}</b><button className="btn ghost sm icon-btn" aria-label="Mais" onClick={() => setCap(cap + 1)}><Plus /></button> por semana</label>
           <span className="spacer" />
