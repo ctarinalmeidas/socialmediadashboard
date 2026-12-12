@@ -180,7 +180,7 @@ const KICKOFF: { text: string; href?: string }[] = [
   { text: "Reunião de arranque feita" },
   { text: "Auditoria inicial: ponto de partida das contas", href: "/desempenho" },
   { text: "Concorrentes escolhidos", href: "/concorrentes" },
-  { text: "Pilares e tom de voz aprovados pelo cliente", href: "/marca?tab=ficha" },
+  { text: "Pilares e tom de voz aprovados pelo cliente", href: "/marca?tab=conteudo" },
   { text: "Objetivos e KPIs acordados" },
   { text: "Fluxo de aprovação e prazos de resposta acordados" },
   { text: "Primeiro mês planeado no calendário", href: "/calendario" },
@@ -223,6 +223,58 @@ export function KickoffChecklist({ brand }: { brand: Brand }) {
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** Estado de um objetivo face ao tempo que já passou (skill performance-report: no caminho, em risco, fora). */
+export function goalStatus(g: Goal, cur: number | null): { label: string; tone: "ok" | "warn" | "bad" | "none" } {
+  if (cur === null) return { label: "Por medir", tone: "none" };
+  const base = g.baseline ?? 0;
+  const span = g.target - base;
+  if (!span) return { label: "Por medir", tone: "none" };
+  const done = (cur - base) / span;
+  if (done >= 1) return { label: "Alvo atingido", tone: "ok" };
+  const start = new Date(g.created_at).getTime(), end = g.due ? new Date(g.due).getTime() : 0;
+  const expected = end > start ? Math.max(0.05, Math.min(1, (Date.now() - start) / (end - start))) : 1;
+  if (done >= expected * 0.9) return { label: "No caminho", tone: "ok" };
+  if (done >= expected * 0.6) return { label: "Em risco", tone: "warn" };
+  return { label: "Fora do caminho", tone: "bad" };
+}
+
+/** Objetivos da marca no relatório: agora, alvo, prazo e estado. Sem dados, "Por medir". */
+export function GoalsReport({ brand }: { brand: Brand }) {
+  const { db } = useStore();
+  const measure = useMeasured(brand);
+  const goals = db.goals.filter((g) => g.brand_id === brand.id);
+  if (!goals.length) return null;
+  const ICON = { ok: "✓", warn: "!", bad: "✕", none: "○" };
+  return (
+    <section className="rd-sec">
+      <h2>Objetivos</h2>
+      <div className="table-wrap">
+        <table className="cmp-table">
+          <thead><tr><th>Objetivo</th><th className="num">Agora</th><th className="num">Alvo</th><th>Até</th><th>Estado</th></tr></thead>
+          <tbody>
+            {goals.map((g) => {
+              const m = GOAL_METRICS.find((x) => x.key === g.metric);
+              const unit = m?.unit ?? g.unit;
+              const cur = (g.metric ? measure(g.metric, g.platform ?? "") : null) ?? g.current;
+              const st = goalStatus(g, cur);
+              return (
+                <tr key={g.id}>
+                  <td><b>{g.name || m?.label}</b><div className="tiny muted">{[g.kind, g.platform || "Todas as redes"].filter(Boolean).join(" · ")}</div></td>
+                  <td className="num">{show(cur, unit)}</td>
+                  <td className="num">{show(g.target, unit)}</td>
+                  <td>{g.due ? dayMonth(g.due) : "–"}</td>
+                  <td><span className={`status-pill s-${st.tone}`}><span aria-hidden>{ICON[st.tone]}</span> {st.label}</span></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="tiny muted" style={{ marginTop: 6 }}>“Agora” = últimos 30 dias. O estado compara o progresso com o tempo que já passou até ao prazo.</p>
     </section>
   );
 }

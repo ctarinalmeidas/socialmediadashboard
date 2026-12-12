@@ -40,8 +40,28 @@ export function brandContext(b: Partial<Brand>): string {
     b.wedge ? `Ângulo para ganhar: ${b.wedge}` : "",
     channels.length ? `Redes: ${channels.join(", ")}` : "",
     journey.length ? `Customer journey:\n${journey.join("\n")}` : "",
+    ...profileContext(b),
     b.notes ? `Notas: ${b.notes}` : "",
   ].filter(Boolean).join("\n");
+}
+
+function profileContext(b: Partial<Brand>): string[] {
+  const pr = b.profile ?? {};
+  const list = (label: string, v?: string[]) => (v?.length ? `${label}: ${v.join(" | ")}` : "");
+  const kw = (b.keywords ?? []).filter((k) => k.primary).map((k) => `${k.pillar}: ${k.primary}${k.cluster.length ? ` (${k.cluster.join(", ")})` : ""}${k.hashtags.length ? ` ${k.hashtags.join(" ")}` : ""}`);
+  const sig = (b.signals ?? []).slice(0, 15).map((s) => `- [${s.kind}] "${s.text}"${s.count > 1 ? ` (${s.count}×)` : ""}`);
+  const rp = (b.repurpose ?? []).filter((r) => r.hook || r.cta || r.register).map((r) => `- ${r.platform}: abre com ${r.hook}; ${r.format}; ${r.length}; CTA ${r.cta}; registo ${r.register}`);
+  const facts = (b.sources ?? []).filter((s) => s.checked && s.claim).map((s) => `- ${s.claim} (fonte: ${s.source})`);
+  return [
+    pr.oneLiner ? `A marca numa frase: ${pr.oneLiner}` : "",
+    list("Ponto de vista", pr.pov), list("Provas (só estas podem ser usadas)", pr.proof), list("Chamadas à ação da marca", pr.ctas),
+    list("NUNCA afirmar", pr.noClaims), list("Temas a evitar", pr.avoid),
+    pr.emoji ? `Emojis: ${pr.emoji}` : "", pr.hashtagPolicy ? `Hashtags: ${pr.hashtagPolicy}` : "",
+    kw.length ? `Palavras-chave por pilar (a principal na primeira frase):\n${kw.join("\n")}` : "",
+    sig.length ? `O que o público diz, nas palavras dele:\n${sig.join("\n")}` : "",
+    rp.length ? `Regras por rede:\n${rp.join("\n")}` : "",
+    facts.length ? `Factos confirmados (os únicos números que se podem citar):\n${facts.join("\n")}` : "",
+  ];
 }
 
 /** Concorrentes e as suas publicações mais recentes, para o Claude comparar. */

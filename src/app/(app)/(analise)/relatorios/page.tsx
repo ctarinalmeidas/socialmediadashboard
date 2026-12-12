@@ -6,6 +6,7 @@ import { publicAsPosts } from "@/lib/public-posts";
 import { BrandAvatar, Seg } from "@/components/ui";
 import { Lines } from "@/components/charts";
 import { Breakdown, Columns, GroupBars, KpiGrid, PlatformTable, PostTiles } from "@/components/analytics";
+import { GoalsReport } from "@/components/goals";
 import { addDays, dayMonth, today } from "@/lib/format";
 import { analyse, change, insights } from "@/lib/analytics";
 import { fmt, pct, PLATFORM_COLOR } from "@/lib/metrics";
@@ -91,6 +92,8 @@ export default function ReportPage() {
             </div>
             <p className="tiny muted" style={{ marginTop: 6 }}>Variação face a {dayMonth(a.prevFrom)} a {dayMonth(a.prevTo)}.</p>
           </section>
+
+          <GoalsReport brand={brand} />
 
           <section className="rd-sec rd-two">
             <div>

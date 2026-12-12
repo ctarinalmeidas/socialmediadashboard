@@ -79,10 +79,55 @@ export interface Brand {
   rhythm?: RhythmSlot[];
   /** Percentagem do calendário deixada livre para conteúdo reativo. */
   reactive?: number;
+  /** Perfil da marca: essência, provas, guardrails, referências (migração 0008). */
+  profile?: BrandProfile;
+  /** Sinais do público: dúvidas, objeções, pedidos, nas palavras deles. */
+  signals?: AudienceSignal[];
+  /** Palavras-chave por pilar (pesquisa no Instagram). */
+  keywords?: KeywordSet[];
+  /** O que muda de rede para rede ao reaproveitar uma ideia. */
+  repurpose?: RepurposeRule[];
+  /** Fontes verificadas para factos e números usados no conteúdo. */
+  sources?: SourceEntry[];
   placeholder: boolean;
   created_at: string;
 }
 
+export interface RefPost { id: string; url: string; why: string }
+export interface BrandProfile {
+  /** O que a marca é, numa frase que um estranho percebe. */
+  oneLiner?: string;
+  /** Opiniões fortes da marca (ponto de vista). */
+  pov?: string[];
+  /** Provas: factos, números, clientes, prémios. Só reais. */
+  proof?: string[];
+  /** Chamadas à ação que a marca quer usar. */
+  ctas?: string[];
+  /** Palavras proibidas. */
+  banned?: string[];
+  /** Alegações que não pode fazer (legais, saúde, preço…). */
+  noClaims?: string[];
+  /** Temas a evitar. */
+  avoid?: string[];
+  emoji?: string;
+  hashtagPolicy?: string;
+  /** Política de IA e conteúdos sintéticos. */
+  aiPolicy?: string;
+  /** Acessibilidade: texto alternativo, legendas em vídeo. */
+  access?: string;
+  loves?: RefPost[];
+  hates?: RefPost[];
+  /** Campo "Nome" do perfil no Instagram, com a palavra-chave. */
+  nameField?: string;
+  /** Da análise de concorrentes. */
+  opportunity?: string;
+  threat?: string;
+}
+export type SignalKind = "duvida" | "objecao" | "pedido" | "elogio" | "queixa";
+export interface AudienceSignal { id: string; kind: SignalKind; text: string; source: string; date: string; count: number; segment?: string }
+export interface KeywordSet { id: string; pillar: string; primary: string; cluster: string[]; hashtags: string[] }
+export interface RepurposeRule { platform: string; hook: string; format: string; length: string; cta: string; register: string }
+export interface SourceEntry { id: string; claim: string; source: string; url: string; date: string; checked: boolean; note: string }
 export interface VoiceTrait { id: string; trait: string; description: string; example: string }
 export interface PillarDetail { name: string; description: string; share: number | null; examples: string }
 export interface Persona {
@@ -129,6 +174,8 @@ export interface Competitor {
   media_count: number | null;
   synced_at: string;
   sync_error: string;
+  /** Ficha competitiva escrita pela equipa (migração 0008). */
+  brief?: { positioning?: string; message?: string; themes?: string; tone?: string; strong?: string; gap?: string };
   created_at: string;
 }
 
@@ -257,6 +304,14 @@ export interface Idea {
   notes: string;
   used: boolean;
   created_at: string;
+  /** Pontuação 1 a 3: encaixe no pilar, evidência do público, serve o objetivo, esforço (3 = pouco). */
+  score?: { fit?: number; evidence?: number; goal?: number; effort?: number };
+  /** Degrau de teste: ideia, teste, carrossel, video, serie, posta de parte. */
+  stage?: string;
+  /** Sinal do público que deu origem à ideia. */
+  signal?: string;
+  /** Passa o filtro: só esta marca podia publicar isto. */
+  pov?: boolean;
 }
 
 export interface Trend {
@@ -281,6 +336,15 @@ export interface Project {
   description: string;
   steps: { id: string; text: string; done: boolean }[];
   created_at: string;
+  start?: string;
+  brief?: CampaignBrief;
+}
+export interface CampaignAsset { id: string; name: string; format: string; platform: string; must: boolean; postId?: string }
+export interface CampaignBrief {
+  summary?: string; objective?: string; kpi?: string; target?: number | null;
+  segment?: string; stage?: string; message?: string;
+  support?: { id: string; text: string; proof: string }[];
+  channels?: string[]; assets?: CampaignAsset[]; learnings?: string;
 }
 
 export interface Goal {

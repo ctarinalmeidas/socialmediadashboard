@@ -44,7 +44,7 @@ export function RhythmGaps({ brandId }: { brandId: string }) {
         <h2 id="gaps-h">Por preencher nas próximas 2 semanas</h2>
         <span className="muted small">{gaps.length} {gaps.length === 1 ? "espaço" : "espaços"} do ritmo</span>
         <span className="spacer" />
-        <Link className="small muted linklike" href="/marca#rhythm-h">Editar ritmo</Link>
+        <Link className="small muted linklike" href="/marca?tab=conteudo#rhythm-h">Editar ritmo</Link>
       </div>
       {gaps.length === 0 ? <p className="small muted" style={{ margin: 0 }}>O ritmo das próximas 2 semanas está todo preenchido.</p> : (
         <ul className="gap-list">

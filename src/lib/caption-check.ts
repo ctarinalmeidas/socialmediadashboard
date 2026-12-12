@@ -34,7 +34,12 @@ export function firstLine(caption: string): string {
   return caption.trim().split(/\n/)[0]?.trim() ?? "";
 }
 
-export function checkCaption(caption: string, hashtags: string, platform: string): Check[] {
+/** Regras da marca que a verificação aplica (Identidade, Conteúdo > palavras-chave e fontes). */
+export interface BrandCheck { banned?: string[]; noClaims?: string[]; keywords?: string[]; sources?: { claim: string; checked: boolean }[] }
+
+const norm = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+export function checkCaption(caption: string, hashtags: string, platform: string, brand?: BrandCheck): Check[] {
   const rule = CAPTION_RULES[platform] ?? CAPTION_RULES.Instagram;
   const text = caption.trim();
   if (!text) return [];
@@ -54,5 +59,29 @@ export function checkCaption(caption: string, hashtags: string, platform: string
   if (ctas.size === 0) out.push({ ok: false, text: "Sem chamada à ação. Diz o que queres que a pessoa faça (guardar, comentar, enviar, clicar)." });
   else if (ctas.size > 2) out.push({ ok: false, text: "Várias chamadas à ação. Uma só funciona melhor." });
   else out.push({ ok: true, text: "Tem uma chamada à ação." });
+  if (brand) {
+    const t = norm(text);
+    const hit = (list?: string[]) => (list ?? []).filter((w) => w.trim() && t.includes(norm(w.replace(/[“”"]/g, "").trim())));
+    const banned = hit(brand.banned);
+    if (banned.length) out.push({ ok: false, text: `Usa palavras que a marca evita: ${banned.join(", ")}.` });
+    const claims = hit(brand.noClaims);
+    if (claims.length) out.push({ ok: false, text: `Faz uma afirmação que a marca não pode fazer: ${claims.join(", ")}.` });
+    const kws = (brand.keywords ?? []).filter(Boolean);
+    if ((platform === "Instagram" || platform === "TikTok") && kws.length) {
+      const k = kws.find((w) => norm(text.slice(0, 160)).includes(norm(w)));
+      out.push(k ? { ok: true, text: `A palavra-chave “${k}” aparece no início: ajuda a pesquisa.` } : { ok: false, text: `Nenhuma palavra-chave da marca na primeira frase (ex.: “${kws[0]}”). Ajuda a pesquisa no ${platform}.` });
+    }
+    if (/\d+(?:[.,]\d+)?\s?%|\b\d{2,}[.,]?\d*\s?(?:mil|milhões|pessoas|portugueses|anos)\b/i.test(text)) {
+      const ok = (brand.sources ?? []).some((s) => s.checked && s.claim && /\d/.test(s.claim) && t.includes(norm(s.claim).match(/\d+(?:[.,]\d+)?/)?.[0] ?? "§"));
+      out.push(ok ? { ok: true, text: "O número da legenda está nos factos confirmados." } : { ok: false, text: "Tem um número ou estatística. Confirma a fonte original em Marca > Conteúdo > Factos e fontes antes de publicar." });
+    }
+  }
   return out;
+}
+
+import type { Brand } from "./types";
+export function brandCheck(b?: Brand | null): BrandCheck | undefined {
+  if (!b) return undefined;
+  const pr = b.profile ?? {};
+  return { banned: [...(pr.banned ?? []), ...(b.words_avoid ?? "").split(",").map((w) => w.trim()).filter(Boolean)], noClaims: pr.noClaims, keywords: (b.keywords ?? []).flatMap((k) => [k.primary, ...k.cluster]).filter(Boolean), sources: b.sources };
 }
