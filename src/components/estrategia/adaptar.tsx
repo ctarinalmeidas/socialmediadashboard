@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, FlaskConical, RotateCcw, Sparkles, X } from "lucide-react";
+import { ArrowRight, Check, FlaskConical, RotateCcw, Sparkles, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
 import { buildEvidence } from "@/lib/evidence";
@@ -15,6 +15,7 @@ import { NeedData, x1, saveStrat, type StepProps } from "./shared";
 
 type Sug = { area: string; title: string; evidence: string; change: string; confidence: string; action: { kind: string; pillar: string; share: number; text: string } };
 type TuneOut = { summary: string; working: { title: string; evidence: string }[]; notWorking: { title: string; evidence: string }[]; suggestions: Sug[]; test: { hypothesis: string; variable: string; how: string; measure: string } };
+const goLabel = (href: string) => href.startsWith("/calendario") ? "Ver no calendário" : href.startsWith("/analitica") ? "Ver na Analítica" : href.startsWith("/concorrentes") ? "Ver concorrentes" : href.includes("passo=voz") ? "Rever o tom de voz" : href.includes("passo=publico") ? "Rever o público-alvo" : href.includes("passo=redes") ? "Rever canais e frequência" : href.includes("passo=pilares") ? "Rever os pilares" : "Abrir";
 const SOURCES = ["Todos", "Analítica", "Calendário", "Concorrentes", "Público", "Claude"] as const;
 
 /** Muda a percentagem de um pilar e reparte a diferença pelos outros, para o total continuar a 100. */
@@ -88,7 +89,7 @@ export function Adaptar({ brand, save }: StepProps) {
     <div className="col" style={{ gap: 18 }}>
 
       <section className="strat-block">
-        <div className="strat-block-h"><h3>Cada pilar: plano, meta e resultado</h3><span className="tiny muted">Barra: peso no calendário dos próximos 30 dias. Traço: a meta. Resultado: mediana de interações face à da marca (90 dias).</span></div>
+        <div className="strat-block-h"><h3>Desempenho de cada pilar face ao plano</h3><span className="tiny muted">Barra: peso no calendário dos próximos 30 dias. Traço: a meta. Resultado: mediana de interações face à da marca (90 dias).</span></div>
         {!health.length ? <NeedData text="Sem pilares definidos." href="/estrategia?passo=pilares" cta="Escolher pilares" /> : (
           <div className="health">
             {health.map((h) => (
@@ -109,9 +110,9 @@ export function Adaptar({ brand, save }: StepProps) {
 
       <section className="strat-block">
         <div className="strat-block-h">
-          <h3>O que mudar agora</h3><span className="tiny muted">{all.length} por tratar</span>
+          <h3>Recomendações por tratar</h3><span className="tiny muted">{all.length} {all.length === 1 ? "recomendação" : "recomendações"}</span>
           <span className="spacer" />
-          <button className="btn sm" onClick={runClaude} disabled={t.busy}><Sparkles /> {tune ? "Nova leitura do Claude" : "Pedir leitura ao Claude"}</button>
+          <button className="btn sm" onClick={runClaude} disabled={t.busy}><Sparkles /> {tune ? "Atualizar recomendações" : "Gerar recomendações"}</button>
         </div>
         <ToolStatus t={t} busyText="A ler resultados, respostas do cliente e concorrentes. Demora 1 a 2 minutos." />
         <div className="seg-btns" role="group" aria-label="Filtrar sinais">
@@ -125,10 +126,9 @@ export function Adaptar({ brand, save }: StepProps) {
                 <h4>{s.title}</h4>
                 <p className="ev small"><b>Evidência:</b> {s.evidence}</p>
                 <p className="small" style={{ margin: 0 }}><b>Proposta:</b> {s.proposal}</p>
-                <span className="tiny sage-ink">Mexe em: {s.impact}</span>
                 <div className="row wrap" style={{ gap: 6, marginTop: "auto" }}>
-                  <button className="btn primary sm" onClick={() => apply(s)}><Check /> {s.action.kind === "go" ? "Abrir" : s.action.kind === "test" ? "Criar teste" : "Aplicar"}</button>
-                  {s.action.kind !== "test" && <button className="btn sm" onClick={() => makeTest(s)}><FlaskConical /> Testar</button>}
+                  <button className="btn primary sm" onClick={() => apply(s)}>{s.action.kind === "go" ? <>{goLabel(s.action.href)} <ArrowRight /></> : s.action.kind === "test" ? <><FlaskConical /> Criar teste A/B</> : <><Check /> Aplicar</>}</button>
+                  {s.action.kind !== "test" && <button className="btn sm" onClick={() => makeTest(s)}><FlaskConical /> Criar teste A/B</button>}
                   <button className="btn ghost sm" onClick={() => mark(s.id, "skip")}><X /> Ignorar</button>
                 </div>
               </article>

@@ -205,6 +205,8 @@ export interface StrategyState {
   voice?: VoiceAxes;
   /** Sinais do passo Adaptar já tratados: aplicado, em teste ou ignorado. */
   handled?: Record<string, "apply" | "test" | "skip">;
+  /** Oportunidades de conteúdo já tratadas: concluída ou descartada (as restantes estão abertas). */
+  opps?: Record<string, "feita" | "descartada">;
 }
 export interface ChannelPlan { platform: string; role: "foco" | "manter" | "fora"; perWeek: number | null; why: string }
 export interface RhythmSlot { id: string; day: number; platform: string; pillar: string; format: string; series: string }
@@ -267,7 +269,7 @@ export interface Insight {
   id: string;
   brand_id: string;
   /** panorama = leitura das contas públicas; afinar = sugestões a partir dos resultados (dados noutro formato). */
-  kind: "panorama" | "afinar";
+  kind: "panorama" | "afinar" | "oportunidades";
   data: PanoramaData;
   sources: string[];
   created_at: string;

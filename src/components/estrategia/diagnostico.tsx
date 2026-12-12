@@ -101,11 +101,11 @@ function OpportunityMap({ brand, save, points }: StepProps & { points: ThemePoin
         <h3 id="mapa-h"><MapIcon size={16} aria-hidden /> Temas: onde há espaço para a marca</h3>
         <span className="tiny muted">Cada círculo é um tema. Altura: resposta do público. Para a direita: quanto os concorrentes já fazem. Tamanho: quanto a marca já publicou.</span>
         <span className="spacer" />
-        <button className="btn sm" onClick={run} disabled={t.busy || !pub.length}><Sparkles /> {points.length ? "Voltar a encontrar temas" : "Encontrar temas"}</button>
+        <button className="btn sm" onClick={run} disabled={t.busy || !pub.length}><Sparkles /> {points.length ? "Repetir a identificação de temas" : "Identificar temas"}</button>
       </div>
       <ToolStatus t={t} busyText="O Claude está a agrupar as publicações em temas." />
       {!points.length ? (
-        <NeedData text={pub.length ? `${pub.length} publicações públicas prontas. Carrega em "Encontrar temas" para as agrupar.` : "Sem publicações públicas para agrupar."} href={pub.length ? undefined : "/concorrentes"} />
+        <NeedData text={pub.length ? `${pub.length} publicações públicas prontas. Utilize "Identificar temas" para as agrupar.` : "Sem publicações públicas para agrupar."} href={pub.length ? undefined : "/concorrentes"} />
       ) : (
         <div className="opp-wrap">
           <div className="opp-map" role="group" aria-label="Mapa de oportunidades">
@@ -228,7 +228,7 @@ function Outliers({ brand, save }: StepProps) {
         <div className="seg-btns" role="group" aria-label="Filtrar contas">
           {(["todos", "marca", "concorrente"] as const).map((v) => <button key={v} className={`btn sm ${who === v ? "primary" : ""}`} aria-pressed={who === v} onClick={() => setWho(v)}>{v === "todos" ? "Todas" : v === "marca" ? "Marca" : "Concorrentes"}</button>)}
         </div>
-        {missing.length > 0 && <button className="btn sm" onClick={explain} disabled={t.busy}><Sparkles /> Explicar {missing.length}</button>}
+        {missing.length > 0 && <button className="btn sm" onClick={explain} disabled={t.busy}><Sparkles /> Analisar {missing.length} {missing.length === 1 ? "publicação" : "publicações"}</button>}
       </div>
       <ToolStatus t={t} busyText="O Claude está a ler as publicações." />
       {!shown.length ? <NeedData text="Ainda não há publicações fora do normal. Aparecem quando houver pelo menos 6 publicações recolhidas por conta." /> : (

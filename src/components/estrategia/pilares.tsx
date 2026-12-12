@@ -136,7 +136,7 @@ export function Pilares({ brand, save }: StepProps) {
           <h3>Três propostas de pilares</h3>
           <span className="tiny muted">Afinar o que existe, responder ao público, ou ocupar o espaço que os concorrentes deixam.</span>
           <span className="spacer" />
-          <button className="btn primary sm" onClick={run} disabled={t.busy}><Sparkles /> {t.data ? "Propor outros" : "Propor caminhos"}</button>
+          <button className="btn primary sm" onClick={run} disabled={t.busy}><Sparkles /> {t.data ? "Gerar novas propostas" : "Gerar propostas de pilares"}</button>
         </div>
         <ToolStatus t={t} busyText="O Claude está a comparar os pilares de hoje com o público e os concorrentes." />
         {t.data?.diagnosis && <p className="small diag" style={{ margin: 0 }}>{t.data.diagnosis}</p>}
@@ -166,11 +166,11 @@ export function Pilares({ brand, save }: StepProps) {
                   })}
                 </ul>
                 <span className="tiny"><b>Risco:</b> {o.risk}</span>
-                <button className="btn sm" style={{ marginTop: "auto" }} onClick={() => follow(o)}>Seguir este caminho</button>
+                <button className="btn sm" style={{ marginTop: "auto" }} onClick={() => follow(o)}>Adotar esta proposta</button>
               </article>
             ))}
           </div>
-        ) : !t.busy && <span className="tiny faint">Carrega em Propor caminhos. O Claude usa os pilares de hoje, o público e o mapa de temas.</span>}
+        ) : !t.busy && <span className="tiny faint">As propostas têm por base os pilares atuais, o público e o mapa de temas.</span>}
       </section>
 
       {names.length > 0 && (

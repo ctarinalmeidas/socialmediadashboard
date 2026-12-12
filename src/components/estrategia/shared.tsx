@@ -15,7 +15,7 @@ export function NeedData({ text, href, cta }: { text: string; href?: string; cta
   return (
     <div className="need-data">
       <span>{text}</span>
-      {href && <Link href={href} className="btn sm">{cta ?? "Ir buscar"} <ArrowRight /></Link>}
+      {href && <Link href={href} className="btn sm">{cta ?? "Recolher dados"} <ArrowRight /></Link>}
     </div>
   );
 }

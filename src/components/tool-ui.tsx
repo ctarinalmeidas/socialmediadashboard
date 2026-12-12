@@ -1,34 +1,23 @@
 "use client";
 import { useState } from "react";
-import { ClipboardCopy, ClipboardPaste, X } from "lucide-react";
-import { useCopy } from "./ui";
-import { useStore } from "@/lib/store";
+import { Plug } from "lucide-react";
+import { NO_CLAUDE } from "@/lib/use-tool";
 
-type ToolState = { busy: boolean; error: string; manual: string; paste: (t: string) => unknown; cancelManual: () => void };
+type ToolState = { busy: boolean; error: string; setup?: boolean };
 
-/** Estado comum das ferramentas: a trabalhar, erro, e o modo manual (copiar o pedido e colar a resposta). */
-export function ToolStatus({ t, busyText = "O Claude está a trabalhar. Demora até um minuto." }: { t: ToolState; busyText?: string }) {
-  const copy = useCopy();
-  const { toast } = useStore();
-  const [text, setText] = useState("");
+/** Estado comum das ferramentas: a trabalhar, erro, ou aviso de configuração quando falta a ligação ao Claude. */
+export function ToolStatus({ t, busyText = "O Claude está a analisar. Pode demorar até um minuto." }: { t: ToolState; busyText?: string }) {
   return (
     <>
-      {t.busy && <p className="small muted" role="status" style={{ margin: 0 }}>{busyText}</p>}
+      {t.busy && <p className="tool-busy small" role="status"><span className="tool-dot" aria-hidden />{busyText}</p>}
       {t.error && <p className="small late-ink" role="alert" style={{ margin: 0 }}>{t.error}</p>}
-      {t.manual && (
-        <div className="manual col rise" style={{ gap: 8 }}>
-          <div className="row" style={{ gap: 8 }}>
-            <b className="small">Sem a chave da Anthropic: faz no Claude e cola aqui</b>
-            <span className="spacer" />
-            <button className="btn ghost icon-btn sm" aria-label="Fechar" onClick={t.cancelManual}><X /></button>
+      {t.setup && (
+        <div className="tool-setup rise" role="status">
+          <Plug aria-hidden />
+          <div className="col" style={{ gap: 2 }}>
+            <b className="small">Ligação ao Claude por configurar</b>
+            <span className="small muted">{NO_CLAUDE}</span>
           </div>
-          <ol className="small muted manual-steps">
-            <li>Copia o pedido e cola-o numa conversa nova com o Claude.</li>
-            <li>Copia a resposta inteira e cola-a em baixo.</li>
-          </ol>
-          <button className="btn sm" style={{ alignSelf: "flex-start" }} onClick={async () => { await copy(t.manual); toast("Pedido copiado. Cola-o no Claude."); }}><ClipboardCopy /> Copiar pedido</button>
-          <textarea className="input" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Cola aqui a resposta do Claude" aria-label="Resposta do Claude" />
-          <button className="btn primary sm" style={{ alignSelf: "flex-start" }} disabled={!text.trim()} onClick={() => { if (t.paste(text)) setText(""); }}><ClipboardPaste /> Usar resposta</button>
         </div>
       )}
     </>

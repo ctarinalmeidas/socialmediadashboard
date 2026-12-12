@@ -58,7 +58,7 @@ export function Redes({ brand, save }: StepProps) {
     const rh: RhythmSlot[] = d.rhythm.filter((s) => s.day >= 0 && s.day <= 6).map((s) => ({ id: uid("rs"), day: s.day, platform: s.platform, pillar: pillars.includes(s.pillar) ? s.pillar : "", format: s.format, series: s.series }));
     save({ ...brand, channels: ch, rhythm: rh, reactive: d.reactive });
     t.reset();
-    toast("Redes e ritmo aplicados. O calendário mostra os espaços por preencher.");
+    toast("Canais e frequência aplicados. O calendário mostra os espaços por preencher.");
   };
 
   const best = channels.map((c) => ({ c, ...per(c.platform) })).filter((x) => x.mine).sort((a, b) => (b.mineMed ?? 0) - (a.mineMed ?? 0))[0];
@@ -134,7 +134,7 @@ export function Redes({ brand, save }: StepProps) {
           <label className="row small" style={{ gap: 6 }}>Capacidade da equipa
             <button className="btn ghost sm icon-btn" aria-label="Menos" onClick={() => setCap(Math.max(1, cap - 1))}><Minus /></button><b>{cap}</b><button className="btn ghost sm icon-btn" aria-label="Mais" onClick={() => setCap(cap + 1)}><Plus /></button> por semana</label>
           <span className="spacer" />
-          <button className="btn sm" disabled={t.busy || !pillars.length} onClick={() => t.run({ brand, evidence: ev.text, capacity: cap })}><Sparkles /> Propor redes e semana</button>
+          <button className="btn sm" disabled={t.busy || !pillars.length} onClick={() => t.run({ brand, evidence: ev.text, capacity: cap })}><Sparkles /> Gerar proposta de canais e frequência</button>
         </div>
         {!pillars.length && <span className="tiny muted">Escolhe primeiro os pilares: a semana distribui-os.</span>}
         <ToolStatus t={t} />

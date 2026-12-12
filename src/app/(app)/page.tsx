@@ -10,6 +10,7 @@ import { addDays, dayMonth, daysUntil, parseDate, today, uid, weekday } from "@/
 import { coverOf } from "@/lib/posts";
 import { emptyPost } from "@/lib/seed";
 import { StrategyAdvice } from "@/components/estrategia/advice";
+import { BrandReadiness } from "@/components/readiness";
 
 function greeting() {
   const h = new Date().getHours();
@@ -47,7 +48,7 @@ export default function Overview() {
         <div>
           <h1>{brand?.name ?? greeting()}</h1>
           <p>
-            {greeting()}. Tens {next30.length} {next30.length === 1 ? "publicação" : "publicações"} nos próximos 30 dias, {waiting.length} à espera do cliente
+            {greeting()}. Tens {next30.length} {next30.length === 1 ? "publicação" : "publicações"} nos próximos 30 dias, {waiting.length} {waiting.length === 1 ? "pendente" : "pendentes"} de aprovação do cliente
             {late.length ? ` e ${late.length} em atraso` : ""}.
           </p>
         </div>
@@ -55,15 +56,16 @@ export default function Overview() {
 
       <div className="stats-row">
         <Link href="/calendario" className="stat"><span className="s-label"><CalendarDays /> Próximos 30 dias</span><b>{next30.length}</b><span className="s-sub">{pct}% já aprovadas</span></Link>
-        <Link href="/calendario" className="stat"><span className="s-label"><ThumbsUp /> À espera do cliente</span><b>{waiting.length}</b><span className="s-sub">{[overdue.length ? `${overdue.length} fora de prazo` : "", changes.length ? `${changes.length} com alterações pedidas` : ""].filter(Boolean).join(" · ") || "sem alterações pedidas"}</span></Link>
+        <Link href="/calendario" className="stat"><span className="s-label"><ThumbsUp /> Pendentes de aprovação</span><b>{waiting.length}</b><span className="s-sub">{[overdue.length ? `${overdue.length} fora de prazo` : "", changes.length ? `${changes.length} com alterações pedidas` : ""].filter(Boolean).join(" · ") || "sem alterações pedidas"}</span></Link>
         <Link href="/criacao" className="stat"><span className="s-label"><Layers /> Em produção</span><b>{inProd.length}</b><span className="s-sub">briefs e criativos</span></Link>
         <Link href="/calendario" className={`stat ${late.length ? "warn" : ""}`}><span className="s-label"><AlertCircle /> Em atraso</span><b>{late.length}</b><span className="s-sub">entregas ou datas passadas</span></Link>
       </div>
 
+      {brand && <BrandReadiness brand={brand} compact />}
       {brand && <StrategyAdvice brand={brand} />}
 
       <div className="card pad">
-        <div className="section-title"><h2>Esta semana</h2><span className="muted small">clica num dia para criar uma publicação</span></div>
+        <div className="section-title"><h2>Esta semana</h2></div>
         <div className="grid" style={{ gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 8 }}>
           {week.map((d) => {
             const list = visiblePosts.filter((p) => p.date === d);

@@ -21,7 +21,7 @@ export function StrategyAdvice({ brand, sources, title = "Conselhos da estratég
         <h2 id="advice-h"><Compass size={17} aria-hidden /> {title}</h2>
         <span className="tiny muted">{list.length} por tratar</span>
         <span className="spacer" />
-        <Link href="/estrategia?passo=adaptar" className="btn sm">Tratar na Estratégia <ArrowRight /></Link>
+        <Link href="/estrategia?passo=adaptar" className="btn sm">Rever recomendações <ArrowRight /></Link>
       </div>
       <ul className="advice-list">
         {list.slice(0, max).map((s) => (
@@ -46,7 +46,7 @@ export function PillarScore({ brand }: { brand: Brand }) {
         <h2 id="pscore-h">Pilares: meta e resultado</h2>
         <span className="tiny muted">Meta da Estratégia, peso no calendário dos próximos 30 dias e resultado dos últimos 90 dias</span>
         <span className="spacer" />
-        <Link href="/estrategia?passo=pilares" className="btn sm ghost">Mudar pilares <ArrowRight /></Link>
+        <Link href="/estrategia?passo=pilares" className="btn sm ghost">Editar pilares de conteúdo <ArrowRight /></Link>
       </div>
       <div className="health">
         {h.map((p) => (

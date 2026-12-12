@@ -4,8 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays, ChevronsUpDown, Check, Columns3, Home, Link2, LogOut, Menu, Plus, Search, Sparkles,
-  BookOpen, ThumbsUp, BarChart3, LayoutGrid, Users, Compass,
-} from "lucide-react";
+  BookOpen, ThumbsUp, BarChart3, LayoutGrid, Users, Compass, Megaphone } from "lucide-react";
 import { BrandPicker } from "./brand-picker";
 import { NewBrand } from "./new-brand";
 import { useStore } from "@/lib/store";
@@ -105,6 +104,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       { href: "/estrategia", icon: Compass, text: "Estratégia" },
       { href: "/calendario", icon: CalendarDays, text: "Calendário", also: ["/publicacao"], count: waiting },
       { href: "/criacao", icon: Columns3, text: "Criação", count: inProd },
+      { href: "/campanhas", icon: Megaphone, text: "Campanhas" },
     ],
     [
       { href: "/analitica", icon: BarChart3, text: "Analítica", also: ["/relatorios"] },

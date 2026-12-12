@@ -10,7 +10,7 @@ import type { Brand } from "./types";
  */
 
 type Body = Record<string, unknown> & { brand?: Partial<Brand>; evidence?: string };
-export interface Tool { schema: Record<string, unknown>; prompt: (b: Body) => string; effort: "low" | "medium" | "high"; system?: string; maxTokens?: number; needs?: (b: Body) => string | null; research?: (b: Body) => string }
+export interface Tool { schema: Record<string, unknown>; prompt: (b: Body) => string; effort: "low" | "medium" | "high"; system?: string; maxTokens?: number; needs?: (b: Body) => string | null; research?: (b: Body) => string; searches?: number }
 
 const obj = (properties: Record<string, unknown>) => ({ type: "object", additionalProperties: false, properties, required: Object.keys(properties) });
 const arr = (items: unknown) => ({ type: "array", items });
@@ -319,6 +319,40 @@ export const TOOLS: Record<string, Tool> = {
   },
 
   /** skills content-audit, profile-audit, social-strategy, competitor-analysis: auditoria da marca a partir dos links e dos dados públicos */
+  /** Oportunidades de conteúdo a partir de fontes gratuitas (Google Trends, perguntas do público, Reddit, Meta Ad Library, avaliações Google). */
+  oportunidades: {
+    effort: "medium",
+    maxTokens: 10000,
+    searches: 12,
+    system: HONEST + " Cada oportunidade tem de vir de algo encontrado na pesquisa ou nas publicações dadas, com a fonte (URL quando existe). Se uma fonte não abriu ou não tinha dados, diz isso em sources e não inventes nada dela.",
+    research: (b) =>
+      `Pesquisa oportunidades de conteúdo para redes sociais da marca ${b.brand?.name ?? ""} (${str(b.brand?.sector, 200)}), mercado: ${str(b.brand?.country, 40) || "Portugal"}. Usa só fontes gratuitas e públicas, e para cada uma diz o que encontraste e o URL:\n` +
+      "1. Google Trends: temas e pesquisas relacionadas com o setor que estão a subir no país (procura a página do Trends ou notícias/artigos que citem dados do Trends).\n" +
+      "2. Perguntas do público: perguntas reais que as pessoas fazem no Google sobre o setor e os produtos (secção 'As pessoas também perguntam', fóruns, FAQ de concorrentes).\n" +
+      "3. Reddit e fóruns portugueses: conversas e dúvidas sobre o tema.\n" +
+      "4. Meta Ad Library: anúncios ativos dos concorrentes (" + str(b.rivals, 400) + "), com a mensagem e o formato. Se a página não abrir, diz que não abriu.\n" +
+      "5. Avaliações Google e outras avaliações públicas da marca e dos concorrentes: elogios e queixas repetidos, citados tal e qual.\n" +
+      "Não inventes números de pesquisa nem citações.",
+    schema: obj({
+      sources: arr(obj({ source: en(["Google Trends", "Perguntas do público", "Reddit e fóruns", "Meta Ad Library", "Avaliações Google", "Concorrentes"]), status: en(["lido", "sem_acesso", "sem_dados"]), note: S })),
+      opportunities: arr(obj({
+        title: S,
+        type: en(["lacuna", "novo_pilar", "expansao", "territorio", "pergunta", "tendencia", "evitar"]),
+        source: en(["Google Trends", "Perguntas do público", "Reddit e fóruns", "Meta Ad Library", "Avaliações Google", "Concorrentes"]),
+        evidence: S, url: S,
+        potential: en(["alto", "medio", "baixo"]),
+        pillar: S, idea: S, format: S,
+      })),
+    }),
+    prompt: (b) =>
+      "A partir da pesquisa abaixo e das publicações públicas da marca e dos concorrentes, lista 8 a 14 oportunidades de conteúdo para as redes sociais da marca.\n" +
+      "- type: lacuna (tema que o público procura e ninguém trata bem), novo_pilar (tema com peso para virar pilar), expansao (alargar um pilar atual), territorio (espaço que nenhum concorrente ocupa), pergunta (pergunta real do público a responder), tendencia (pesquisa ou tema a subir), evitar (o que não resulta para os concorrentes e a marca deve evitar).\n" +
+      "- evidence: o facto encontrado, curto e concreto (com a citação ou o dado). url: a fonte, vazio se não houver.\n" +
+      "- potential: alto, medio ou baixo, conforme a força da evidência e o encaixe na marca.\n" +
+      "- pillar: o pilar atual da marca onde encaixa, ou o nome do pilar novo. idea: uma publicação concreta para a marca, numa frase. format: Reel, Carrossel, Imagem, Stories ou Vídeo.\n" +
+      "- sources: o estado de cada uma das 6 fontes (lido, sem_acesso, sem_dados) e uma nota curta.\n\n" +
+      `Pesquisa:\n${str(b.site, 30000)}\n\n${ctx(b)}`,
+  },
   auditoria: {
     effort: "high",
     maxTokens: 16000,

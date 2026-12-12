@@ -98,7 +98,7 @@ export function Publico({ brand, save }: StepProps) {
         <div className="strat-block-h">
           <h3>Quem a marca já atrai hoje</h3>
           <span className="spacer" />
-          <button className="btn primary sm" onClick={run} disabled={t.busy}><Sparkles /> {personas.length ? "Encontrar de novo" : "Encontrar o público"}</button>
+          <button className="btn primary sm" onClick={run} disabled={t.busy}><Sparkles /> {personas.length ? "Repetir a análise do público" : "Analisar o público"}</button>
         </div>
         {st.audit?.audience?.length ? (
           <div className="seen-grid">
@@ -204,7 +204,7 @@ export function Publico({ brand, save }: StepProps) {
                       </div>
                     ))}
                   </div>
-                ) : <span className="tiny faint">Carrega em Encontrar o público para propor onde está este segmento.</span>}
+                ) : <span className="tiny faint">Utilize "Analisar o público" para identificar onde está este segmento.</span>}
               </div>
             </li>
             <li>
@@ -240,7 +240,7 @@ export function Publico({ brand, save }: StepProps) {
             {t.data.unknowns.map((u) => (
               <li key={u.question}>
                 <div className="col" style={{ gap: 2 }}><b className="small">{u.question}</b><span className="small muted">{u.how}</span></div>
-                <button className="btn ghost sm" onClick={() => toIdea(`Perguntar: ${u.question}`, u.how, "Stories")}><Lightbulb /> Ideia</button>
+                <button className="btn ghost sm" onClick={() => toIdea(`Perguntar: ${u.question}`, u.how, "Stories")}><Lightbulb /> Criar ideia</button>
               </li>
             ))}
           </ul>

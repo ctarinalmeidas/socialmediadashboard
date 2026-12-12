@@ -1,28 +1,29 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Check, Pencil, Printer } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Pencil, Printer } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { strategySignals, stratOf } from "@/lib/strategy";
 import type { Brand } from "@/lib/types";
-import { Auditoria, AREAS } from "@/components/estrategia/auditoria";
+import { Auditoria } from "@/components/estrategia/auditoria";
 import type { StepId } from "@/components/estrategia/shared";
 import { StepSummary } from "@/components/estrategia/summary";
 import { Publico } from "@/components/estrategia/publico";
-import { Voz, AXES } from "@/components/estrategia/voz";
-import { Pilares, PillarRing } from "@/components/estrategia/pilares";
+import { Voz } from "@/components/estrategia/voz";
+import { Pilares } from "@/components/estrategia/pilares";
+import { StepHero } from "@/components/estrategia/hero";
+import { Oportunidades } from "@/components/estrategia/oportunidades";
 import { Redes } from "@/components/estrategia/redes";
 import { Objetivos } from "@/components/estrategia/objetivos";
 import { Adaptar } from "@/components/estrategia/adaptar";
 
-const STEPS: { id: StepId; label: string; short: string; hint: string }[] = [
-  { id: "auditoria", label: "Auditoria da marca", short: "Auditoria", hint: "Como a marca está hoje, lida no site e nas redes." },
-  { id: "publico", label: "Público-alvo", short: "Público", hint: "A quem a marca fala, por ordem de prioridade, e onde encontrar cada público." },
-  { id: "voz", label: "Tom de voz", short: "Voz", hint: "Como a marca escreve: o tom, os traços e as palavras." },
-  { id: "pilares", label: "Pilares de conteúdo", short: "Pilares", hint: "Os temas sobre os quais a marca publica, e o peso de cada um." },
-  { id: "redes", label: "Onde e quando publicar", short: "Onde e quando", hint: "Em que redes a marca aposta, quantas vezes por semana, e o que sai em cada dia." },
-  { id: "objetivos", label: "Objetivos e metas", short: "Objetivos", hint: "O que conta como correr bem, com o número de partida e o alvo." },
-  { id: "adaptar", label: "Ajustar com resultados", short: "Ajustes", hint: "O que mudar agora, a partir do calendário, dos resultados e dos concorrentes." },
+const STEPS: { id: StepId; label: string; hint: string }[] = [
+  { id: "auditoria", label: "Auditoria da marca", hint: "Diagnóstico da presença atual da marca, a partir do site, das redes e das publicações públicas." },
+  { id: "publico", label: "Público-alvo", hint: "Segmentos de público por ordem de prioridade e os canais para chegar a cada um." },
+  { id: "voz", label: "Tom de voz", hint: "A forma como a marca escreve: tom, traços de personalidade e vocabulário." },
+  { id: "pilares", label: "Pilares de conteúdo", hint: "Os temas recorrentes da marca e o peso de cada um no calendário." },
+  { id: "redes", label: "Canais e frequência de publicação", hint: "Redes sociais prioritárias, número de publicações por semana e distribuição pelos dias." },
+  { id: "objetivos", label: "Objetivos e metas", hint: "Indicadores de sucesso, com o valor de partida e a meta a atingir." },
+  { id: "adaptar", label: "Revisão de resultados", hint: "Recomendações de melhoria com base no calendário, nos resultados, nos concorrentes e no público." },
 ];
 /** Links antigos: ?passo=diagnostico passa a auditoria. */
 const ALIAS: Record<string, StepId> = { diagnostico: "auditoria" };
@@ -78,19 +79,22 @@ export default function StrategyPage() {
         <button className="btn" onClick={() => window.print()}><Printer /> Exportar PDF</button>
       </div>
 
-      <nav className="strat-steps" aria-label="Passos da estratégia">
-        {STEPS.map((s, i) => (
-          <button key={s.id} className={`strat-step ${step === s.id ? "on" : ""} ${done[s.id] ? "done" : ""}`} aria-current={step === s.id ? "step" : undefined} onClick={() => setStep(s.id)}>
-            <span className="step-n" aria-hidden>{done[s.id] ? <Check size={12} /> : s.id === "adaptar" && signals ? signals : i + 1}</span>
-            <span className="step-l">{s.short}</span>
-          </button>
-        ))}
-      </nav>
-
       <div className="strat-layout">
+        <nav className="strat-rail" aria-label="Etapas da estratégia">
+          {STEPS.map((s, i) => (
+            <button key={s.id} className={`rail-step ${step === s.id ? "on" : ""} ${done[s.id] ? "done" : ""}`} aria-current={step === s.id ? "step" : undefined} onClick={() => setStep(s.id)}>
+              <span className="step-n" aria-hidden>{done[s.id] ? <Check size={12} /> : i + 1}</span>
+              <span className="col" style={{ gap: 1, minWidth: 0 }}>
+                <span className="rail-l">{s.label}</span>
+                <span className="rail-s">{s.id === "adaptar" ? (signals ? `${signals} ${signals === 1 ? "recomendação" : "recomendações"} por tratar` : "Sem recomendações pendentes") : done[s.id] ? "Concluído" : "Por definir"}</span>
+              </span>
+            </button>
+          ))}
+        </nav>
         <section className="card pad strat-main" aria-labelledby="passo-h">
           <div className="strat-head">
             <div className="col" style={{ gap: 4, minWidth: 0 }}>
+              <span className="strat-kicker">Etapa {idx + 1} de {STEPS.length}</span>
               <h2 id="passo-h" className="strat-title">{cur.label}</h2>
               <p className="strat-hint">{cur.hint}</p>
             </div>
@@ -101,6 +105,7 @@ export default function StrategyPage() {
             )}
           </div>
           {summary && <StepSummary step={step} brand={brand} />}
+          {!summary && (step === "publico" || step === "redes" || step === "objetivos") && <StepHero step={step} brand={brand} />}
           {!summary && step === "auditoria" && <Auditoria brand={brand} save={save} go={setStep} />}
           {!summary && step === "publico" && <Publico brand={brand} save={save} />}
           {!summary && step === "voz" && <Voz brand={brand} save={save} />}
@@ -108,57 +113,14 @@ export default function StrategyPage() {
           {!summary && step === "redes" && <Redes brand={brand} save={save} />}
           {!summary && step === "objetivos" && <Objetivos brand={brand} save={save} />}
           {step === "adaptar" && <Adaptar brand={brand} save={save} />}
+          {step === "auditoria" && <div className="col">{<Oportunidades brand={brand} save={save} />}</div>}
           <div className="row strat-nav">
-            {idx > 0 && <button className="btn" onClick={() => setStep(STEPS[idx - 1].id)}>← {STEPS[idx - 1].short}</button>}
+            {idx > 0 && <button className="btn ghost" onClick={() => setStep(STEPS[idx - 1].id)}><ArrowLeft /> Voltar a {STEPS[idx - 1].label}</button>}
             <span className="spacer" />
-            {idx < STEPS.length - 1 && <button className="btn primary" onClick={() => setStep(STEPS[idx + 1].id)}>{STEPS[idx + 1].short} →</button>}
+            {idx < STEPS.length - 1 && <button className="btn primary" onClick={() => setStep(STEPS[idx + 1].id)}>Avançar para {STEPS[idx + 1].label} <ArrowRight /></button>}
           </div>
         </section>
-        <OnePage brand={brand} go={setStep} signals={signals} />
       </div>
     </>
-  );
-}
-
-/** A estratégia numa página: o resumo que se vai construindo, sempre à vista. */
-function OnePage({ brand, go, signals }: { brand: Brand; go: (s: StepId) => void; signals: number }) {
-  const { db } = useStore();
-  const st = stratOf(brand);
-  const personas = (brand.personas ?? []).filter((p) => p.name);
-  const voice = st.voice;
-  const pillars = brand.pillars.map((n) => ({ name: n, share: brand.pillar_details.find((d) => d.name === n)?.share ?? 0 }));
-  const ch = (brand.channels ?? []).filter((c) => c.role !== "fora");
-  const goals = db.goals.filter((g) => g.brand_id === brand.id);
-  const attack = Object.entries(st.stance ?? {}).filter(([, v]) => v === "atacar").map(([k]) => k);
-  const Sec = ({ s, label, children }: { s: StepId; label: string; children: React.ReactNode }) => (
-    <button className="one-sec" onClick={() => go(s)}><span className="one-h">{label}</span>{children}</button>
-  );
-  const empty = <span className="tiny faint">por decidir</span>;
-  return (
-    <aside className="card pad one-page" aria-label="A estratégia numa página">
-      <h2 style={{ margin: 0, fontSize: 17 }}>A estratégia numa página</h2>
-      {brand.profile?.oneLiner && <p className="one-liner">&ldquo;{brand.profile.oneLiner}&rdquo;</p>}
-      {st.audit && <Sec s="auditoria" label="Auditoria"><span className="row wrap" style={{ gap: 6 }}>{st.audit.areas.map((a) => <span key={a.area} className={`chip ${a.score >= 4 ? "t-sage" : a.score <= 2 ? "t-rose" : ""}`}>{AREAS[a.area]?.label ?? a.area} {a.score}/5</span>)}</span>{Object.values(st.changes ?? {}).filter((v) => v === "aceite").length > 0 && <span className="tiny muted">{((n) => `${n} ${n === 1 ? "mudança aceite" : "mudanças aceites"} por fazer`)(Object.values(st.changes ?? {}).filter((v) => v === "aceite").length)}</span>}</Sec>}
-      <Sec s="auditoria" label="Onde atacar">{attack.length ? <span className="row wrap" style={{ gap: 4 }}>{attack.map((a) => <span key={a} className="chip t-sage">{a}</span>)}</span> : empty}</Sec>
-      <Sec s="publico" label="Público">{personas.length ? <span className="row wrap" style={{ gap: 4 }}>{personas.map((p) => <span key={p.id} className="chip">{p.name}</span>)}</span> : empty}</Sec>
-      <Sec s="voz" label="Voz">
-        {voice?.target?.length ? (
-          <span className="col" style={{ gap: 6, width: "100%" }}>
-            {AXES.map(([a, b], i) => (
-              <span key={a} className="mini-axis"><span>{a}</span><span className="mini-track"><i style={{ left: `${voice.target[i]}%` }} /></span><span>{b}</span></span>
-            ))}
-          </span>
-        ) : empty}
-      </Sec>
-      <Sec s="pilares" label="Pilares">
-        {pillars.length ? (
-          <span className="row" style={{ gap: 10 }}><PillarRing items={pillars} size={84} /><span className="col" style={{ gap: 2 }}>{pillars.map((p) => <span key={p.name} className="tiny">{p.name} {p.share}%</span>)}</span></span>
-        ) : empty}
-      </Sec>
-      <Sec s="redes" label="Onde e quando">{ch.length ? <span className="small">{ch.map((c) => `${c.platform} ${c.role}${c.perWeek ? ` ${c.perWeek}×` : ""}`).join(" · ")}</span> : empty}</Sec>
-      <Sec s="objetivos" label="Objetivos">{goals.length ? <span className="small">{goals.map((g) => g.name).join(" · ")}</span> : empty}</Sec>
-      <button className={`one-signals ${signals ? "has" : ""}`} onClick={() => go("adaptar")}>{signals ? <><b>{signals}</b> {signals === 1 ? "sinal por tratar" : "sinais por tratar"}</> : "Sem sinais por tratar"}</button>
-      <Link href="/calendario?planear=1" className="btn primary" style={{ justifyContent: "center" }}>Planear o mês com esta estratégia</Link>
-    </aside>
   );
 }

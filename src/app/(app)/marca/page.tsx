@@ -8,18 +8,18 @@ import { IntegrationsPanel } from "@/components/integrations";
 import { BrandLinksCard } from "@/components/brand-links";
 import { useRouter } from "next/navigation";
 import { ProfileRules } from "@/components/brand-profile";
-import { Campaigns } from "@/components/campaigns";
 import { PlatformIcon } from "@/components/platform-icon";
 import { BRAND_FIELDS } from "@/lib/constants";
+import { BrandReadiness } from "@/components/readiness";
 import { NewBrand } from "@/components/new-brand";
 import type { Brand, BrandLinks } from "@/lib/types";
 import { COUNTRIES } from "@/lib/constants";
 import { fieldValue, setField } from "@/lib/brand";
 
 
-type Tab = "ficha" | "campanhas" | "ligacoes";
+type Tab = "ficha" | "ligacoes";
 const TABS: { v: Tab; label: string }[] = [
-  { v: "ficha", label: "Ficha" }, { v: "campanhas", label: "Campanhas" }, { v: "ligacoes", label: "Ligações" },
+  { v: "ficha", label: "Ficha" }, { v: "ligacoes", label: "Ligações" },
 ];
 /** Links antigos: a estratégia passou para a página Estratégia. */
 const TO_STRATEGY: Record<string, string> = { estrategia: "auditoria", publico: "publico", jornada: "publico", conteudo: "pilares" };
@@ -39,6 +39,7 @@ export default function BrandPage() {
     const q = new URLSearchParams(location.search); const t = q.get("tab"); const h = location.hash.slice(1);
     const to = (t && TO_STRATEGY[t]) || (t === "ficha" && TO_STRATEGY[h]) || (q.get("pesquisar") ? "auditoria" : "");
     if (to) { router.replace(`/estrategia?passo=${to}`); return; }
+    if (t === "campanhas") { router.replace("/campanhas"); return; }
     if (t === "identidade") setTabState("ficha");
     else if (t && TABS.some((x) => x.v === t)) setTabState(t as Tab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -64,8 +65,6 @@ export default function BrandPage() {
     );
   }
 
-  const filled = BRAND_FIELDS.filter((f) => fieldValue(brand, f.key).trim()).length;
-  const pct = Math.round((filled / BRAND_FIELDS.length) * 100);
   const save = (b: Brand) => upsert("brands", b);
   const generalFields = BRAND_FIELDS.filter((f) => !ELSEWHERE.has(f.key));
 
@@ -84,10 +83,6 @@ export default function BrandPage() {
               <input type="color" value={brand.color} onChange={(e) => save({ ...brand, color: e.target.value })} aria-label="Cor da marca" style={{ width: 22, height: 22, border: 0, background: "none", padding: 0, marginLeft: 8 }} title="Cor da marca" />
             </div>
           </div>
-          <div className="col" style={{ width: 180, gap: 6 }}>
-            <span className="small muted">Ficha preenchida: {pct}%</span>
-            <div className="progress"><i style={{ width: `${pct}%` }} /></div>
-          </div>
         </div>
         {brand.palette.length > 0 && (
           <div className="row" style={{ marginTop: 16, gap: 8 }}>
@@ -96,8 +91,9 @@ export default function BrandPage() {
         )}
       </div>
 
+      <BrandReadiness brand={brand} />
+
       <div className="tabs-scroll"><Seg value={tab} onChange={setTab} options={TABS} /></div>
-      {tab === "campanhas" && <Campaigns brand={brand} />}
       {tab === "ligacoes" && <IntegrationsPanel />}
       {tab === "ficha" && (
         <>

@@ -26,12 +26,12 @@ const LINKS: { key: keyof BrandLinks; label: string; icon: string }[] = [
 ];
 
 export const AREAS: Record<AuditAreaId, { label: string; step: StepId; stepLabel: string }> = {
-  perfil: { label: "Perfil e bio", step: "redes", stepLabel: "Redes e ritmo" },
-  voz: { label: "Voz", step: "voz", stepLabel: "Voz" },
-  publico: { label: "Público", step: "publico", stepLabel: "Público" },
-  pilares: { label: "Pilares", step: "pilares", stepLabel: "Pilares" },
-  formatos: { label: "Formatos e redes", step: "redes", stepLabel: "Redes e ritmo" },
-  conversao: { label: "Conversão", step: "objetivos", stepLabel: "Objetivos" },
+  perfil: { label: "Perfil e biografia", step: "redes", stepLabel: "Canais e frequência de publicação" },
+  voz: { label: "Tom de voz", step: "voz", stepLabel: "Tom de voz" },
+  publico: { label: "Público-alvo", step: "publico", stepLabel: "Público-alvo" },
+  pilares: { label: "Pilares de conteúdo", step: "pilares", stepLabel: "Pilares de conteúdo" },
+  formatos: { label: "Formatos e canais", step: "redes", stepLabel: "Canais e frequência de publicação" },
+  conversao: { label: "Conversão", step: "objetivos", stepLabel: "Objetivos e metas" },
 };
 const LEVEL = { baixo: 1, medio: 2, alto: 3 } as const;
 const quadrant = (c: AuditChange) => (LEVEL[c.impact] >= 2 && LEVEL[c.effort] <= 1 ? "Ganho rápido" : LEVEL[c.impact] >= 2 ? "Projeto" : LEVEL[c.effort] <= 1 ? "Se houver tempo" : "Não compensa");
@@ -166,12 +166,12 @@ export function Auditoria({ brand, save, go }: StepProps) {
           <li className={mine.length ? "ok" : ""}>
             <span className="src-n">{mine.length ? <Check size={13} aria-hidden /> : 2}</span>
             <span className="col"><b className="small">Publicações da marca</b><span className="tiny muted">{mine.length ? `${mine.length} recolhidas · ${Object.entries(byNet).map(([k, v]) => `${k} ${v}`).join(", ")}` : "Por recolher"}</span></span>
-            <button className="btn sm" onClick={collect} disabled={syncing || !links.length}><RefreshCw /> {syncing ? "A recolher…" : mine.length ? "Atualizar" : "Recolher"}</button>
+            <button className="btn sm" onClick={collect} disabled={syncing || !links.length}><RefreshCw /> {syncing ? "A recolher…" : mine.length ? "Atualizar publicações" : "Recolher publicações públicas"}</button>
           </li>
           <li className={rivals.length ? "ok" : ""}>
             <span className="src-n">{rivals.length ? <Check size={13} aria-hidden /> : 3}</span>
             <span className="col"><b className="small">Concorrentes</b><span className="tiny muted">{rivals.length ? `${rivals.length} ${rivals.length === 1 ? "conta" : "contas"}` : "Opcional: dá a comparação"}</span></span>
-            <a className="btn ghost sm" href="/concorrentes">{rivals.length ? "Gerir" : "Juntar"}</a>
+            <a className="btn ghost sm" href="/concorrentes">{rivals.length ? "Gerir concorrentes" : "Adicionar concorrentes"}</a>
           </li>
         </ol>
         <div className="row" style={{ gap: 10 }}>
@@ -218,7 +218,7 @@ export function Auditoria({ brand, save, go }: StepProps) {
                   </div>
                 </div>
                 {sel.evidence.length > 0 && <div className="col" style={{ gap: 6 }}>{sel.evidence.map((q) => <Quote key={q.text} text={q.text} source={sourceLabel(q.source, mine.map((x) => x.post))} ok={found(q.text, hay)} />)}</div>}
-                {go && <button className="btn sm" style={{ alignSelf: "flex-start" }} onClick={() => go(AREAS[sel.area].step)}>Trabalhar em {AREAS[sel.area].stepLabel} <ArrowRight /></button>}
+                {go && <button className="btn sm" style={{ alignSelf: "flex-start" }} onClick={() => go(AREAS[sel.area].step)}>Abrir a etapa {AREAS[sel.area].stepLabel} <ArrowRight /></button>}
               </div>
             )}
           </section>
@@ -304,7 +304,7 @@ function ChangesBoard({ audit, decisions, decide, go }: { audit: Audit; decision
                   <button className={`btn sm ${d === "feito" ? "primary" : ""}`} aria-pressed={d === "feito"} onClick={() => decide(c.id, "feito")}>Feito</button>
                   <button className={`btn sm ${d === "depois" ? "primary" : ""}`} aria-pressed={d === "depois"} onClick={() => decide(c.id, "depois")}>Depois</button>
                 </div>
-                {d === "aceite" && go && <button className="btn ghost sm" onClick={() => go(AREAS[c.area].step)}>{AREAS[c.area].stepLabel} <ArrowRight /></button>}
+                {d === "aceite" && go && <button className="btn ghost sm" onClick={() => go(AREAS[c.area].step)}>Abrir {AREAS[c.area].stepLabel} <ArrowRight /></button>}
               </div>
             </article>
           );

@@ -105,7 +105,7 @@ export function Voz({ brand, save }: StepProps) {
         <div className="strat-block-h">
           <h3>Como a marca fala hoje</h3>
           <span className="spacer" />
-          <button className="btn primary sm" onClick={run} disabled={t.busy || !own}><Sparkles /> {v.measured.length ? "Medir e propor de novo" : "Medir a voz"}</button>
+          <button className="btn primary sm" onClick={run} disabled={t.busy || !own}><Sparkles /> {v.measured.length ? "Repetir a análise do tom" : "Analisar o tom de voz"}</button>
         </div>
         <ToolStatus t={t} busyText="O Claude está a ler o site e as legendas e a preparar os pares." />
         {!own && <NeedData text="Faz primeiro a auditoria: a voz mede-se nas legendas e no site da marca." />}
@@ -162,8 +162,8 @@ export function Voz({ brand, save }: StepProps) {
               <button className="game-opt" onClick={() => choose("b")}><span className="tiny muted">B</span><span>{pair.b}</span></button>
             </div>
             <div className="row" style={{ gap: 8 }}>
-              <button className="btn ghost sm" onClick={() => choose("=")}>Tanto faz</button>
-              {round > 0 && <button className="btn ghost sm" onClick={() => setPicks(picks.slice(0, -1))}><RotateCcw /> Voltar</button>}
+              <button className="btn ghost sm" onClick={() => choose("=")}>Indiferente</button>
+              {round > 0 && <button className="btn ghost sm" onClick={() => setPicks(picks.slice(0, -1))}><RotateCcw /> Anular a última escolha</button>}
             </div>
           </div>
         ) : (
