@@ -119,7 +119,7 @@ export default function CalendarPage() {
           <Seg value={filter} onChange={setFilter} options={[
             { v: "todas", label: "Todas" },
             ...(([
-              ["espera", "À espera do cliente"],
+              ["espera", "Pendentes de aprovação"],
               ["alteracoes", "Com alterações"],
               ["rejeitadas", "Rejeitadas"],
             ] as const).map(([v, label]) => {
@@ -296,7 +296,7 @@ function ApprovalCell({ post, comments, onSend, onDecide, onOpen }: { post: Post
         <>
           {post.status === "Para aprovação" && (
             <span className={`tiny ${late ? "late-ink" : "muted"}`}>
-              À espera do cliente{post.approve_by ? ` · até ${dayMonth(post.approve_by)}` : ""}
+              Pendente de aprovação do cliente{post.approve_by ? ` · até ${dayMonth(post.approve_by)}` : ""}
             </span>
           )}
           <DecisionBox post={post} who="equipa" compact onDecide={onDecide} />
