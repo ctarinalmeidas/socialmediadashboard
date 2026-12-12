@@ -67,7 +67,7 @@ export function Panorama({ brand }: { brand: Brand }) {
           <ol className="small muted">
             <li className={hasLinks ? "done" : ""}>Põe o Instagram, o TikTok ou o Facebook da marca na <a href="/marca?tab=ficha">ficha</a>.</li>
             <li className={rivals.length || accounts.some((c) => c.kind !== "marca") ? "done" : ""}>Em Marca, Concorrentes, carrega em “Encontrar concorrentes”.</li>
-            <li>Carrega em “Gerar panorama”. O painel recolhe as publicações públicas e o Claude escreve a leitura.</li>
+            <li>Carrega em “Gerar panorama”. O painel recolhe as publicações públicas e escreve a leitura.</li>
           </ol>
         </div>
       )}

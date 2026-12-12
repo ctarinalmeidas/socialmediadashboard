@@ -12,6 +12,8 @@ import type { Audit, AuditAreaId, AuditChange, BrandLinks } from "@/lib/types";
 import { PlatformIcon } from "../platform-icon";
 import { ToolStatus } from "../tool-ui";
 import { Competition } from "./diagnostico";
+import { fetchBrandAssets } from "../brand-assets";
+import Link from "next/link";
 import { NeedData, Quote, Score, found, sourceLabel, n1, saveStrat, x1, type StepId, type StepProps } from "./shared";
 
 const clip = (s: string, n: number) => (s || "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -21,6 +23,7 @@ const LINKS: { key: keyof BrandLinks; label: string; icon: string }[] = [
   { key: "instagram", label: "Instagram", icon: "Instagram" },
   { key: "tiktok", label: "TikTok", icon: "TikTok" },
   { key: "facebook", label: "Facebook", icon: "Facebook" },
+  { key: "x", label: "X (Twitter)", icon: "X" },
   { key: "linkedin", label: "LinkedIn", icon: "LinkedIn" },
   { key: "youtube", label: "YouTube", icon: "YouTube" },
 ];
@@ -116,22 +119,54 @@ export function Auditoria({ brand, save, go }: StepProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t.data]);
 
-  // Marca acabada de criar (?auto=1): recolhe as publicações públicas e faz a auditoria sem esperar por um clique.
+  // Marca acabada de criar (?auto=1): faz a auditoria inicial completa sem esperar por cliques.
+  type AutoStep = "posts" | "imagens" | "comentarios" | "auditoria" | "ficha";
   const [auto, setAuto] = useState<"" | "recolher" | "auditar" | "feito">("");
+  const [prog, setProg] = useState<Partial<Record<AutoStep, "on" | "ok" | "erro">>>({});
+  const mark = (k: AutoStep, v: "on" | "ok" | "erro") => setProg((p) => ({ ...p, [k]: v }));
   useEffect(() => {
     const q = new URLSearchParams(location.search);
     if (q.get("auto") !== "1" || audit || !links.length || !isLive) return;
     const u = new URL(location.href); u.searchParams.delete("auto"); history.replaceState(null, "", u);
     setAuto("recolher");
-    collect().finally(() => setAuto("auditar"));
+    mark("posts", "on");
+    collect().then(() => {
+      mark("posts", "ok");
+      setAuto("auditar");
+      mark("imagens", "on");
+      fetchBrandAssets(brand, upsert).then(() => mark("imagens", "ok"), () => mark("imagens", "erro"));
+      mark("comentarios", "on");
+      postApi<{ comments: unknown[] }>("/api/comments", { brand_id: brand.id }).then((r) => {
+        upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "comments", data: r as unknown as never, sources: [], created_at: new Date().toISOString() });
+        mark("comentarios", "ok");
+      }, () => mark("comentarios", "erro"));
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     if (auto !== "auditar" || syncing) return;
     setAuto("feito");
+    mark("auditoria", "on");
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auto, syncing]);
+  // Depois da auditoria: a ficha da marca proposta a partir do site e das redes (revista campo a campo na Marca).
+  useEffect(() => {
+    if (prog.auditoria !== "on" || t.busy) return;
+    mark("auditoria", t.error ? "erro" : "ok");
+    mark("ficha", "on");
+    postApi<{ summary: string; proposal: Record<string, string>; sources: string[] }>("/api/intel", { brand, urls: links })
+      .then((d) => { upsert("brand_intel", { id: uid("i_"), brand_id: brand.id, sources: d.sources, summary: d.summary, proposal: d.proposal, created_at: new Date().toISOString() }); mark("ficha", "ok"); }, () => mark("ficha", "erro"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t.busy, prog.auditoria]);
+  const AUTO_STEPS: [AutoStep, string][] = [
+    ["posts", "Publicações públicas dos últimos 30 dias"],
+    ["imagens", "Logótipo, ícone e imagens do site e do Instagram"],
+    ["comentarios", "Comentários das últimas publicações"],
+    ["auditoria", "Diagnóstico por área: perfil, tom de voz, público-alvo, pilares, formatos e conversão"],
+    ["ficha", "Ficha da marca proposta: tom de voz, público, linha visual, o que fazer e o que evitar"],
+  ];
+  const autoOn = Object.keys(prog).length > 0 && AUTO_STEPS.some(([k]) => prog[k] !== "ok");
 
   const decide = (id: string, v: "aceite" | "depois" | "feito") => {
     const cur = st.changes ?? {};
@@ -145,13 +180,11 @@ export function Auditoria({ brand, save, go }: StepProps) {
 
   return (
     <div className="col" style={{ gap: 18 }}>
-      {(auto === "recolher" || (auto === "feito" && t.busy)) && (
-        <section className="strat-block auto-audit" role="status">
-          <div className="strat-block-h"><h3>Auditoria inicial em curso</h3></div>
+      {Object.keys(prog).length > 0 && (
+        <section className="strat-block auto-audit" role="status" aria-live="polite">
+          <div className="strat-block-h"><h3>{autoOn ? "Auditoria inicial em curso" : "Auditoria inicial concluída"}</h3><span className="spacer" />{prog.ficha === "ok" && <Link className="btn sm" href="/marca#proposta">Rever a ficha proposta</Link>}</div>
           <ol className="auto-steps">
-            <li className={auto === "recolher" ? "on" : "ok"}>Recolha das publicações públicas dos últimos 30 dias</li>
-            <li className={auto === "feito" ? "on" : ""}>Leitura do site e das redes</li>
-            <li className={auto === "feito" ? "on" : ""}>Diagnóstico por área: perfil, tom de voz, público-alvo, pilares, formatos e conversão</li>
+            {AUTO_STEPS.map(([k, label]) => <li key={k} className={prog[k] === "ok" ? "ok" : prog[k] === "on" ? "on" : prog[k] === "erro" ? "err" : ""}>{label}{prog[k] === "erro" ? ": não foi possível concluir" : ""}</li>)}
           </ol>
         </section>
       )}
@@ -188,7 +221,7 @@ export function Auditoria({ brand, save, go }: StepProps) {
         <ol className="audit-sources">
           <li className={intel ? "ok" : ""}>
             <span className="src-n">{intel ? <Check size={13} aria-hidden /> : 1}</span>
-            <span className="col"><b className="small">Site e bio</b><span className="tiny muted">{intel ? `Lido a ${intel.created_at.slice(0, 10)}` : brand.links.site ? "Lido pelo Claude ao fazer a auditoria" : "Falta o link do site"}</span></span>
+            <span className="col"><b className="small">Site e bio</b><span className="tiny muted">{intel ? `Lido a ${intel.created_at.slice(0, 10)}` : brand.links.site ? "Lido ao fazer a auditoria" : "Falta o link do site"}</span></span>
           </li>
           <li className={mine.length ? "ok" : ""}>
             <span className="src-n">{mine.length ? <Check size={13} aria-hidden /> : 2}</span>
@@ -208,7 +241,7 @@ export function Auditoria({ brand, save, go }: StepProps) {
       </details>
       <ToolStatus t={t} busyText="A ler o site e as publicações. Demora um a dois minutos." />
 
-      {!audit && !t.busy && !existing.length && <NeedData text="Sem auditoria. Cola os links e carrega em Fazer a auditoria: sai uma nota por área (perfil, voz, público, pilares, formatos, conversão), com o que funciona, o que não funciona e o que mudar." />}
+      {!audit && !t.busy && !existing.length && <NeedData text="Sem auditoria. Com os links da marca, a auditoria dá uma nota por área (perfil, voz, público, pilares, formatos, conversão), com o que funciona, o que não funciona e o que mudar." />}
 
       {audit && (
         <>

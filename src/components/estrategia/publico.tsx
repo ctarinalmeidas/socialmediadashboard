@@ -3,12 +3,13 @@ import { useEffect, useMemo, useState } from "react";
 import { Bookmark, Check, Lightbulb, Sparkles, Trash2, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
+import { isLive } from "@/lib/api-client";
 import { buildEvidence } from "@/lib/evidence";
 import { uid } from "@/lib/format";
 import { stratOf, themePoints } from "@/lib/strategy";
 import type { AudienceSignal, Persona, Reach } from "@/lib/types";
 import { ToolStatus } from "../tool-ui";
-import { ReadComments, SIGNAL_KINDS } from "../audience-signals";
+import { ReadComments, SIGNAL_KINDS, useComments, type CommentsData } from "../audience-signals";
 import { NeedData, Quote, found, saveStrat, type StepProps } from "./shared";
 
 type Where = Reach["where"][number];
@@ -42,14 +43,26 @@ export function Publico({ brand, save }: StepProps) {
   useEffect(() => setGone(new Set()), [t.data]);
 
   const own = db.competitors.find((c) => c.brand_id === brand.id && c.kind === "marca");
-  const hay = useMemo(() => db.competitor_posts.filter((p) => p.competitor_id === own?.id).map((p) => p.caption).join("\n") + "\n" + signals.map((s) => s.text).join("\n") + "\n" + (db.brand_intel.filter((i) => i.brand_id === brand.id).at(-1)?.summary ?? ""), [db, own, signals, brand.id]);
+  const comments = useComments(brand.id);
+  const hay = useMemo(() => db.competitor_posts.filter((p) => p.competitor_id === own?.id).map((p) => p.caption).join("\n") + "\n" + signals.map((s) => s.text).join("\n") + "\n" + (comments?.comments ?? []).map((c) => c.text).join("\n") + "\n" + (db.brand_intel.filter((i) => i.brand_id === brand.id).at(-1)?.summary ?? ""), [db, own, signals, comments, brand.id]);
   const points = useMemo(() => themePoints(db, brand), [db, brand]);
   const demand = points.filter((p) => p.demand > 0).sort((a, b) => b.demand - a.demand).slice(0, 6);
 
-  const run = () => {
+  const run = (fresh?: CommentsData) => {
     const seen = (st.audit?.audience ?? []).map((a) => `- ${a.segment}: ${a.evidence} (${a.source}${a.confirmed ? ", com prova" : ", hipótese"})`).join("\n");
-    t.run({ brand, evidence: (seen ? `## Públicos vistos na auditoria\n${seen}\n\n` : "") + ev.text });
+    const cs = (fresh ?? comments)?.comments ?? [];
+    const said = cs.length ? `## Comentários públicos reais (${cs.length}), tal e qual\n${cs.slice(0, 200).map((c) => `- [${c.platform}] ${c.text.replace(/\s+/g, " ").slice(0, 300)}`).join("\n")}\n\n` : "";
+    t.run({ brand, evidence: (seen ? `## Públicos vistos na auditoria\n${seen}\n\n` : "") + said + ev.text });
   };
+
+  // Com comentários recolhidos e ainda sem segmentos, o painel propõe-os sozinho (uma vez por sessão).
+  useEffect(() => {
+    const key = `smd-publico-auto-${brand.id}`;
+    if (!isLive || personas.length || !comments?.comments.length || t.busy || t.data || sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [comments, personas.length]);
 
   const accept = (s: Seg) => {
     const list = [...(brand.personas ?? [])];
@@ -98,7 +111,7 @@ export function Publico({ brand, save }: StepProps) {
         <div className="strat-block-h">
           <h3>Quem a marca já atrai hoje</h3>
           <span className="spacer" />
-          <button className="btn primary sm" onClick={run} disabled={t.busy}><Sparkles /> {personas.length ? "Repetir a análise do público" : "Analisar o público"}</button>
+          <button className="btn primary sm" onClick={() => run()} disabled={t.busy}><Sparkles /> {personas.length ? "Repetir a análise do público" : "Analisar o público"}</button>
         </div>
         {st.audit?.audience?.length ? (
           <div className="seen-grid">
@@ -263,8 +276,8 @@ export function Publico({ brand, save }: StepProps) {
               </div>
             )}
           </div>
-        ) : <span className="tiny faint">Sem comentários guardados. Cola comentários, mensagens ou avaliações abaixo.</span>}
-        <ReadComments brand={brand} onAdd={addSignals} />
+        ) : <span className="tiny faint">Sem sinais guardados. Recolha os comentários abaixo: o painel separa-os em sinais e propõe os segmentos do público a partir deles.</span>}
+        <ReadComments brand={brand} onAdd={addSignals} onCollected={(c) => { if (c.comments.length) run(c); }} />
       </section>
     </div>
   );

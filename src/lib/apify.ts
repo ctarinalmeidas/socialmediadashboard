@@ -13,6 +13,8 @@ const ACTORS = {
   facebook: process.env.APIFY_FACEBOOK_ACTOR || "apify/facebook-posts-scraper",
   trends: process.env.APIFY_TRENDS_ACTOR || "automation-lab/tiktok-trends-scraper",
   ads: process.env.APIFY_ADS_ACTOR || "apify/facebook-ads-scraper",
+  igComments: process.env.APIFY_IG_COMMENTS_ACTOR || "apify/instagram-comment-scraper",
+  fbComments: process.env.APIFY_FB_COMMENTS_ACTOR || "apify/facebook-comments-scraper",
 };
 
 type Item = Record<string, unknown>;
@@ -188,4 +190,33 @@ export async function metaAds(account: string, url: string, byName: boolean, lim
     });
   }
   return out;
+}
+
+/** Comentário público de uma publicação. Não se guarda quem escreveu: só o texto, a data e a publicação. */
+export interface PublicComment { text: string; platform: "Instagram" | "Facebook"; post_url: string; date: string; likes: number | null }
+
+/** Comentários públicos das publicações dadas (Instagram e Facebook), sem login. */
+export async function publicComments(posts: { url: string; platform: string }[], perPost = 25): Promise<{ comments: PublicComment[]; errors: string[] }> {
+  const ig = posts.filter((p) => /instagram\.com/i.test(p.url)).map((p) => p.url);
+  const fb = posts.filter((p) => /facebook\.com|fb\.watch/i.test(p.url)).map((p) => p.url);
+  const comments: PublicComment[] = [];
+  const errors: string[] = [];
+  const keep = (text: string) => text.replace(/[@#][\p{L}\p{N}._]+/gu, "").replace(/\p{Extended_Pictographic}/gu, "").trim().length >= 3;
+  const [a, b] = await Promise.allSettled([
+    ig.length ? runActor(ACTORS.igComments, { directUrls: ig, resultsLimit: perPost }, 200, 1024) : Promise.resolve([]),
+    fb.length ? runActor(ACTORS.fbComments, { startUrls: fb.map((url) => ({ url })), resultsLimit: perPost, includeNestedComments: false }, 200, 1024) : Promise.resolve([]),
+  ]);
+  if (a.status === "fulfilled") {
+    for (const it of a.value) {
+      const text = s(it.text);
+      if (keep(text)) comments.push({ text, platform: "Instagram", post_url: s(it.postUrl || it.inputUrl || it.url), date: isoDay(it.timestamp ?? ""), likes: n(it.likesCount) });
+    }
+  } else errors.push(`Instagram: ${a.reason instanceof Error ? a.reason.message : "sem resposta"}`);
+  if (b.status === "fulfilled") {
+    for (const it of b.value) {
+      const text = s(it.text);
+      if (keep(text)) comments.push({ text, platform: "Facebook", post_url: s(it.facebookUrl || it.postUrl || it.inputUrl), date: isoDay(it.date ?? ""), likes: n(it.likesCount) });
+    }
+  } else errors.push(`Facebook: ${b.reason instanceof Error ? b.reason.message : "sem resposta"}`);
+  return { comments, errors };
 }

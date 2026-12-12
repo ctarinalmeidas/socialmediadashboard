@@ -65,7 +65,7 @@ export function CopyAssistant({ post, net, current, onApply }: { post: Post; net
                     <b className="small">Verificação rápida</b>
                     <ul className="ca-list">{local.map((c) => <li key={c.text} className={c.ok ? "ok" : "no"}><span aria-hidden>{c.ok ? "✓" : "•"}</span> {c.text}</li>)}</ul>
                   </div>
-                  <button className="btn primary sm" style={{ alignSelf: "flex-start" }} disabled={review.busy} onClick={() => review.run(base)}><Sparkles className={review.busy ? "spin" : ""} /> {review.data ? "Rever outra vez" : "Rever com o Claude"}</button>
+                  <button className="btn primary sm" style={{ alignSelf: "flex-start" }} disabled={review.busy} onClick={() => review.run(base)}><Sparkles className={review.busy ? "spin" : ""} /> {review.data ? "Rever outra vez" : "Rever a legenda"}</button>
                   <ToolStatus t={review} />
                   {review.data && (
                     <div className="col rise" style={{ gap: 12 }}>
@@ -142,7 +142,7 @@ export function CopyAssistant({ post, net, current, onApply }: { post: Post; net
               {(brand?.strat?.hooks ?? []).length > 0 && (
                 <div className="col" style={{ gap: 6 }}>
                   <span className="lbl">Ganchos guardados na Estratégia</span>
-                  <span className="tiny muted">Publicações fora do normal (da marca ou de concorrentes). Usa o padrão; o Claude adapta-o quando carregas em Propor ganchos.</span>
+                  <span className="tiny muted">Publicações fora do normal (da marca ou de concorrentes). Usa o padrão; o painel adapta-o à marca em Propor ganchos.</span>
                   <ul className="cap-opts">
                     {(brand?.strat?.hooks ?? []).slice(0, 8).map((h) => (
                       <li key={h.id}>

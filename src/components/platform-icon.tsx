@@ -24,6 +24,13 @@ export function PlatformIcon({ name, size = 15 }: { name: string; size?: number 
           <path d="M14 3c.4 2.6 2.2 4.3 5 4.5" />
         </svg>
       );
+    case "X":
+      return (
+        <svg {...p}>
+          <path d="M4.5 4h4L19.5 20h-4z" />
+          <path d="M19.5 4l-6.8 7.6M11.3 12.4L4.5 20" />
+        </svg>
+      );
     case "LinkedIn":
       return (
         <svg {...p} style={{ color: "#0a66c2" }}>
