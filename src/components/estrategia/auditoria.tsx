@@ -112,7 +112,8 @@ export function Auditoria({ brand, save, go }: StepProps) {
       changes: (d.changes ?? []).map((c) => ({ ...c, id: uid("ch") })),
     };
     delete (clean as Partial<Out>)._site;
-    saveStrat(brand, save, { audit: clean, auditAt: new Date().toISOString(), changes: {}, auditSkip: false });
+    const history = st.audit && st.auditAt ? [{ at: st.auditAt, scores: st.audit.areas.map((x) => ({ area: x.area, score: x.score })) }, ...(st.auditHistory ?? [])].slice(0, 24) : st.auditHistory;
+    saveStrat(brand, save, { audit: clean, auditAt: new Date().toISOString(), changes: {}, auditSkip: false, auditHistory: history });
     if (d._site) upsert("brand_intel", { id: uid("i_"), brand_id: brand.id, sources: d.sources ?? [], summary: d._site, proposal: {}, created_at: new Date().toISOString() });
     t.reset();
     toast("Auditoria pronta.");
@@ -243,6 +244,21 @@ export function Auditoria({ brand, save, go }: StepProps) {
 
       {!audit && !t.busy && !existing.length && <NeedData text="Sem auditoria. Com os links da marca, a auditoria dá uma nota por área (perfil, voz, público, pilares, formatos, conversão), com o que funciona, o que não funciona e o que mudar." />}
 
+      {audit && st.auditAt && (() => {
+        const newer = mine.filter((x) => x.post.posted_at > st.auditAt!).length;
+        const prev = st.auditHistory?.[0];
+        const avg = (l: { score: number }[]) => l.reduce((a, x) => a + x.score, 0) / Math.max(l.length, 1);
+        return (
+          <div className="freshness" role="status">
+            <span>Auditoria de {new Date(st.auditAt).toLocaleDateString("pt-PT")}.{" "}
+              {newer ? `Desde então entraram ${newer} ${newer === 1 ? "publicação nova" : "publicações novas"}; os números abaixo já as incluem, as notas ainda não.` : "Sem publicações novas desde então."}
+              {prev ? ` Média anterior (${new Date(prev.at).toLocaleDateString("pt-PT")}): ${avg(prev.scores).toFixed(1).replace(".", ",")}; agora: ${avg(audit.areas).toFixed(1).replace(".", ",")}.` : ""}
+            </span>
+            <span className="spacer" />
+            {newer > 0 && <button className="btn sm" onClick={run} disabled={t.busy}><RefreshCw /> Atualizar a auditoria com os dados de hoje</button>}
+          </div>
+        );
+      })()}
       {audit && (
         <>
           <section className="strat-block">

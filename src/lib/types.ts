@@ -190,6 +190,10 @@ export interface Reach {
 }
 export interface StrategyState {
   audit?: Audit;
+  /** Datas em que a estratégia mudou, para comparar o antes e o depois na Analítica. */
+  milestones?: { id: string; date: string; label: string }[];
+  /** Auditorias anteriores (só as notas), para ver a evolução. */
+  auditHistory?: { at: string; scores: { area: string; score: number }[] }[];
   auditAt?: string;
   /** A marca já chegou com estratégia e a equipa dispensou a auditoria. */
   auditSkip?: boolean;
@@ -270,7 +274,7 @@ export interface Insight {
   id: string;
   brand_id: string;
   /** panorama = leitura das contas públicas; afinar = sugestões a partir dos resultados (dados noutro formato). */
-  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets";
+  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh";
   data: PanoramaData;
   sources: string[];
   created_at: string;
