@@ -12,6 +12,7 @@ const ACTORS = {
   tiktok: process.env.APIFY_TIKTOK_ACTOR || "clockworks/tiktok-scraper",
   facebook: process.env.APIFY_FACEBOOK_ACTOR || "apify/facebook-posts-scraper",
   trends: process.env.APIFY_TRENDS_ACTOR || "automation-lab/tiktok-trends-scraper",
+  ads: process.env.APIFY_ADS_ACTOR || "apify/facebook-ads-scraper",
 };
 
 type Item = Record<string, unknown>;
@@ -20,9 +21,9 @@ const s = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : 
 const get = (o: unknown, path: string): unknown => path.split(".").reduce<unknown>((a, k) => (a && typeof a === "object" ? (a as Item)[k] : undefined), o);
 
 /** Corre um ator e devolve os itens do dataset (espera até ao fim, no máximo ~4 minutos). */
-export async function runActor(actor: string, input: unknown, timeoutSecs = 240): Promise<Item[]> {
+export async function runActor(actor: string, input: unknown, timeoutSecs = 240, memoryMb?: number): Promise<Item[]> {
   const id = actor.replace("/", "~");
-  const url = `https://api.apify.com/v2/acts/${encodeURIComponent(id)}/run-sync-get-dataset-items?timeout=${timeoutSecs}&clean=true`;
+  const url = `https://api.apify.com/v2/acts/${encodeURIComponent(id)}/run-sync-get-dataset-items?timeout=${timeoutSecs}&clean=true${memoryMb ? `&memory=${memoryMb}` : ""}`;
   const r = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.APIFY_TOKEN}` },
@@ -126,6 +127,65 @@ export async function tiktokTrends(country: string): Promise<TrendRow[]> {
     } catch (e) {
       console.warn("tendências TikTok:", e instanceof Error ? e.message : e);
     }
+  }
+  return out;
+}
+
+/** Anúncio público da Meta Ad Library, tal como aparece no cartão da biblioteca. */
+export interface MetaAd {
+  id: string; account: string; pageName: string; avatar: string; active: boolean; started: string; ended: string;
+  platforms: string[]; versions: number; body: string; image: string; video: boolean; linkUrl: string; caption: string;
+  title: string; cta: string; format: string; libraryUrl: string;
+}
+
+const first = (...v: unknown[]) => s(v.find((x) => typeof x === "string" && x.trim() && !x.includes("{{")) ?? "");
+const textOf = (v: unknown) => (typeof v === "string" ? v : s(get(v, "text") || get(v, "markup.__html") || get(v, "markup")));
+const isoDay = (v: unknown) => {
+  if (typeof v === "number") return new Date(v * (v < 1e12 ? 1000 : 1)).toISOString().slice(0, 10);
+  const t = s(v);
+  return /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : t;
+};
+const plat = (p: string) => ({ FACEBOOK: "Facebook", INSTAGRAM: "Instagram", MESSENGER: "Messenger", AUDIENCE_NETWORK: "Audience Network", THREADS: "Threads", WHATSAPP: "WhatsApp" }[p.toUpperCase()] ?? p);
+
+/**
+ * Anúncios ativos de uma conta na Meta Ad Library (ator apify/facebook-ads-scraper, pago por anúncio dentro do crédito gratuito).
+ * `url` é a página de Facebook da conta ou uma pesquisa da biblioteca; com pesquisa por nome, só ficam anúncios de páginas com esse nome.
+ */
+export async function metaAds(account: string, url: string, byName: boolean, limit = 8): Promise<MetaAd[]> {
+  const items = await runActor(ACTORS.ads, { startUrls: [{ url }], resultsLimit: limit, activeStatus: "active", isDetailsPerAd: false, onlyTotal: false }, 200, 1024);
+  const norm = (x: string) => x.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
+  const want = norm(account);
+  const out: MetaAd[] = [];
+  for (const it of items) {
+    const id = s(it.adArchiveID || it.adArchiveId || it.ad_archive_id);
+    if (!id || it.error) continue;
+    const snap = (it.snapshot ?? {}) as Item;
+    const cards = (Array.isArray(snap.cards) ? snap.cards : []) as Item[];
+    const images = (Array.isArray(snap.images) ? snap.images : []) as Item[];
+    const videos = (Array.isArray(snap.videos) ? snap.videos : []) as Item[];
+    const card = cards[0] ?? {};
+    const pageName = first(it.pageName, snap.page_name, snap.pageName);
+    if (byName && want && !norm(pageName).includes(want) && !want.includes(norm(pageName) || "#")) continue;
+    out.push({
+      id,
+      account,
+      pageName: pageName || account,
+      avatar: first(snap.page_profile_picture_url, snap.pageProfilePictureUrl),
+      active: it.isActive !== false,
+      started: isoDay(it.startDateFormatted ?? it.startDate ?? it.start_date),
+      ended: isoDay(it.endDateFormatted ?? ""),
+      platforms: ((Array.isArray(it.publisherPlatform) ? it.publisherPlatform : []) as unknown[]).map((p) => plat(s(p))),
+      versions: n(it.collationCount) ?? 1,
+      body: first(textOf(snap.body), s(card.body), textOf(card.body)),
+      image: first(get(images[0], "original_image_url"), get(images[0], "resized_image_url"), card.original_image_url, card.resized_image_url, get(videos[0], "video_preview_image_url"), card.video_preview_image_url),
+      video: videos.length > 0 || Boolean(card.video_hd_url || card.video_sd_url),
+      linkUrl: first(snap.link_url, card.link_url),
+      caption: first(snap.caption, card.caption),
+      title: first(snap.title, card.title, snap.link_description),
+      cta: first(snap.cta_text, card.cta_text),
+      format: s(snap.display_format || snap.displayFormat),
+      libraryUrl: `https://www.facebook.com/ads/library/?id=${id}`,
+    });
   }
   return out;
 }

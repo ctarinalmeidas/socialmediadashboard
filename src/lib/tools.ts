@@ -356,23 +356,18 @@ export const TOOLS: Record<string, Tool> = {
   /** Paid Media: anúncios ativos da marca e dos concorrentes (Meta Ad Library e Centro de Transparência de Anúncios da Google, públicos e gratuitos). */
   anuncios: {
     effort: "medium",
-    maxTokens: 8000,
-    searches: 8,
-    system: HONEST + " Só lista anúncios que viste na pesquisa, com o URL. Se a biblioteca de anúncios não abriu para uma conta, marca sem_acesso e não inventes anúncios.",
-    research: (b) =>
-      `Procura os anúncios ativos destas contas (marca e concorrentes) na Meta Ad Library e no Centro de Transparência de Anúncios da Google, em ${str(b.brand?.country, 40) || "Portugal"}. Para cada anúncio encontrado, regista a mensagem (texto tal e qual), o formato (imagem, vídeo, carrossel), a oferta, a chamada à ação, a data de início se aparecer e o URL.\n\n${str(b.accounts, 3000)}`,
+    maxTokens: 6000,
+    system: HONEST + " Usa só os anúncios dados. Cada exemplo tem de citar um anúncio real da lista (conta e texto).",
+    needs: (b) => (str(b.ads, 100) ? null : "Primeiro é preciso recolher os anúncios ativos."),
     schema: obj({
-      accounts: arr(obj({ name: S, status: en(["lido", "sem_acesso", "sem_dados"]), note: S })),
-      ads: arr(obj({ account: S, message: S, format: S, offer: S, cta: S, started: S, url: S })),
       patterns: arr(obj({ title: S, detail: S })),
       gaps: arr(obj({ title: S, detail: S })),
     }),
     prompt: (b) =>
-      "A partir da pesquisa abaixo, organiza a publicidade paga (Paid Media) da marca e dos concorrentes.\n" +
-      "- accounts: o estado da pesquisa de cada conta. ads: só anúncios vistos, com a mensagem tal e qual.\n" +
-      "- patterns: 2 a 4 padrões que se repetem nos anúncios dos concorrentes (mensagens, ofertas, formatos), cada um com o exemplo que o mostra.\n" +
+      "Estes são os anúncios ativos na Meta Ad Library da marca e dos concorrentes (texto, título, chamada à ação, formato, plataformas, data de início, número de versões).\n" +
+      "- patterns: 2 a 4 padrões que se repetem nos anúncios dos concorrentes (mensagens, ofertas, formatos, chamadas à ação, testes com várias versões), cada um com o exemplo que o mostra.\n" +
       "- gaps: 1 a 3 espaços que nenhum concorrente usa nos anúncios e que a marca podia ocupar, só se a evidência o mostrar.\n\n" +
-      `Pesquisa:\n${str(b.site, 30000)}\n\nFicha da marca:\n${brandContext(b.brand ?? {})}`,
+      `Anúncios:\n${str(b.ads, 30000)}\n\nFicha da marca:\n${brandContext(b.brand ?? {})}`,
   },
   auditoria: {
     effort: "high",
