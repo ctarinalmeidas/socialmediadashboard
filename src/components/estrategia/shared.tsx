@@ -5,7 +5,7 @@ import type { Brand, StrategyState } from "@/lib/types";
 import { stratOf } from "@/lib/strategy";
 
 export type StepId = "auditoria" | "publico" | "voz" | "pilares" | "redes" | "objetivos" | "adaptar";
-export type StepProps = { brand: Brand; save: (b: Brand) => void; go?: (s: StepId) => void };
+export type StepProps = { brand: Brand; save: (b: Brand) => void; go?: (s: StepId) => void; after?: string };
 
 /** Guarda uma parte do estado da Estratégia (brands.strat) sem tocar no resto. */
 export const saveStrat = (brand: Brand, save: (b: Brand) => void, patch: Partial<StrategyState>) => save({ ...brand, strat: { ...stratOf(brand), ...patch } });

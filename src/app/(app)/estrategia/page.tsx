@@ -12,7 +12,6 @@ import { Voz } from "@/components/estrategia/voz";
 import { Pilares } from "@/components/estrategia/pilares";
 import { StepHero } from "@/components/estrategia/hero";
 import { Oportunidades } from "@/components/estrategia/oportunidades";
-import { Redes } from "@/components/estrategia/redes";
 import { Objetivos } from "@/components/estrategia/objetivos";
 import { Adaptar } from "@/components/estrategia/adaptar";
 
@@ -21,16 +20,15 @@ const STEPS: { id: StepId; label: string; hint: string }[] = [
   { id: "publico", label: "Público-alvo", hint: "Segmentos de público por ordem de prioridade e os canais para chegar a cada um." },
   { id: "voz", label: "Tom de voz", hint: "A forma como a marca escreve: tom, traços de personalidade e vocabulário." },
   { id: "pilares", label: "Pilares de conteúdo", hint: "Os temas recorrentes da marca e o peso de cada um no calendário." },
-  { id: "redes", label: "Canais e frequência de publicação", hint: "Redes sociais prioritárias, número de publicações por semana e distribuição pelos dias." },
   { id: "objetivos", label: "Objetivos e metas", hint: "Indicadores de sucesso, com o valor de partida e a meta a atingir." },
   { id: "adaptar", label: "Revisão de resultados", hint: "Recomendações de melhoria com base no calendário, nos resultados, nos concorrentes e no público." },
 ];
 /** Links antigos: ?passo=diagnostico passa a auditoria. */
-const ALIAS: Record<string, StepId> = { diagnostico: "auditoria" };
+const ALIAS: Record<string, StepId> = { diagnostico: "auditoria", redes: "objetivos" };
 
 /**
  * Página Estratégia: começa pela auditoria da marca (links do site e das redes, dados públicos)
- * e constrói-se cada parte a partir dela: público, voz, pilares, redes e ritmo, objetivos, adaptar.
+ * e constrói-se cada parte a partir dela: público, voz, pilares, objetivos, adaptar.
  */
 export default function StrategyPage() {
   const { brand, db, upsert } = useStore();
@@ -105,12 +103,11 @@ export default function StrategyPage() {
             )}
           </div>
           {summary && <StepSummary step={step} brand={brand} />}
-          {!summary && (step === "publico" || step === "redes" || step === "objetivos") && <StepHero step={step} brand={brand} />}
+          {!summary && (step === "publico" || step === "objetivos") && <StepHero step={step} brand={brand} />}
           {!summary && step === "auditoria" && <Auditoria brand={brand} save={save} go={setStep} />}
           {!summary && step === "publico" && <Publico brand={brand} save={save} />}
           {!summary && step === "voz" && <Voz brand={brand} save={save} />}
           {!summary && step === "pilares" && <Pilares brand={brand} save={save} />}
-          {!summary && step === "redes" && <Redes brand={brand} save={save} />}
           {!summary && step === "objetivos" && <Objetivos brand={brand} save={save} />}
           {step === "adaptar" && <Adaptar brand={brand} save={save} />}
           {step === "auditoria" && <div className="col">{<Oportunidades brand={brand} save={save} />}</div>}

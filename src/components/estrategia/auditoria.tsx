@@ -29,11 +29,11 @@ const LINKS: { key: keyof BrandLinks; label: string; icon: string }[] = [
 ];
 
 export const AREAS: Record<AuditAreaId, { label: string; step: StepId; stepLabel: string }> = {
-  perfil: { label: "Perfil e biografia", step: "redes", stepLabel: "Canais e frequência de publicação" },
+  perfil: { label: "Perfil e biografia", step: "objetivos", stepLabel: "Objetivos e metas" },
   voz: { label: "Tom de voz", step: "voz", stepLabel: "Tom de voz" },
   publico: { label: "Público-alvo", step: "publico", stepLabel: "Público-alvo" },
   pilares: { label: "Pilares de conteúdo", step: "pilares", stepLabel: "Pilares de conteúdo" },
-  formatos: { label: "Formatos e canais", step: "redes", stepLabel: "Canais e frequência de publicação" },
+  formatos: { label: "Formatos e canais", step: "pilares", stepLabel: "Pilares de conteúdo" },
   conversao: { label: "Conversão", step: "objetivos", stepLabel: "Objetivos e metas" },
 };
 const LEVEL = { baixo: 1, medio: 2, alto: 3 } as const;

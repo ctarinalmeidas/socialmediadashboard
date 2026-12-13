@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Check, Plus, Scale, Sparkles } from "lucide-react";
+import { Check, Plus, Scale } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
 import { buildEvidence } from "@/lib/evidence";
@@ -33,20 +33,24 @@ export function PillarRing({ items, size = 150 }: { items: { name: string; share
 
 type PillarIn = { name: string; description: string; share: number; intent: string; segment: string; formats: string; examples: string[]; why: string; theme: string; keep: boolean };
 type Option = { name: string; logic: string; risk: string; pillars: PillarIn[] };
-type Out = { diagnosis: string; options: Option[] };
+type PillarMapData = {
+  current: { name: string; subthemes: { name: string; posts: number }[] }[];
+  rivals: { account: string; pillars: { name: string; share: number }[] }[];
+  expand: { name: string; why: string; source: string; subthemes: string[] }[];
+};
+type Out = { diagnosis: string; map?: PillarMapData; options: Option[] };
 
 /**
  * 4 Pilares: primeiro os pilares de hoje, medidos nas publicações reais (o que rende e o que não);
  * depois três caminhos alternativos (afinar o que existe, responder ao público, ocupar o espaço livre)
  * lado a lado; escolhe-se um, ou mistura-se, e acerta-se a divisão no anel.
  */
-export function Pilares({ brand, save }: StepProps) {
+export function Pilares({ brand, save, after }: StepProps) {
   const { db, toast } = useStore();
   const ev = useMemo(() => buildEvidence(db, brand), [db, brand]);
   const points = useMemo(() => themePoints(db, brand), [db, brand]);
   const health = useMemo(() => pillarHealth(brand, db.posts), [brand, db.posts]);
   const st = stratOf(brand);
-  const t = useTool<Out>("pilares");
 
   // Pilares de hoje, medidos nas publicações públicas da marca (agrupadas na auditoria).
   const scored = useMemo(() => new Map(scorePosts(db.competitor_posts.filter((p) => p.brand_id === brand.id)).map((x) => [x.post.id, x])), [db.competitor_posts, brand.id]);
@@ -94,17 +98,38 @@ export function Pilares({ brand, save }: StepProps) {
     save({ ...brand, pillars: names, pillar_details: details });
     toast("Pilares guardados. O plano do mês e a Analítica já os usam.");
   };
-  const run = () => {
+  const body = () => {
+    if (!nowRows.length && !brand.pillars.length && !ev.counts.public) return null;
     const stance = st.stance ?? {};
     const themes = points.map((p) => `${p.theme.name} · ${pc(p.mine)} · ${pc(p.rivals)} · ${x1(p.response)} · ${p.demand} · ${stance[p.theme.name] || "-"}`).join("\n");
     const current = nowRows.length
       ? nowRows.map((r) => `${r.name} · ${r.n} · ${totalNow ? Math.round((r.n / totalNow) * 100) : 0}% · ${x1(r.med)}`).join("\n")
       : brand.pillars.map((n) => { const h = health.find((x) => x.name === n); return `${n} · ? · ${h?.plannedShare != null ? Math.round(h.plannedShare) : "?"}% · ${x1(h?.result ?? null)}`; }).join("\n");
-    t.run({ brand, evidence: ev.text, current, themes });
+    return { brand, evidence: ev.text, current, themes };
   };
+  const t = useTool<Out>("pilares", { brandId: brand.id, auto: body, after });
 
   return (
     <div className="col" style={{ gap: 18 }}>
+      <ToolStatus t={t} busyText="A desenhar o mapa de pilares: os de hoje, os subtemas, os dos concorrentes e os que vale a pena testar." />
+      {(nowRows.length > 0 || t.data?.map) && (
+        <section className="strat-block">
+          <div className="strat-block-h"><h3>Mapa de pilares</h3><span className="spacer" />
+            <span className="legend-dot"><i style={{ background: "#8fc0a0" }} /> Rende acima da média</span>
+            <span className="legend-dot"><i style={{ background: "#e9d9b8" }} /> Na média ou pouco testado</span>
+            <span className="legend-dot"><i style={{ background: "#e7a9b3" }} /> Rende abaixo</span>
+            <span className="legend-dot"><i className="dashed" /> Por expandir</span>
+          </div>
+          <PillarMap brand={brand.name} logo={brand.logo_url} rows={nowRows.map((r) => ({ name: r.name, n: r.n, share: totalNow ? r.n / totalNow : 0, tone: verdictOf(r).c }))} map={t.data?.map} />
+          {t.data?.diagnosis && <p className="small diag" style={{ margin: 0 }}>{t.data.diagnosis}</p>}
+        </section>
+      )}
+      {(t.data?.map?.rivals ?? []).length > 0 && (
+        <section className="strat-block">
+          <div className="strat-block-h"><h3>Pilares dos concorrentes</h3><span className="tiny muted">Percentagem aproximada das publicações de cada conta. A cor cheia marca os pilares parecidos com os da marca.</span></div>
+          <RivalPillars rivals={t.data!.map!.rivals} mine={nowRows.map((r) => r.name)} />
+        </section>
+      )}
       <section className="strat-block">
         <div className="strat-block-h"><h3>Pilares atuais e como rendem</h3><span className="tiny muted">Os temas que a marca já publica, agrupados na auditoria e medidos face à mediana da própria conta.</span></div>
         {nowRows.length ? (
@@ -135,11 +160,7 @@ export function Pilares({ brand, save }: StepProps) {
         <div className="strat-block-h">
           <h3>Três propostas de pilares</h3>
           <span className="tiny muted">Afinar o que existe, responder ao público, ou ocupar o espaço que os concorrentes deixam.</span>
-          <span className="spacer" />
-          <button className="btn primary sm" onClick={run} disabled={t.busy}><Sparkles /> {t.data ? "Gerar novas propostas" : "Gerar propostas de pilares"}</button>
         </div>
-        <ToolStatus t={t} busyText="A comparar os pilares de hoje com o público e os concorrentes." />
-        {t.data?.diagnosis && <p className="small diag" style={{ margin: 0 }}>{t.data.diagnosis}</p>}
         {t.data?.options?.length ? (
           <div className="path-grid">
             {t.data.options.map((o) => (
@@ -170,7 +191,7 @@ export function Pilares({ brand, save }: StepProps) {
               </article>
             ))}
           </div>
-        ) : !t.busy && <span className="tiny faint">As propostas têm por base os pilares atuais, o público e o mapa de temas.</span>}
+        ) : !t.busy && <span className="tiny faint">Sem propostas: faltam publicações da marca para medir.</span>}
       </section>
 
       {names.length > 0 && (
@@ -196,6 +217,101 @@ export function Pilares({ brand, save }: StepProps) {
           </div>
         </section>
       )}
+    </div>
+  );
+}
+
+
+const TONE_BG: Record<string, string> = { "t-sage": "#8fc0a0", "t-rose": "#e7a9b3", "t-sand": "#e9d9b8", "": "#e9d9b8" };
+const SRC: Record<string, string> = { concorrentes: "Concorrentes", publico: "Público", tendencias: "Tendências", marca: "Marca" };
+
+/**
+ * Mapa radial: a marca ao centro, os pilares de hoje à volta (tamanho = peso nas publicações,
+ * cor = como rendem) com os subtemas por fora, e a tracejado os pilares que vale a pena testar.
+ */
+function PillarMap({ brand, logo, rows, map }: { brand: string; logo: string; rows: { name: string; n: number; share: number; tone: string }[]; map?: PillarMapData }) {
+  const subOf = (name: string) => map?.current.find((c) => c.name.toLowerCase() === name.toLowerCase())?.subthemes ?? [];
+  const nodes = [
+    ...rows.map((r) => ({ kind: "now" as const, name: r.name, size: 64 + Math.sqrt(r.share) * 70, bg: TONE_BG[r.tone] ?? "#e9d9b8", meta: `${r.n} pub. · ${Math.round(r.share * 100)}%`, subs: subOf(r.name).slice(0, 3).map((x) => `${x.name}${x.posts ? ` · ${x.posts}` : ""}`), why: "" })),
+    ...(map?.expand ?? []).slice(0, 3).map((e) => ({ kind: "new" as const, name: e.name, size: 70, bg: "transparent", meta: SRC[e.source] ?? "", subs: e.subthemes.slice(0, 2), why: e.why })),
+  ];
+  const [sel, setSel] = useState("");
+  const N = Math.max(nodes.length, 1);
+  const cur = nodes.find((x) => x.name === sel);
+  return (
+    <div className="pmap-wrap">
+      <div className="pmap" role="group" aria-label="Mapa de pilares">
+        <svg className="pmap-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+          {nodes.map((nd, i) => {
+            const a = -Math.PI / 2 + (i / N) * Math.PI * 2;
+            const x = 50 + Math.cos(a) * 27, y = 50 + Math.sin(a) * 30;
+            return (
+              <g key={nd.name}>
+                <line x1="50" y1="50" x2={x} y2={y} className={nd.kind === "new" ? "dash" : ""} />
+                {nd.subs.map((_, j) => {
+                  const b = a + (j - (nd.subs.length - 1) / 2) * (0.5 / Math.max(1, N / 4));
+                  return <line key={j} x1={x} y1={y} x2={50 + Math.cos(b) * 43} y2={50 + Math.sin(b) * 44} className="thin" />;
+                })}
+              </g>
+            );
+          })}
+        </svg>
+        <div className="pmap-core" style={{ left: "50%", top: "50%" }}>
+          {logo ? <img src={logo} alt="" referrerPolicy="no-referrer" /> : <span>{brand.slice(0, 1)}</span>}
+          <b className="tiny">{brand}</b>
+        </div>
+        {nodes.map((nd, i) => {
+          const a = -Math.PI / 2 + (i / N) * Math.PI * 2;
+          const x = 50 + Math.cos(a) * 27, y = 50 + Math.sin(a) * 30;
+          return (
+            <div key={nd.name}>
+              <button className={`pmap-node ${nd.kind} ${sel === nd.name ? "on" : ""}`} style={{ left: `${x}%`, top: `${y}%`, width: nd.size, height: nd.size, background: nd.bg }} aria-pressed={sel === nd.name} onClick={() => setSel(sel === nd.name ? "" : nd.name)}>
+                <b>{nd.name}</b><span>{nd.meta}</span>
+              </button>
+              {nd.subs.map((sub, j) => {
+                const b = a + (j - (nd.subs.length - 1) / 2) * (0.5 / Math.max(1, N / 4));
+                return <span key={sub} className={`pmap-sub ${nd.kind}`} style={{ left: `${Math.max(9, Math.min(91, 50 + Math.cos(b) * 43))}%`, top: `${Math.max(5, Math.min(95, 50 + Math.sin(b) * 44))}%` }}>{sub}</span>;
+              })}
+            </div>
+          );
+        })}
+      </div>
+      {cur && (
+        <div className="pmap-side rise">
+          <b>{cur.name}</b>
+          <span className="tiny muted">{cur.kind === "new" ? `Por expandir · sugerido por ${cur.meta.toLowerCase() || "evidência"}` : cur.meta}</span>
+          {cur.why && <span className="small">{cur.why}</span>}
+          {cur.subs.length > 0 && <div className="row wrap" style={{ gap: 4 }}>{cur.subs.map((x) => <span key={x} className="chip">{x}</span>)}</div>}
+        </div>
+      )}
+      <ul className="pmap-list">
+        {nodes.map((nd) => <li key={nd.name}><i style={{ background: nd.bg }} className={nd.kind} /><b className="small">{nd.name}</b> <span className="tiny muted">{nd.meta}{nd.subs.length ? ` · ${nd.subs.join(", ")}` : ""}</span></li>)}
+      </ul>
+    </div>
+  );
+}
+
+/** Uma barra por concorrente, com os pilares dele; os que coincidem com os da marca ficam realçados. */
+function RivalPillars({ rivals, mine }: { rivals: PillarMapData["rivals"]; mine: string[] }) {
+  const low = mine.map((m) => m.toLowerCase());
+  const same = (n: string) => low.some((m) => m.includes(n.toLowerCase().split(" ")[0]) || n.toLowerCase().includes(m.split(" ")[0]));
+  return (
+    <div className="rp-list">
+      {rivals.map((r) => {
+        const tot = r.pillars.reduce((a, p) => a + p.share, 0) || 1;
+        return (
+          <div key={r.account} className="rp-row">
+            <b className="small rp-name">{r.account}</b>
+            <div className="rp-bar">
+              {r.pillars.map((p, i) => (
+                <span key={p.name} className={same(p.name) ? "same" : ""} style={{ width: `${(p.share / tot) * 100}%`, background: RING[(i + 1) % RING.length] }} title={`${p.name}: ${p.share}%`}>
+                  <span className="rp-l">{p.name}</span><span className="rp-v">{p.share}%</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

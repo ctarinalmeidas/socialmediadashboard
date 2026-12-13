@@ -15,7 +15,7 @@ import { NeedData, x1, saveStrat, type StepProps } from "./shared";
 
 type Sug = { area: string; title: string; evidence: string; change: string; confidence: string; action: { kind: string; pillar: string; share: number; text: string } };
 type TuneOut = { summary: string; working: { title: string; evidence: string }[]; notWorking: { title: string; evidence: string }[]; suggestions: Sug[]; test: { hypothesis: string; variable: string; how: string; measure: string } };
-const goLabel = (href: string) => href.startsWith("/calendario") ? "Ver no calendário" : href.startsWith("/analitica") ? "Ver na Analítica" : href.startsWith("/concorrentes") ? "Ver concorrentes" : href.includes("passo=voz") ? "Rever o tom de voz" : href.includes("passo=publico") ? "Rever o público-alvo" : href.includes("passo=redes") ? "Rever canais e frequência" : href.includes("passo=pilares") ? "Rever os pilares" : "Abrir";
+const goLabel = (href: string) => href.startsWith("/calendario") ? "Ver no calendário" : href.startsWith("/analitica") ? "Ver na Analítica" : href.startsWith("/concorrentes") ? "Ver concorrentes" : href.includes("passo=voz") ? "Rever o tom de voz" : href.includes("passo=publico") ? "Rever o público-alvo" : href.includes("passo=pilares") ? "Rever os pilares" : "Abrir";
 const SOURCES = ["Todos", "Analítica", "Calendário", "Concorrentes", "Público", "Análise"] as const;
 
 /** Muda a percentagem de um pilar e reparte a diferença pelos outros, para o total continuar a 100. */
@@ -53,7 +53,7 @@ export function Adaptar({ brand, save }: StepProps) {
     .map(({ g, s }) => ({ id: `goal-${g.id}-${today().slice(0, 7)}`, source: "Analítica", title: `${g.name}: ${s.label.toLowerCase()}`, evidence: `Alvo ${g.target} ${g.unit} até ${g.due}.`, proposal: "Ver na Analítica que publicações puxam este número e reforçar esse pilar.", impact: "Analítica, Pilares", action: { kind: "go", href: "/analitica" } }));
   const claudeSignals: StratSignal[] = (tune?.suggestions ?? []).map((s, i) => ({
     id: `claude-${savedTune?.id ?? "novo"}-${i}`, source: "Análise", title: s.title, evidence: s.evidence, proposal: s.change, impact: s.area,
-    action: s.action.kind === "percentagem_pilar" && brand.pillars.includes(s.action.pillar) ? { kind: "share", pillar: s.action.pillar, value: s.action.share } : { kind: "go", href: "/estrategia?passo=" + (s.area === "voz" || s.area === "copy" || s.area === "posicionamento" ? "voz" : s.area === "publico" ? "publico" : s.area === "redes" || s.area === "ritmo" || s.area === "formatos" ? "redes" : "pilares") },
+    action: s.action.kind === "percentagem_pilar" && brand.pillars.includes(s.action.pillar) ? { kind: "share", pillar: s.action.pillar, value: s.action.share } : { kind: "go", href: "/estrategia?passo=" + (s.area === "voz" || s.area === "copy" || s.area === "posicionamento" ? "voz" : s.area === "publico" ? "publico" : s.area === "redes" || s.area === "ritmo" || s.area === "formatos" ? "pilares" : "pilares") },
   }));
   const all = [...strategySignals(brand, db), ...goalSignals, ...claudeSignals].filter((s) => !handled[s.id]);
   const shown = all.filter((s) => src === "Todos" || s.source === src);

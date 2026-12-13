@@ -82,6 +82,11 @@ export const TOOLS: Record<string, Tool> = {
     maxTokens: 12000,
     schema: obj({
       diagnosis: S,
+      map: obj({
+        current: arr(obj({ name: S, subthemes: arr(obj({ name: S, posts: I })) })),
+        rivals: arr(obj({ account: S, pillars: arr(obj({ name: S, share: I })) })),
+        expand: arr(obj({ name: S, why: S, source: en(["concorrentes", "publico", "tendencias", "marca"]), subthemes: arr(S) })),
+      }),
       options: arr(obj({
         name: S, logic: S, risk: S,
         pillars: arr(obj({ name: S, description: S, share: I, intent: en(INTENTS), segment: S, formats: S, examples: arr(S), why: S, theme: S, keep: B })),
@@ -90,6 +95,10 @@ export const TOOLS: Record<string, Tool> = {
     prompt: (b) =>
       "Propõe três caminhos diferentes para os pilares de conteúdo desta marca (método content-pillars: cada pilar é um tema recorrente que serve um objetivo da marca e uma necessidade de um segmento).\n" +
       "Começa pelo diagnosis: uma ou duas frases sobre os pilares atuais, com os números dados (o que rende acima e abaixo da mediana da própria conta, o que está a mais ou a menos).\n" +
+      "Depois map, para desenhar o mapa de pilares:\n" +
+      "- current: um item por pilar atual, com o nome EXATO da lista de pilares atuais; subthemes = 2 a 4 subtemas concretos que aparecem nas publicações desse pilar, com posts = quantas publicações do subtema viste (só contas reais).\n" +
+      "- rivals: para cada concorrente com publicações na evidência, os seus 2 a 4 pilares com share (percentagem aproximada das publicações dele, somam 100). account = nome do concorrente tal como aparece.\n" +
+      "- expand: 2 a 4 pilares que a marca ainda não trabalha e devia testar, cada um com why (a evidência: tema de concorrente que rende, pedido do público, procura), source e 2 a 3 subthemes.\n" +
       "Depois options, exatamente 3, por esta ordem:\n" +
       "1. 'Afinar o que existe': mantém os pilares atuais que rendem, corta ou junta os que não rendem, ajusta as percentagens.\n" +
       "2. 'Responder ao público': parte do que o público pede e pergunta (sinais, segmentos) e dos temas com procura.\n" +
