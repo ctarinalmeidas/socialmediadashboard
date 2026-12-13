@@ -1,7 +1,8 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { isLive } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
-import { Check, ExternalLink, FileText, Lightbulb, Search, X } from "lucide-react";
+import { Check, ExternalLink, FileText, Lightbulb, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
 import { buildEvidence } from "@/lib/evidence";
@@ -73,6 +74,14 @@ export function Oportunidades({ brand, save }: StepProps) {
     const r = await t.run({ brand, evidence: ev.text, rivals });
     if (r) upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "oportunidades", data: r as unknown as never, sources: r.opportunities.map((o) => o.url).filter(Boolean), created_at: new Date().toISOString() });
   };
+  const stale = !saved || Date.now() - new Date(saved.created_at).getTime() > 7 * 86400000;
+  useEffect(() => {
+    const flag = `smd-opps-${brand.id}`;
+    if (!stale || !isLive || t.busy || !ev.counts.public || sessionStorage.getItem(flag)) return;
+    sessionStorage.setItem(flag, "1");
+    void run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stale, ev.counts.public]);
   const mark = (o: Opp, v: "feita" | "descartada" | null) => {
     const next = { ...opps }; if (v) next[keyOf(o)] = v; else delete next[keyOf(o)];
     saveStrat(brand, save, { opps: next });
@@ -97,8 +106,7 @@ export function Oportunidades({ brand, save }: StepProps) {
     <section className="strat-block opp" aria-labelledby="opp-h">
       <div className="strat-block-h">
         <h3 id="opp-h">Oportunidades de conteúdo no mercado</h3>
-        <span className="spacer" />
-        <button className="btn primary sm" onClick={run} disabled={t.busy}><Search /> {out ? "Atualizar pesquisa de oportunidades" : "Pesquisar oportunidades"}</button>
+        {saved && <span className="tiny muted">Pesquisa de {saved.created_at.slice(0, 10)}, refeita todas as semanas</span>}
       </div>
       <ToolStatus t={t} busyText="A pesquisar Google Trends, perguntas do público, Reddit, Meta Ad Library e avaliações. Pode demorar até dois minutos." />
 

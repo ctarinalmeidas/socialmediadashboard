@@ -12,6 +12,7 @@ import { Voz } from "@/components/estrategia/voz";
 import { Pilares } from "@/components/estrategia/pilares";
 import { StepHero } from "@/components/estrategia/hero";
 import { Oportunidades } from "@/components/estrategia/oportunidades";
+import { Trends } from "@/components/estrategia/trends";
 import { Objetivos } from "@/components/estrategia/objetivos";
 import { Adaptar } from "@/components/estrategia/adaptar";
 
@@ -110,7 +111,7 @@ export default function StrategyPage() {
           {!summary && step === "pilares" && <Pilares brand={brand} save={save} />}
           {!summary && step === "objetivos" && <Objetivos brand={brand} save={save} />}
           {step === "adaptar" && <Adaptar brand={brand} save={save} />}
-          {step === "auditoria" && <div className="col">{<Oportunidades brand={brand} save={save} />}</div>}
+          {step === "auditoria" && <div className="col"><Trends brand={brand} save={save} /><Oportunidades brand={brand} save={save} /></div>}
           <div className="row strat-nav">
             {idx > 0 && <button className="btn ghost" onClick={() => setStep(STEPS[idx - 1].id)}><ArrowLeft /> Voltar a {STEPS[idx - 1].label}</button>}
             <span className="spacer" />
