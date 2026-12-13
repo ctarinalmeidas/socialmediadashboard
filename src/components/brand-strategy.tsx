@@ -206,7 +206,7 @@ export function JourneySection({ brand, save }: P) {
 }
 
 /* ---------------- Concorrentes ---------------- */
-type Proposed = { name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string; source: string };
+type Proposed = { name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string; source: string; followers?: number | null; picture?: string };
 
 export function CompetitorsSection({ brand }: { brand: Brand }) {
   const { db, upsert, remove, toast } = useStore();
