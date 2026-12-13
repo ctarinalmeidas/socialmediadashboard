@@ -206,7 +206,7 @@ export function JourneySection({ brand, save }: P) {
 }
 
 /* ---------------- Concorrentes ---------------- */
-type Proposed = { name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string; source: string };
+type Proposed = { name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string; source: string; followers?: number | null; picture?: string };
 
 export function CompetitorsSection({ brand }: { brand: Brand }) {
   const { db, upsert, remove, toast } = useStore();
@@ -275,12 +275,13 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
       {found && (
         <div className="card pad col rise" style={{ gap: 10 }}>
           <div className="section-title"><h2>{found.length} concorrentes propostos em {brand.country || "PT"}</h2><span className="spacer" /><button className="btn ghost sm" onClick={() => setFound(null)}>Fechar</button></div>
-          {found.length === 0 && <p className="small muted">Não encontrou concorrentes com contas confirmadas. Acrescenta-os à mão.</p>}
+          {found.length === 0 && <p className="small muted">A pesquisa não encontrou marcas do mesmo setor com contas públicas. Pode acrescentá-las à mão.</p>}
           {found.map((x, i) => (
             <label key={i} className="proposal">
               <input type="checkbox" checked={pick.has(i)} onChange={() => { const n = new Set(pick); if (n.has(i)) n.delete(i); else n.add(i); setPick(n); }} />
+              {x.picture ? <img src={x.picture} alt="" className="persona-av" style={{ objectFit: "cover" }} referrerPolicy="no-referrer" /> : <span className="persona-av">{x.name.slice(0, 1).toUpperCase()}</span>}
               <div className="col" style={{ gap: 2, flex: 1 }}>
-                <b>{x.name}</b>
+                <b>{x.name}{typeof x.followers === "number" && <span className="small muted" style={{ fontWeight: 400 }}> · {fmt(x.followers)} seguidores</span>}</b>
                 <span className="small muted">{x.why}</span>
                 <span className="tiny muted row wrap" style={{ gap: 10 }}>
                   {x.instagram && <span className="row" style={{ gap: 3 }}><PlatformIcon name="Instagram" size={11} />@{x.instagram}</span>}

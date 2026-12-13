@@ -12,7 +12,7 @@ import { Voz } from "@/components/estrategia/voz";
 import { Pilares } from "@/components/estrategia/pilares";
 import { StepHero } from "@/components/estrategia/hero";
 import { Oportunidades } from "@/components/estrategia/oportunidades";
-import { Redes } from "@/components/estrategia/redes";
+import { Trends } from "@/components/estrategia/trends";
 import { Objetivos } from "@/components/estrategia/objetivos";
 import { Adaptar } from "@/components/estrategia/adaptar";
 
@@ -21,16 +21,15 @@ const STEPS: { id: StepId; label: string; hint: string }[] = [
   { id: "publico", label: "Público-alvo", hint: "Segmentos de público por ordem de prioridade e os canais para chegar a cada um." },
   { id: "voz", label: "Tom de voz", hint: "A forma como a marca escreve: tom, traços de personalidade e vocabulário." },
   { id: "pilares", label: "Pilares de conteúdo", hint: "Os temas recorrentes da marca e o peso de cada um no calendário." },
-  { id: "redes", label: "Canais e frequência de publicação", hint: "Redes sociais prioritárias, número de publicações por semana e distribuição pelos dias." },
   { id: "objetivos", label: "Objetivos e metas", hint: "Indicadores de sucesso, com o valor de partida e a meta a atingir." },
   { id: "adaptar", label: "Revisão de resultados", hint: "Recomendações de melhoria com base no calendário, nos resultados, nos concorrentes e no público." },
 ];
 /** Links antigos: ?passo=diagnostico passa a auditoria. */
-const ALIAS: Record<string, StepId> = { diagnostico: "auditoria" };
+const ALIAS: Record<string, StepId> = { diagnostico: "auditoria", redes: "objetivos" };
 
 /**
  * Página Estratégia: começa pela auditoria da marca (links do site e das redes, dados públicos)
- * e constrói-se cada parte a partir dela: público, voz, pilares, redes e ritmo, objetivos, adaptar.
+ * e constrói-se cada parte a partir dela: público, voz, pilares, objetivos, adaptar.
  */
 export default function StrategyPage() {
   const { brand, db, upsert } = useStore();
@@ -68,7 +67,8 @@ export default function StrategyPage() {
   const save = (b: Brand) => upsert("brands", b);
 
   const cur = STEPS.find((s) => s.id === step)!;
-  const summary = done[step] && step !== "adaptar" && !editing[step];
+  // As etapas visuais abrem sempre completas; só os objetivos têm vista de resumo.
+  const summary = done[step] && step === "objetivos" && !editing[step];
   const idx = STEPS.indexOf(cur);
 
   return (
@@ -98,22 +98,21 @@ export default function StrategyPage() {
               <h2 id="passo-h" className="strat-title">{cur.label}</h2>
               <p className="strat-hint">{cur.hint}</p>
             </div>
-            {done[step] && step !== "adaptar" && (
+            {done[step] && step === "objetivos" && (
               summary
                 ? <button className="btn" onClick={() => setEditing({ ...editing, [step]: true })}><Pencil /> Rever com dados</button>
                 : <button className="btn ghost" onClick={() => setEditing({ ...editing, [step]: false })}>Ver resumo</button>
             )}
           </div>
           {summary && <StepSummary step={step} brand={brand} />}
-          {!summary && (step === "publico" || step === "redes" || step === "objetivos") && <StepHero step={step} brand={brand} />}
+          {!summary && (step === "publico" || step === "objetivos") && <StepHero step={step} brand={brand} />}
           {!summary && step === "auditoria" && <Auditoria brand={brand} save={save} go={setStep} />}
           {!summary && step === "publico" && <Publico brand={brand} save={save} />}
           {!summary && step === "voz" && <Voz brand={brand} save={save} />}
           {!summary && step === "pilares" && <Pilares brand={brand} save={save} />}
-          {!summary && step === "redes" && <Redes brand={brand} save={save} />}
           {!summary && step === "objetivos" && <Objetivos brand={brand} save={save} />}
           {step === "adaptar" && <Adaptar brand={brand} save={save} />}
-          {step === "auditoria" && <div className="col">{<Oportunidades brand={brand} save={save} />}</div>}
+          {step === "auditoria" && <div className="col"><Trends brand={brand} save={save} /><Oportunidades brand={brand} save={save} /></div>}
           <div className="row strat-nav">
             {idx > 0 && <button className="btn ghost" onClick={() => setStep(STEPS[idx - 1].id)}><ArrowLeft /> Voltar a {STEPS[idx - 1].label}</button>}
             <span className="spacer" />

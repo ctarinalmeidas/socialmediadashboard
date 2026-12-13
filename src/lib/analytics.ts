@@ -32,9 +32,15 @@ const days = (from: string, to: string) => Math.round((parseDate(to).getTime() -
 /** Pontuação para "melhores publicações": interação ponderada pelo alcance. */
 export const score = (p: Post) => (engagement(p) ?? 0) * Math.sqrt(num(p.reach) || num(p.views) || 1);
 
-function avgEng(l: Post[]): number | null {
-  const reach = l.reduce((a, p) => a + (num(p.reach) || num(p.views)), 0);
-  return reach ? (l.reduce((a, p) => a + interactionsOf(p), 0) / reach) * 100 : null;
+/** Interações ÷ alcance; sem alcance nem visualizações (dados públicos), divide pelos seguidores da rede nessa altura. */
+function avgEngBase(l: Post[], fol?: (p: Post) => number): number | null {
+  let den = 0, inter = 0;
+  for (const p of l) {
+    const d = num(p.reach) || num(p.views) || (fol ? fol(p) : 0);
+    if (!d) continue; // sem base de comparação, a publicação fica de fora da taxa
+    den += d; inter += interactionsOf(p);
+  }
+  return den ? (inter / den) * 100 : null;
 }
 
 export function buckets(from: string, to: string): Bucket[] {
@@ -60,6 +66,13 @@ export function analyse(allPosts: Post[], allStats: Stat[], o: { brandId: string
   const cur = res.filter((p) => p.date >= o.from && p.date <= o.to);
   const prev = res.filter((p) => p.date >= pFrom && p.date <= pTo);
   const stats = allStats.filter((s) => inBrand(s.brand_id) && (!o.platform || s.platform === o.platform));
+  const folCache = new Map<string, number>();
+  const fol = (p: Post) => {
+    const k = `${p.platforms[0]}|${p.date}`;
+    if (!folCache.has(k)) folCache.set(k, followersAt(stats.filter((s) => s.platform === p.platforms[0] && (o.brandId === "all" ? s.brand_id === p.brand_id : true)), p.date) || followersAt(stats.filter((s) => s.platform === p.platforms[0]), o.to));
+    return folCache.get(k)!;
+  };
+  const avgEng = (l: Post[]) => avgEngBase(l, fol);
 
   const total = (l: Post[]) => ({
     posts: l.length, reach: sum(l, "reach"), views: sum(l, "views"), likes: sum(l, "likes"), comments: sum(l, "comments"),

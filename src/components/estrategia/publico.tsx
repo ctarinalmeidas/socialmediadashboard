@@ -30,17 +30,15 @@ const INTENSITY: Record<string, number> = { queixa: 3, objecao: 3, duvida: 2, pe
  * (primário, secundário, fora) e para cada um segue o caminho: quem é, o que o trava,
  * onde está, o que o faz parar e como se sabe que chegámos.
  */
-export function Publico({ brand, save }: StepProps) {
+export function Publico({ brand, save, after }: StepProps) {
   const { db, upsert, toast } = useStore();
   const st = stratOf(brand);
   const ev = useMemo(() => buildEvidence(db, brand), [db, brand]);
   const signals = brand.signals ?? [];
   const personas = (brand.personas ?? []).filter((p) => p.name);
   const reach = st.reach ?? {};
-  const t = useTool<Out>("publico");
   const [gone, setGone] = useState<Set<string>>(new Set());
   const [sel, setSel] = useState<string>(personas[0]?.id ?? "");
-  useEffect(() => setGone(new Set()), [t.data]);
 
   const own = db.competitors.find((c) => c.brand_id === brand.id && c.kind === "marca");
   const comments = useComments(brand.id);
@@ -48,21 +46,16 @@ export function Publico({ brand, save }: StepProps) {
   const points = useMemo(() => themePoints(db, brand), [db, brand]);
   const demand = points.filter((p) => p.demand > 0).sort((a, b) => b.demand - a.demand).slice(0, 6);
 
-  const run = (fresh?: CommentsData) => {
+  const bodyOf = (fresh?: CommentsData) => {
     const seen = (st.audit?.audience ?? []).map((a) => `- ${a.segment}: ${a.evidence} (${a.source}${a.confirmed ? ", com prova" : ", hipótese"})`).join("\n");
     const cs = (fresh ?? comments)?.comments ?? [];
     const said = cs.length ? `## Comentários públicos reais (${cs.length}), tal e qual\n${cs.slice(0, 200).map((c) => `- [${c.platform}] ${c.text.replace(/\s+/g, " ").slice(0, 300)}`).join("\n")}\n\n` : "";
-    t.run({ brand, evidence: (seen ? `## Públicos vistos na auditoria\n${seen}\n\n` : "") + said + ev.text });
+    return { brand, evidence: (seen ? `## Públicos vistos na auditoria\n${seen}\n\n` : "") + said + ev.text };
   };
-
-  // Com comentários recolhidos e ainda sem segmentos, o painel propõe-os sozinho (uma vez por sessão).
-  useEffect(() => {
-    const key = `smd-publico-auto-${brand.id}`;
-    if (!isLive || personas.length || !comments?.comments.length || t.busy || t.data || sessionStorage.getItem(key)) return;
-    sessionStorage.setItem(key, "1");
-    run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [comments, personas.length]);
+  // Corre sozinha quando já há auditoria ou publicações e ainda não há proposta guardada.
+  const t = useTool<Out>("publico", { brandId: brand.id, after, auto: () => (st.audit || ev.counts.public ? bodyOf() : null) });
+  const run = (fresh?: CommentsData) => { if (!t.busy) void t.run(bodyOf(fresh)); };
+  useEffect(() => setGone(new Set()), [t.data]);
 
   const accept = (s: Seg) => {
     const list = [...(brand.personas ?? [])];
@@ -90,7 +83,8 @@ export function Publico({ brand, save }: StepProps) {
   };
   const addSignals = (list: AudienceSignal[]) => save({ ...brand, signals: [...list, ...signals] });
 
-  const proposals = (t.data?.segments ?? []).filter((s) => !gone.has(s.name));
+  const taken = new Set(personas.map((p) => p.name.trim().toLowerCase()));
+  const proposals = (t.data?.segments ?? []).filter((s) => !gone.has(s.name) && !taken.has(s.name.trim().toLowerCase()));
   const cur = personas.find((p) => p.id === sel) ?? null;
   const curReach = cur ? reach[cur.id] : undefined;
 
@@ -110,8 +104,7 @@ export function Publico({ brand, save }: StepProps) {
       <section className="strat-block">
         <div className="strat-block-h">
           <h3>Quem a marca já atrai hoje</h3>
-          <span className="spacer" />
-          <button className="btn primary sm" onClick={() => run()} disabled={t.busy}><Sparkles /> {personas.length ? "Repetir a análise do público" : "Analisar o público"}</button>
+          {t.at && <span className="tiny muted">Análise de {t.at.slice(0, 10)}</span>}
         </div>
         {st.audit?.audience?.length ? (
           <div className="seen-grid">
@@ -217,7 +210,7 @@ export function Publico({ brand, save }: StepProps) {
                       </div>
                     ))}
                   </div>
-                ) : <span className="tiny faint">Utilize "Analisar o público" para identificar onde está este segmento.</span>}
+                ) : <span className="tiny faint">Sem caminhos para este segmento.</span>}
               </div>
             </li>
             <li>

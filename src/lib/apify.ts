@@ -13,8 +13,12 @@ const ACTORS = {
   facebook: process.env.APIFY_FACEBOOK_ACTOR || "apify/facebook-posts-scraper",
   trends: process.env.APIFY_TRENDS_ACTOR || "automation-lab/tiktok-trends-scraper",
   ads: process.env.APIFY_ADS_ACTOR || "apify/facebook-ads-scraper",
+  igPosts: process.env.APIFY_IG_POSTS_ACTOR || "apify/instagram-scraper",
+  fbPages: process.env.APIFY_FB_PAGES_ACTOR || "apify/facebook-pages-scraper",
   igComments: process.env.APIFY_IG_COMMENTS_ACTOR || "apify/instagram-comment-scraper",
   fbComments: process.env.APIFY_FB_COMMENTS_ACTOR || "apify/facebook-comments-scraper",
+  google: process.env.APIFY_GOOGLE_ACTOR || "apify/google-search-scraper",
+  gtrends: process.env.APIFY_GTRENDS_ACTOR || "apify/google-trends-scraper",
 };
 
 type Item = Record<string, unknown>;
@@ -96,21 +100,55 @@ export async function tiktok(handles: string[]): Promise<{ profiles: Profile[]; 
   return { profiles: [...profiles.values()], posts };
 }
 
-/** Facebook: últimas publicações de cada página. */
-export async function facebook(urls: string[]): Promise<{ posts: (Omit<CompetitorPost, "competitor_id" | "brand_id" | "fetched_at">)[] }> {
+/** Facebook: últimas publicações de cada página. `handle` fica com o URL tal como foi pedido (inputUrl), para ligar à conta certa. */
+export async function facebook(urls: string[], limit = 15): Promise<{ posts: (Omit<CompetitorPost, "competitor_id" | "brand_id" | "fetched_at">)[] }> {
   if (!urls.length) return { posts: [] };
-  const items = await runActor(ACTORS.facebook, { startUrls: urls.map((url) => ({ url })), resultsLimit: 10 });
+  const items = await runActor(ACTORS.facebook, { startUrls: urls.map((url) => ({ url })), resultsLimit: limit }, 240, 1024);
   const posts: (Omit<CompetitorPost, "competitor_id" | "brand_id" | "fetched_at">)[] = [];
   for (const it of items) {
     const id = s(it.postId || it.id);
     if (!id) continue;
+    const media = (Array.isArray(it.media) ? it.media : []) as Item[];
+    const pic = media.find((m) => m.thumbnail || get(m, "photo_image.uri") || get(m, "image.uri"));
+    const video = Boolean(it.isVideo) || media.some((m) => m.__typename === "Video" || m.is_playable === true);
+    const reactions = n(it.likes) ?? n(it.reactionLikeCount);
     posts.push({
-      id: `fb_${id}`, platform: "Facebook", handle: s(it.facebookUrl || it.pageUrl || it.inputUrl).toLowerCase(), url: s(it.url || it.topLevelUrl), caption: s(it.text),
-      media_type: it.isVideo ? "Vídeo" : "Publicação", media_url: s(get(it, "media.0.thumbnail") || get(it, "media.0.photo_image.uri")),
-      posted_at: s(it.time || it.timestamp), likes: n(it.likes), comments: n(it.comments), views: n(it.viewsCount), shares: n(it.shares),
+      id: `fb_${id}`, platform: "Facebook", handle: s(it.inputUrl || it.facebookUrl || it.pageUrl), url: s(it.url || it.topLevelUrl), caption: s(it.text),
+      media_type: video ? "Vídeo" : media.filter((m) => m.thumbnail).length > 1 ? "Carrossel" : media.length ? "Imagem" : "Publicação",
+      media_url: s(pic?.thumbnail || get(pic, "photo_image.uri") || get(pic, "image.uri")),
+      posted_at: s(it.time) || (n(it.timestamp) ? new Date(n(it.timestamp)! * 1000).toISOString() : ""),
+      likes: reactions, comments: n(it.comments), views: n(it.viewsCount) ?? n(it.videoViewCount), shares: n(it.shares),
     });
   }
   return { posts };
+}
+
+/** Páginas de Facebook: seguidores e gostos da página (dados públicos). */
+export async function facebookPages(urls: string[]): Promise<{ url: string; followers: number | null; likes: number | null; name: string; intro: string; category: string }[]> {
+  if (!urls.length) return [];
+  const items = await runActor(ACTORS.fbPages, { startUrls: urls.map((url) => ({ url })) }, 180, 1024);
+  return items.map((it) => ({
+    url: s(it.inputUrl || it.facebookUrl || it.pageUrl), followers: n(it.followers) ?? n(it.followersCount), likes: n(it.likes) ?? n(it.likesCount),
+    name: s(it.title || it.pageName || it.name), intro: s(it.intro || it.about || it.info), category: s(Array.isArray(it.categories) ? (it.categories as unknown[]).join(", ") : it.category),
+  }));
+}
+
+/** Instagram em profundidade (auditoria inicial): até `limit` publicações por conta, para além das 12 do perfil. */
+export async function instagramDeep(handles: string[], limit = 50): Promise<(Omit<CompetitorPost, "competitor_id" | "brand_id" | "fetched_at">)[]> {
+  if (!handles.length) return [];
+  const items = await runActor(ACTORS.igPosts, { directUrls: handles.map((h) => `https://www.instagram.com/${h}/`), resultsType: "posts", resultsLimit: limit, addParentData: false }, 240, 2048);
+  const out: (Omit<CompetitorPost, "competitor_id" | "brand_id" | "fetched_at">)[] = [];
+  for (const p of items) {
+    const id = s(p.id || p.shortCode);
+    const handle = s(p.ownerUsername).toLowerCase();
+    if (!id || !handle) continue;
+    out.push({
+      id: `ig_${id}`, platform: "Instagram", handle, url: s(p.url) || (p.shortCode ? `https://www.instagram.com/p/${s(p.shortCode)}/` : ""),
+      caption: s(p.caption), media_type: typeOf(s(p.type) || s(p.productType)), media_url: s(p.displayUrl),
+      posted_at: s(p.timestamp), likes: n(p.likesCount), comments: n(p.commentsCount), views: n(p.videoViewCount) ?? n(p.videoPlayCount), shares: null,
+    });
+  }
+  return out;
 }
 
 export interface TrendRow { name: string; kind: string; views: number | null; momentum: number | null; stage: string; url: string }
@@ -166,7 +204,7 @@ export async function metaAds(account: string, url: string, byName: boolean, lim
     const images = (Array.isArray(snap.images) ? snap.images : []) as Item[];
     const videos = (Array.isArray(snap.videos) ? snap.videos : []) as Item[];
     const card = cards[0] ?? {};
-    const pageName = first(it.pageName, snap.page_name, snap.pageName);
+    const pageName = first(snap.pageName, it.pageName, snap.page_name);
     if (byName && want && !norm(pageName).includes(want) && !want.includes(norm(pageName) || "#")) continue;
     out.push({
       id,
@@ -179,12 +217,12 @@ export async function metaAds(account: string, url: string, byName: boolean, lim
       platforms: ((Array.isArray(it.publisherPlatform) ? it.publisherPlatform : []) as unknown[]).map((p) => plat(s(p))),
       versions: n(it.collationCount) ?? 1,
       body: first(textOf(snap.body), s(card.body), textOf(card.body)),
-      image: first(get(images[0], "original_image_url"), get(images[0], "resized_image_url"), card.original_image_url, card.resized_image_url, get(videos[0], "video_preview_image_url"), card.video_preview_image_url),
-      video: videos.length > 0 || Boolean(card.video_hd_url || card.video_sd_url),
-      linkUrl: first(snap.link_url, card.link_url),
+      image: first(get(images[0], "resizedImageUrl"), get(images[0], "originalImageUrl"), get(images[0], "original_image_url"), get(images[0], "resized_image_url"), card.resizedImageUrl, card.originalImageUrl, card.original_image_url, card.resized_image_url, get(videos[0], "videoPreviewImageUrl"), get(videos[0], "video_preview_image_url"), card.videoPreviewImageUrl, card.video_preview_image_url),
+      video: videos.length > 0 || Boolean(card.video_hd_url || card.video_sd_url || card.videoHdUrl || card.videoSdUrl),
+      linkUrl: first(snap.linkUrl, snap.link_url, card.linkUrl, card.link_url),
       caption: first(snap.caption, card.caption),
-      title: first(snap.title, card.title, snap.link_description),
-      cta: first(snap.cta_text, card.cta_text),
+      title: first(snap.title, card.title, snap.linkDescription, snap.link_description),
+      cta: first(snap.ctaText, snap.cta_text, card.ctaText, card.cta_text),
       format: s(snap.display_format || snap.displayFormat),
       libraryUrl: `https://www.facebook.com/ads/library/?id=${id}`,
     });
@@ -219,4 +257,96 @@ export async function publicComments(posts: { url: string; platform: string }[],
     }
   } else errors.push(`Facebook: ${b.reason instanceof Error ? b.reason.message : "sem resposta"}`);
   return { comments, errors };
+}
+
+
+/* ---------- Pesquisa Google (só a página de resultados: título, link, descrição, "Outras perguntas", pesquisas relacionadas) ---------- */
+
+export interface SerpResult { title: string; url: string; description: string }
+export interface Serp { query: string; organic: SerpResult[]; questions: { question: string; answer: string; url: string }[]; related: string[] }
+
+/** Cada pesquisa custa uma página de resultados (cerca de 0,0045 USD no plano gratuito). */
+export async function googleSearch(queries: string[], country = "PT", pages = 1): Promise<Serp[]> {
+  const qs = [...new Set(queries.map((q) => q.trim()).filter(Boolean))].slice(0, 12);
+  if (!qs.length) return [];
+  const cc = (country || "PT").toLowerCase();
+  const items = await runActor(ACTORS.google, {
+    queries: qs.join("\n"), maxPagesPerQuery: pages, countryCode: cc, languageCode: cc === "pt" ? "pt-PT" : "", mobileResults: false, saveHtmlToKeyValueStore: false, includeUnfilteredResults: false,
+  }, 180);
+  const by = new Map<string, Serp>();
+  for (const it of items) {
+    const query = s(get(it, "searchQuery.term")) || s(it.query);
+    const cur = by.get(query) ?? { query, organic: [], questions: [], related: [] };
+    for (const o of (Array.isArray(it.organicResults) ? (it.organicResults as Item[]) : [])) cur.organic.push({ title: s(o.title), url: s(o.url), description: s(o.description) });
+    for (const q of (Array.isArray(it.peopleAlsoAsk) ? (it.peopleAlsoAsk as Item[]) : [])) if (s(q.question)) cur.questions.push({ question: s(q.question), answer: s(q.answer).slice(0, 400), url: s(q.url) });
+    for (const r of (Array.isArray(it.relatedQueries) ? (it.relatedQueries as Item[]) : [])) if (s(r.title)) cur.related.push(s(r.title));
+    by.set(query, cur);
+  }
+  return [...by.values()];
+}
+
+const IG_SKIP = new Set(["p", "reel", "reels", "explore", "stories", "accounts", "tv", "about", "developer", "legal", "direct", "tags", "web"]);
+/** Contas de Instagram citadas em links (instagram.com/<conta>). */
+export function igHandlesIn(text: string): string[] {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/instagram\.com\/([A-Za-z0-9._]{2,30})/g)) {
+    const h = m[1].replace(/\.+$/, "").toLowerCase();
+    if (!IG_SKIP.has(h)) out.add(h);
+  }
+  return [...out];
+}
+const FB_SKIP = new Set(["groups", "events", "watch", "marketplace", "photo", "photo.php", "permalink.php", "story.php", "sharer", "share", "login", "help", "policies", "reel", "hashtag", "people", "profile.php", "pages", "ads", "business", "gaming"]);
+export function fbPagesIn(text: string): string[] {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/facebook\.com\/([A-Za-z0-9.\-]{2,60})/g)) {
+    const h = m[1].replace(/\.+$/, "");
+    if (!FB_SKIP.has(h.toLowerCase())) out.add(`https://www.facebook.com/${h}`);
+  }
+  return [...out];
+}
+
+/** Perfis de Instagram com dados públicos (para confirmar que existem e ver seguidores e bio). */
+export async function instagramProfiles(handles: string[]): Promise<(Profile & { category: string; website: string; picture: string; verified: boolean })[]> {
+  if (!handles.length) return [];
+  const items = await runActor(ACTORS.instagram, { usernames: handles.slice(0, 25) }, 180);
+  return items.filter((it) => s(it.username)).map((it) => ({
+    handle: s(it.username).toLowerCase(), followers: n(it.followersCount), posts: n(it.postsCount), bio: s(it.biography), name: s(it.fullName),
+    category: s(it.businessCategoryName), website: s(it.externalUrl), picture: s(it.profilePicUrl), verified: Boolean(it.verified),
+  }));
+}
+
+/* ---------- Google Trends ---------- */
+
+export interface TrendTerm {
+  term: string;
+  timeline: { date: string; label: string; value: number }[];
+  regions: { name: string; value: number }[];
+  top: { query: string; value: number }[];
+  rising: { query: string; value: string }[];
+  topics: { title: string; type: string; value: string }[];
+}
+
+const arr = (o: Item, ...keys: string[]): Item[] => {
+  for (const k of keys) { const v = get(o, k); if (Array.isArray(v)) return v as Item[]; }
+  return [];
+};
+const firstNum = (v: unknown): number => (Array.isArray(v) ? Number(v[0]) || 0 : Number(v) || 0);
+
+/** Interesse ao longo do tempo, regiões e pesquisas relacionadas de cada termo (0,006 USD por termo). */
+export async function googleTrends(terms: string[], geo = "PT", timeRange = "today 12-m"): Promise<TrendTerm[]> {
+  const list = [...new Set(terms.map((t) => t.trim()).filter(Boolean))].slice(0, 5);
+  if (!list.length) return [];
+  const input: Item = { searchTerms: list, geo: (geo || "PT").toUpperCase(), viewedFrom: (geo || "pt").toLowerCase(), isMultiple: false, maxItems: list.length };
+  if (timeRange && timeRange !== "today 12-m") input.timeRange = timeRange;
+  const items = await runActor(ACTORS.gtrends, input, 240);
+  return items.map((it) => {
+    const timeline = arr(it, "interestOverTime_timelineData", "interestOverTime.timelineData", "timelineData").map((p) => ({
+      date: p.time ? new Date(Number(p.time) * 1000).toISOString().slice(0, 10) : s(p.formattedAxisTime), label: s(p.formattedAxisTime) || s(p.formattedTime), value: firstNum(p.value),
+    }));
+    const regions = arr(it, "interestBySubregion", "interestByCity", "interestByRegion", "interestBy").map((r) => ({ name: s(r.geoName), value: firstNum(r.value) })).filter((r) => r.name && r.value > 0).sort((a, b) => b.value - a.value).slice(0, 10);
+    const top = arr(it, "relatedQueries_top", "relatedQueries.top").map((q) => ({ query: s(q.query), value: Number(q.value) || 0 })).filter((q) => q.query).slice(0, 15);
+    const rising = arr(it, "relatedQueries_rising", "relatedQueries.rising").map((q) => ({ query: s(q.query), value: s(q.formattedValue) || s(q.value) })).filter((q) => q.query).slice(0, 15);
+    const topics = [...arr(it, "relatedTopics_rising", "relatedTopics.rising"), ...arr(it, "relatedTopics_top", "relatedTopics.top")].map((t) => ({ title: s(get(t, "topic.title")), type: s(get(t, "topic.type")), value: s(t.formattedValue) || s(t.value) })).filter((t) => t.title).slice(0, 12);
+    return { term: s(it.searchTerm) || s(it.inputUrlOrTerm), timeline, regions, top, rising, topics };
+  }).filter((t) => t.term);
 }

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Bookmark, ExternalLink, Lightbulb, Map as MapIcon, Sparkles } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
+import { isLive } from "@/lib/api-client";
 import { uid } from "@/lib/format";
 import { scorePosts } from "@/lib/outliers";
 import { accountStats, rivalAverage, stratOf, themePoints, QUADRANT, type ThemePoint } from "@/lib/strategy";
@@ -65,28 +66,29 @@ function AccountsTable({ stats }: { stats: ReturnType<typeof accountStats> }) {
 
 /* ---------------- Mapa de oportunidades ---------------- */
 
-function OpportunityMap({ brand, save, points }: StepProps & { points: ThemePoint[] }) {
+export function OpportunityMap({ brand, save, points, after }: StepProps & { points: ThemePoint[] }) {
   const { db, toast } = useStore();
-  const t = useTool<{ themes: StratTheme[] }>("temas");
   const [sel, setSel] = useState<string>("");
   const st = stratOf(brand);
   const accounts = db.competitors.filter((c) => c.brand_id === brand.id);
   const pub = db.competitor_posts.filter((p) => p.brand_id === brand.id);
-  const run = () => {
+  const body = () => {
+    if (!pub.length) return null;
     const name = new Map(accounts.map((c) => [c.id, `${c.kind === "marca" ? "MARCA" : "concorrente"} ${c.name}`]));
     const posts = pub.slice().sort((a, b) => b.posted_at.localeCompare(a.posted_at)).slice(0, 220).map((p) => `${p.id} · ${name.get(p.competitor_id) ?? "?"} · ${p.platform} ${p.media_type} · ${clip(p.caption, 220)}`).join("\n");
     const signals = (brand.signals ?? []).map((s) => `${s.id} · ${clip(s.text, 160)}`).join("\n");
-    t.run({ brand, posts, signals });
+    return { brand, posts, signals };
   };
+  const t = useTool<{ themes: StratTheme[] }>("temas", { brandId: brand.id, auto: body, after });
   const apply = (themes: StratTheme[]) => {
     const ids = new Set(pub.map((p) => p.id)), sids = new Set((brand.signals ?? []).map((s) => s.id));
     const clean = themes.map((x) => ({ name: x.name, description: x.description, posts: x.posts.filter((i) => ids.has(i)), signals: (x.signals ?? []).filter((i) => sids.has(i)) })).filter((x) => x.posts.length || x.signals.length);
     saveStrat(brand, save, { themes: clean, themesAt: new Date().toISOString() });
-    t.reset();
     toast(`${clean.length} temas no mapa.`);
   };
+  // Os temas são uma medição, não uma decisão: entram no mapa assim que chegam.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (t.data) apply(t.data.themes); }, [t.data]);
+  useEffect(() => { if (t.data && (!st.themesAt || (t.at || new Date().toISOString()) > st.themesAt)) apply(t.data.themes); }, [t.data, t.at]);
 
   const stance = st.stance ?? {};
   const setStance = (name: string, v: Stance) => saveStrat(brand, save, { stance: { ...stance, [name]: stance[name] === v ? "" : v } });
@@ -100,12 +102,10 @@ function OpportunityMap({ brand, save, points }: StepProps & { points: ThemePoin
       <div className="strat-block-h">
         <h3 id="mapa-h"><MapIcon size={16} aria-hidden /> Temas: onde há espaço para a marca</h3>
         <span className="tiny muted">Cada círculo é um tema. Altura: resposta do público. Para a direita: quanto os concorrentes já fazem. Tamanho: quanto a marca já publicou.</span>
-        <span className="spacer" />
-        <button className="btn sm" onClick={run} disabled={t.busy || !pub.length}><Sparkles /> {points.length ? "Repetir a identificação de temas" : "Identificar temas"}</button>
       </div>
       <ToolStatus t={t} busyText="A agrupar as publicações em temas." />
       {!points.length ? (
-        <NeedData text={pub.length ? `${pub.length} publicações públicas prontas. Utilize "Identificar temas" para as agrupar.` : "Sem publicações públicas para agrupar."} href={pub.length ? undefined : "/concorrentes"} />
+        t.busy ? null : <NeedData text={pub.length ? "Os temas aparecem aqui assim que a análise termina." : "Sem publicações públicas para agrupar."} href={pub.length ? undefined : "/concorrentes"} />
       ) : (
         <div className="opp-wrap">
           <div className="opp-map" role="group" aria-label="Mapa de oportunidades">
@@ -196,6 +196,16 @@ function Outliers({ brand, save }: StepProps) {
   const missing = shown.filter((s) => !why[s.post.id]);
 
   const explain = () => t.run({ brand, posts: missing.map((s) => `${s.post.id} · ${acc.get(s.post.competitor_id)?.name ?? "?"} · ${s.post.platform} ${s.post.media_type} · ${s.ratio.toFixed(1)}× · ${clip(s.post.caption, 600)}`).join("\n") });
+  // Publicações novas fora do normal são explicadas sozinhas (uma vez por sessão para o mesmo conjunto).
+  const missKey = missing.map((s) => s.post.id).join(",");
+  useEffect(() => {
+    if (!missKey || t.busy || !isLive) return;
+    const flag = `smd-porque-${brand.id}-${missKey}`;
+    if (sessionStorage.getItem(flag)) return;
+    sessionStorage.setItem(flag, "1");
+    explain();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missKey]);
   useEffect(() => {
     if (!t.data) return;
     const ok = new Set(list.map((s) => s.post.id));
@@ -228,7 +238,6 @@ function Outliers({ brand, save }: StepProps) {
         <div className="seg-btns" role="group" aria-label="Filtrar contas">
           {(["todos", "marca", "concorrente"] as const).map((v) => <button key={v} className={`btn sm ${who === v ? "primary" : ""}`} aria-pressed={who === v} onClick={() => setWho(v)}>{v === "todos" ? "Todas" : v === "marca" ? "Marca" : "Concorrentes"}</button>)}
         </div>
-        {missing.length > 0 && <button className="btn sm" onClick={explain} disabled={t.busy}><Sparkles /> Analisar {missing.length} {missing.length === 1 ? "publicação" : "publicações"}</button>}
       </div>
       <ToolStatus t={t} busyText="A ler as publicações." />
       {!shown.length ? <NeedData text="Ainda não há publicações fora do normal. Aparecem quando houver pelo menos 6 publicações recolhidas por conta." /> : (

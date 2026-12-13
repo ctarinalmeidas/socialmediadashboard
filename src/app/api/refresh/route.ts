@@ -21,6 +21,6 @@ export async function POST(req: Request) {
   if (!apifyReady) return NextResponse.json({ error: "Falta a chave gratuita do Apify (APIFY_TOKEN) nas variáveis da Vercel." }, { status: 503 });
   const body = (await req.json().catch(() => ({}))) as { brand_id?: string };
   if (!body.brand_id) return NextResponse.json({ error: "Falta a marca." }, { status: 400 });
-  try { return NextResponse.json(await refreshBrand(body.brand_id)); }
+  try { return NextResponse.json(await refreshBrand(body.brand_id, { full: true })); }
   catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : "Não foi possível atualizar." }, { status: 502 }); }
 }

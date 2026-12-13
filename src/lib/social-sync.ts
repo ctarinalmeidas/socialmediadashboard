@@ -1,6 +1,6 @@
 import "server-only";
 import { admin } from "./server";
-import { facebook, instagram, tiktok } from "./apify";
+import { facebook, facebookPages, instagram, instagramDeep, tiktok } from "./apify";
 import { fbUrl, igHandle, ttHandle } from "./handles";
 import type { Brand, Competitor, CompetitorPost } from "./types";
 
@@ -20,7 +20,14 @@ export async function ensureSelf(brand: Brand): Promise<Competitor | null> {
 }
 
 /** Atualiza as publicações públicas da marca e dos concorrentes. Uma chamada ao Apify por rede. */
-export async function syncBrand(brandId: string) {
+export interface SyncOpts {
+  /** Auditoria inicial: mais publicações por conta (Instagram até 50 da marca e 20 dos concorrentes, Facebook 30 e 10). */
+  deep?: boolean;
+  /** Facebook dos concorrentes (no dia a dia só às segundas-feiras, para caber no crédito gratuito do Apify). */
+  fbRivals?: boolean;
+}
+
+export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
   const sb = admin();
   const { data: brand } = await sb.from("brands").select("*").eq("id", brandId).maybeSingle();
   if (!brand) throw new Error("Marca não encontrada.");
@@ -32,13 +39,31 @@ export async function syncBrand(brandId: string) {
 
   const byIg = new Map(list.filter((c) => c.instagram).map((c) => [igHandle(c.instagram), c]));
   const byTt = new Map(list.filter((c) => c.tiktok).map((c) => [ttHandle(c.tiktok), c]));
-  const byFb = new Map(list.filter((c) => c.facebook).map((c) => [fbUrl(c.facebook).toLowerCase().replace(/\/$/, ""), c]));
+  const fbKey = (u: string) => fbUrl(u).toLowerCase().replace(/^https?:\/\/(www\.|m\.)?/, "").replace(/[?#].*$/, "").replace(/\/$/, "");
+  const fbList = list.filter((c) => c.facebook && (opts.deep || opts.fbRivals !== false || c.kind === "marca"));
+  const byFb = new Map(fbList.map((c) => [fbKey(c.facebook), c]));
+  const fbSend = (c: Competitor) => fbUrl(c.facebook);
 
   const rows: CompetitorPost[] = [];
   const updates = new Map<string, Partial<Competitor>>();
   const up = (id: string, p: Partial<Competitor>) => updates.set(id, { ...(updates.get(id) ?? {}), ...p });
 
-  const [ig, tt, fb] = await Promise.allSettled([instagram([...byIg.keys()]), tiktok([...byTt.keys()]), facebook([...byFb.keys()])]);
+  const self = list.find((c) => c.kind === "marca");
+  const fbSelf = fbList.filter((c) => c.kind === "marca"), fbOthers = fbList.filter((c) => c.kind !== "marca");
+  const [ig, tt, fbA, fbB, deepIg, pages] = await Promise.allSettled([
+    instagram([...byIg.keys()]),
+    tiktok([...byTt.keys()]),
+    facebook(fbSelf.map(fbSend), opts.deep ? 30 : 6),
+    facebook(fbOthers.map(fbSend), opts.deep ? 10 : 5),
+    opts.deep ? Promise.all([instagramDeep([...byIg.keys()].filter((h) => byIg.get(h)?.kind === "marca"), 50), instagramDeep([...byIg.keys()].filter((h) => byIg.get(h)?.kind !== "marca"), 20).catch(() => [])]).then(([a, b]) => [...a, ...b]) : Promise.resolve([]),
+    facebookPages((opts.deep ? fbList : fbSelf).map(fbSend)),
+  ]);
+  const fb: PromiseSettledResult<{ posts: Awaited<ReturnType<typeof facebook>>["posts"] }> =
+    fbA.status === "rejected" && fbB.status === "rejected" ? fbA : { status: "fulfilled", value: { posts: [...(fbA.status === "fulfilled" ? fbA.value.posts : []), ...(fbB.status === "fulfilled" ? fbB.value.posts : [])] } };
+  if (deepIg.status === "fulfilled") for (const p of deepIg.value) { const c = byIg.get(p.handle); if (c) rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now }); }
+  else errors.push(`Instagram (histórico): ${deepIg.reason instanceof Error ? deepIg.reason.message : "falhou"}`);
+  const fbFollowers = new Map<string, number>();
+  if (pages.status === "fulfilled") for (const pg of pages.value) { const c = byFb.get(fbKey(pg.url)); if (c && pg.followers != null) fbFollowers.set(c.id, pg.followers); }
 
   if (ig.status === "fulfilled") {
     for (const pr of ig.value.profiles) { const c = byIg.get(pr.handle); if (c) up(c.id, { followers: pr.followers, media_count: pr.posts }); }
@@ -50,22 +75,29 @@ export async function syncBrand(brandId: string) {
   } else errors.push(tt.reason instanceof Error ? tt.reason.message : "TikTok falhou");
   if (fb.status === "fulfilled") {
     for (const p of fb.value.posts) {
-      const key = [...byFb.keys()].find((k) => p.handle.startsWith(k) || k.startsWith(p.handle.replace(/\/$/, ""))) ?? (byFb.size === 1 ? [...byFb.keys()][0] : "");
+      const h = fbKey(p.handle);
+      const key = byFb.has(h) ? h : [...byFb.keys()].find((k) => h.startsWith(k) || k.startsWith(h)) ?? (byFb.size === 1 ? [...byFb.keys()][0] : "");
       const c = byFb.get(key);
       if (c) rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now });
     }
   } else errors.push(fb.reason instanceof Error ? fb.reason.message : "Facebook falhou");
 
+  // A mesma publicação pode vir do perfil e do histórico: fica a versão com mais dados.
+  const uniq = new Map<string, CompetitorPost>();
+  for (const r of rows) { const o = uniq.get(r.id); if (!o || (r.views ?? -1) > (o.views ?? -1) || (r.likes ?? -1) > (o.likes ?? -1)) uniq.set(r.id, { ...o, ...r }); }
+  rows.length = 0; rows.push(...uniq.values());
   if (rows.length) await sb.from("competitor_posts").upsert(rows);
   const err = errors.join(" · ").slice(0, 300);
   for (const c of list) await sb.from("competitors").update({ ...(updates.get(c.id) ?? {}), synced_at: now, sync_error: updates.has(c.id) ? "" : err }).eq("id", c.id);
 
   // seguidores da própria marca, um registo por dia e rede, para o Desempenho
-  const self = updates.get(`self-${brandId}`);
+  const mine = updates.get(`self-${brandId}`);
+  const fbSelfFollowers = self ? fbFollowers.get(self.id) : undefined;
   const day = now.slice(0, 10);
   const stats = [
-    self?.followers != null ? { id: `pub-${brandId}-ig-${day}`, brand_id: brandId, platform: "Instagram", date: day, followers: self.followers, created_at: now } : null,
-    self?.tiktok_followers != null ? { id: `pub-${brandId}-tt-${day}`, brand_id: brandId, platform: "TikTok", date: day, followers: self.tiktok_followers, created_at: now } : null,
+    mine?.followers != null ? { id: `pub-${brandId}-ig-${day}`, brand_id: brandId, platform: "Instagram", date: day, followers: mine.followers, created_at: now } : null,
+    mine?.tiktok_followers != null ? { id: `pub-${brandId}-tt-${day}`, brand_id: brandId, platform: "TikTok", date: day, followers: mine.tiktok_followers, created_at: now } : null,
+    fbSelfFollowers != null ? { id: `pub-${brandId}-fb-${day}`, brand_id: brandId, platform: "Facebook", date: day, followers: fbSelfFollowers, created_at: now } : null,
   ].filter((x): x is NonNullable<typeof x> => x !== null);
   if (stats.length) await sb.from("stats").upsert(stats);
 
