@@ -1,9 +1,10 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, FlaskConical, RotateCcw, Sparkles, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
+import { isLive } from "@/lib/api-client";
 import { buildEvidence } from "@/lib/evidence";
 import { addDays, today, uid } from "@/lib/format";
 import { emptyPost } from "@/lib/seed";
@@ -81,6 +82,15 @@ export function Adaptar({ brand, save }: StepProps) {
     const r = await t.run({ brand, evidence: ev.text });
     if (r) upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "afinar", data: r as unknown as never, sources: [], created_at: new Date().toISOString() });
   };
+  // Recomendações refeitas sozinhas quando têm mais de uma semana (uma vez por sessão).
+  const stale = !savedTune || Date.now() - new Date(savedTune.created_at).getTime() > 7 * 86400000;
+  useEffect(() => {
+    const flag = `smd-afinar-${brand.id}`;
+    if (!stale || !isLive || t.busy || !ev.counts.public || sessionStorage.getItem(flag)) return;
+    sessionStorage.setItem(flag, "1");
+    void runClaude();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stale, ev.counts.public]);
 
   const off = health.filter((h) => h.state !== "ok" && h.state !== "sem-dados");
   const best = health.filter((h) => h.result !== null).sort((a, b) => (b.result ?? 0) - (a.result ?? 0))[0];
@@ -111,8 +121,7 @@ export function Adaptar({ brand, save }: StepProps) {
       <section className="strat-block">
         <div className="strat-block-h">
           <h3>Recomendações por tratar</h3><span className="tiny muted">{all.length} {all.length === 1 ? "recomendação" : "recomendações"}</span>
-          <span className="spacer" />
-          <button className="btn sm" onClick={runClaude} disabled={t.busy}><Sparkles /> {tune ? "Atualizar recomendações" : "Gerar recomendações"}</button>
+          {savedTune && <span className="tiny muted">· análise de {savedTune.created_at.slice(0, 10)}, refeita todas as semanas</span>}
         </div>
         <ToolStatus t={t} busyText="A ler resultados, respostas do cliente e concorrentes. Demora 1 a 2 minutos." />
         <div className="seg-btns" role="group" aria-label="Filtrar sinais">

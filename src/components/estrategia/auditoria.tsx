@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Check, ExternalLink, Globe, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowRight, Check, ExternalLink, Globe, Sparkles } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { useTool } from "@/lib/use-tool";
+import { savedTool, useTool } from "@/lib/use-tool";
 import { isLive, LIVE_HINT, postApi } from "@/lib/api-client";
 import { uid } from "@/lib/format";
 import { scorePosts } from "@/lib/outliers";
@@ -11,7 +11,11 @@ import { COUNTRIES } from "@/lib/constants";
 import type { Audit, AuditAreaId, AuditChange, BrandLinks } from "@/lib/types";
 import { PlatformIcon } from "../platform-icon";
 import { ToolStatus } from "../tool-ui";
-import { Competition } from "./diagnostico";
+import { Competition, OpportunityMap } from "./diagnostico";
+import { Publico } from "./publico";
+import { Voz } from "./voz";
+import { Pilares } from "./pilares";
+import { igHandle, ttHandle, fbUrl } from "@/lib/handles";
 import { fetchBrandAssets } from "../brand-assets";
 import Link from "next/link";
 import { NeedData, Quote, Score, found, sourceLabel, n1, saveStrat, x1, type StepId, type StepProps } from "./shared";
@@ -51,7 +55,6 @@ export function Auditoria({ brand, save, go }: StepProps) {
   const st = stratOf(brand);
   const audit = st.audit;
   const t = useTool<Out>("auditoria");
-  const [syncing, setSyncing] = useState(false);
   const [area, setArea] = useState<AuditAreaId | "">("");
 
   const own = db.competitors.find((c) => c.brand_id === brand.id && c.kind === "marca");
@@ -65,15 +68,7 @@ export function Auditoria({ brand, save, go }: StepProps) {
 
   const setLink = (k: keyof BrandLinks, v: string) => { if (v !== (brand.links[k] ?? "")) save({ ...brand, links: { ...brand.links, [k]: v || undefined } }); };
 
-  const collect = async () => {
-    if (!isLive) { toast(LIVE_HINT); return; }
-    setSyncing(true);
-    try {
-      const j = await postApi<{ posts: number; errors: string[] }>("/api/competitors/sync", { brand_id: brand.id });
-      toast(j.errors.length ? `Recolhido com avisos: ${j.errors[0]}` : `Recolhidas ${j.posts} publicações.`);
-    } catch (e) { toast(e instanceof Error ? e.message : "Não foi possível recolher."); }
-    finally { setSyncing(false); }
-  };
+
 
   const personas = (brand.personas ?? []).filter((p) => p.name);
   const goals = db.goals.filter((g) => g.brand_id === brand.id);
@@ -87,7 +82,7 @@ export function Auditoria({ brand, save, go }: StepProps) {
 
   const run = () => {
     const stats = accountStats(db, brand.id);
-    t.run({
+    return t.run({
       brand,
       current: existing.join("\n"),
       links: LINKS.filter((l) => brand.links[l.key]).map((l) => `${l.label}: ${brand.links[l.key]}`).join("\n"),
@@ -120,54 +115,101 @@ export function Auditoria({ brand, save, go }: StepProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t.data]);
 
-  // Marca acabada de criar (?auto=1): faz a auditoria inicial completa sem esperar por cliques.
-  type AutoStep = "posts" | "imagens" | "comentarios" | "auditoria" | "ficha";
-  const [auto, setAuto] = useState<"" | "recolher" | "auditar" | "feito">("");
+  // Auditoria completa: corre sozinha quando a marca é criada (?auto=1) e reúne tudo de uma vez:
+  // concorrentes, publicações (marca e concorrentes), imagens, comentários, diagnóstico, temas,
+  // público, tom de voz, pilares, tendências e a ficha proposta. Cada etapa da Estratégia abre já com o resultado.
+  type AutoStep = "concorrentes" | "posts" | "imagens" | "comentarios" | "auditoria" | "ficha" | "temas" | "publico" | "voz" | "pilares" | "tendencias";
+  const AUTO_STEPS: [AutoStep, string][] = [
+    ["concorrentes", "Concorrentes diretos no mesmo país"],
+    ["posts", "Publicações públicas da marca e dos concorrentes (Instagram e Facebook)"],
+    ["imagens", "Logótipo, ícone, favicon e imagens"],
+    ["comentarios", "Comentários das últimas publicações"],
+    ["auditoria", "Diagnóstico por área"],
+    ["ficha", "Ficha da marca proposta"],
+    ["temas", "Temas e espaço livre face aos concorrentes"],
+    ["publico", "Público-alvo"],
+    ["voz", "Tom de voz"],
+    ["pilares", "Pilares de conteúdo"],
+    ["tendencias", "Tendências e perguntas do público"],
+  ];
+  const TOOL_PHASES: AutoStep[] = ["temas", "publico", "voz", "pilares"];
+  const [deep, setDeep] = useState<{ start: string; phase: AutoStep | "" } | null>(null);
   const [prog, setProg] = useState<Partial<Record<AutoStep, "on" | "ok" | "erro">>>({});
   const mark = (k: AutoStep, v: "on" | "ok" | "erro") => setProg((p) => ({ ...p, [k]: v }));
+  const startDeep = async () => {
+    if (!isLive) { toast(LIVE_HINT); return; }
+    const start = new Date().toISOString();
+    setProg({});
+    setDeep({ start, phase: "concorrentes" });
+    // 1. Concorrentes (só quando ainda não há nenhum): os propostos passam a ser acompanhados e podem ser retirados em Concorrentes.
+    mark("concorrentes", "on");
+    if (!rivals.length) {
+      try {
+        const j = await postApi<{ competitors: { name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string }[] }>("/api/discover", { brand, exclude: [] });
+        for (const x of j.competitors.filter((c) => c.instagram || c.facebook).slice(0, 5)) {
+          await upsert("competitors", { id: uid("c_"), brand_id: brand.id, kind: "concorrente", name: x.name, instagram: igHandle(x.instagram), tiktok: ttHandle(x.tiktok), facebook: x.facebook ? fbUrl(x.facebook) : "", website: x.website ?? "", notes: "", why: x.why, followers: null, tiktok_followers: null, media_count: null, synced_at: "", sync_error: "", created_at: new Date().toISOString() });
+        }
+        mark("concorrentes", "ok");
+      } catch { mark("concorrentes", "erro"); }
+    } else mark("concorrentes", "ok");
+    // 2. Publicações em profundidade (até 50 por conta no Instagram, 30 no Facebook da marca).
+    mark("posts", "on");
+    try { await postApi("/api/competitors/sync", { brand_id: brand.id, deep: true }); mark("posts", "ok"); } catch { mark("posts", "erro"); }
+    // 3. Imagens e comentários em paralelo.
+    mark("imagens", "on"); mark("comentarios", "on");
+    await Promise.all([
+      fetchBrandAssets(brand, upsert).then(() => mark("imagens", "ok"), () => mark("imagens", "erro")),
+      postApi<{ comments: unknown[] }>("/api/comments", { brand_id: brand.id }).then((r) => {
+        upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "comments", data: r as unknown as never, sources: [], created_at: new Date().toISOString() });
+        mark("comentarios", "ok");
+      }, () => mark("comentarios", "erro")),
+    ]);
+    setDeep({ start, phase: "auditoria" });
+  };
   useEffect(() => {
     const q = new URLSearchParams(location.search);
     if (q.get("auto") !== "1" || audit || !links.length || !isLive) return;
     const u = new URL(location.href); u.searchParams.delete("auto"); history.replaceState(null, "", u);
-    setAuto("recolher");
-    mark("posts", "on");
-    collect().then(() => {
-      mark("posts", "ok");
-      setAuto("auditar");
-      mark("imagens", "on");
-      fetchBrandAssets(brand, upsert).then(() => mark("imagens", "ok"), () => mark("imagens", "erro"));
-      mark("comentarios", "on");
-      postApi<{ comments: unknown[] }>("/api/comments", { brand_id: brand.id }).then((r) => {
-        upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "comments", data: r as unknown as never, sources: [], created_at: new Date().toISOString() });
-        mark("comentarios", "ok");
-      }, () => mark("comentarios", "erro"));
-    });
+    void startDeep();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // 4. Diagnóstico e 5. ficha proposta (depois do diagnóstico, que guarda a leitura do site).
   useEffect(() => {
-    if (auto !== "auditar" || syncing) return;
-    setAuto("feito");
+    if (deep?.phase !== "auditoria" || prog.auditoria) return;
     mark("auditoria", "on");
-    run();
+    void run().then((r) => {
+      mark("auditoria", r ? "ok" : "erro");
+      mark("ficha", "on");
+      return postApi<{ summary: string; proposal: Record<string, string>; sources: string[] }>("/api/intel", { brand, urls: links })
+        .then((d) => { upsert("brand_intel", { id: uid("i_"), brand_id: brand.id, sources: d.sources, summary: d.summary, proposal: d.proposal, created_at: new Date().toISOString() }); mark("ficha", "ok"); }, () => mark("ficha", "erro"));
+    }).finally(() => setDeep((x) => (x ? { ...x, phase: "temas" } : x)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [auto, syncing]);
-  // Depois da auditoria: a ficha da marca proposta a partir do site e das redes (revista campo a campo na Marca).
+  }, [deep?.phase]);
+  // 6. Temas, público, voz e pilares: cada um corre escondido, um de cada vez, e fica guardado.
+  const TOOL_NAME: Partial<Record<AutoStep, string>> = { temas: "temas", publico: "publico", voz: "voz", pilares: "pilares" };
+  const phaseTool = deep && TOOL_NAME[deep.phase as AutoStep];
+  const phaseDone = phaseTool ? (savedTool(db.insights, brand.id, phaseTool)?.at ?? "") > deep!.start : false;
+  const nextPhase = (k: AutoStep) => { const i = AUTO_STEPS.findIndex(([x]) => x === k); return AUTO_STEPS[i + 1]?.[0] ?? ""; };
   useEffect(() => {
-    if (prog.auditoria !== "on" || t.busy) return;
-    mark("auditoria", t.error ? "erro" : "ok");
-    mark("ficha", "on");
-    postApi<{ summary: string; proposal: Record<string, string>; sources: string[] }>("/api/intel", { brand, urls: links })
-      .then((d) => { upsert("brand_intel", { id: uid("i_"), brand_id: brand.id, sources: d.sources, summary: d.summary, proposal: d.proposal, created_at: new Date().toISOString() }); mark("ficha", "ok"); }, () => mark("ficha", "erro"));
+    if (!deep || !TOOL_PHASES.includes(deep.phase as AutoStep)) return;
+    const k = deep.phase as AutoStep;
+    if (phaseDone) { mark(k, "ok"); setDeep({ ...deep, phase: nextPhase(k) }); return; }
+    mark(k, "on");
+    const timer = setTimeout(() => { mark(k, "erro"); setDeep((x) => (x && x.phase === k ? { ...x, phase: nextPhase(k) } : x)); }, 200000);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [t.busy, prog.auditoria]);
-  const AUTO_STEPS: [AutoStep, string][] = [
-    ["posts", "Publicações públicas dos últimos 30 dias"],
-    ["imagens", "Logótipo, ícone e imagens do site e do Instagram"],
-    ["comentarios", "Comentários das últimas publicações"],
-    ["auditoria", "Diagnóstico por área: perfil, tom de voz, público-alvo, pilares, formatos e conversão"],
-    ["ficha", "Ficha da marca proposta: tom de voz, público, linha visual, o que fazer e o que evitar"],
-  ];
-  const autoOn = Object.keys(prog).length > 0 && AUTO_STEPS.some(([k]) => prog[k] !== "ok");
+  }, [deep?.phase, phaseDone]);
+  // 7. Tendências do Google e perguntas do público.
+  useEffect(() => {
+    if (deep?.phase !== "tendencias") return;
+    mark("tendencias", "on");
+    postApi("/api/trends", { brand })
+      .then((r) => { upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "trends", data: r as never, sources: [], created_at: new Date().toISOString() }); mark("tendencias", "ok"); }, () => mark("tendencias", "erro"))
+      .finally(() => setDeep((x) => (x ? { ...x, phase: "" } : x)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deep?.phase]);
+  const autoOn = Object.keys(prog).length > 0 && AUTO_STEPS.some(([k]) => prog[k] !== "ok" && prog[k] !== "erro");
+  const doneN = AUTO_STEPS.filter(([k]) => prog[k] === "ok" || prog[k] === "erro").length;
 
   const decide = (id: string, v: "aceite" | "depois" | "feito") => {
     const cur = st.changes ?? {};
@@ -183,10 +225,19 @@ export function Auditoria({ brand, save, go }: StepProps) {
     <div className="col" style={{ gap: 18 }}>
       {Object.keys(prog).length > 0 && (
         <section className="strat-block auto-audit" role="status" aria-live="polite">
-          <div className="strat-block-h"><h3>{autoOn ? "Auditoria inicial em curso" : "Auditoria inicial concluída"}</h3><span className="spacer" />{prog.ficha === "ok" && <Link className="btn sm" href="/marca#proposta">Rever a ficha proposta</Link>}</div>
+          <div className="strat-block-h"><h3>{autoOn ? "Auditoria completa em curso" : "Auditoria completa concluída"}</h3><span className="tiny muted">{doneN} de {AUTO_STEPS.length}{autoOn ? ". Demora alguns minutos; pode continuar noutra página desde que este separador fique aberto." : ""}</span><span className="spacer" />{prog.ficha === "ok" && <Link className="btn sm" href="/marca#proposta">Rever a ficha proposta</Link>}</div>
+          <div className="deep-bar" aria-hidden><i style={{ width: `${(doneN / AUTO_STEPS.length) * 100}%` }} /></div>
           <ol className="auto-steps">
             {AUTO_STEPS.map(([k, label]) => <li key={k} className={prog[k] === "ok" ? "ok" : prog[k] === "on" ? "on" : prog[k] === "erro" ? "err" : ""}>{label}{prog[k] === "erro" ? ": não foi possível concluir" : ""}</li>)}
           </ol>
+          {deep && TOOL_PHASES.includes(deep.phase as AutoStep) && (
+            <div hidden>
+              {deep.phase === "temas" && <OpportunityMap brand={brand} save={save} points={[]} after={deep.start} />}
+              {deep.phase === "publico" && <Publico brand={brand} save={save} after={deep.start} />}
+              {deep.phase === "voz" && <Voz brand={brand} save={save} after={deep.start} />}
+              {deep.phase === "pilares" && <Pilares brand={brand} save={save} after={deep.start} />}
+            </div>
+          )}
         </section>
       )}
       {!audit && !st.auditSkip && existing.length > 0 && (
@@ -194,7 +245,7 @@ export function Auditoria({ brand, save, go }: StepProps) {
           <div className="strat-block-h"><h3>Esta marca já tem estratégia</h3><span className="tiny muted">A auditoria é opcional. Feita agora, compara o que já está decidido com o que a marca realmente publica.</span></div>
           <ul className="exists">{existing.map((e) => <li key={e} className="small">{e}</li>)}</ul>
           <div className="row wrap" style={{ gap: 8 }}>
-            <button className="btn primary" onClick={run} disabled={t.busy || !links.length}><Sparkles /> Auditar contra o que já existe</button>
+            <button className="btn primary" onClick={() => void startDeep()} disabled={autoOn || !links.length}><Sparkles /> Auditar contra o que já existe</button>
             <button className="btn" onClick={() => { saveStrat(brand, save, { auditSkip: true }); go?.("publico"); }}>Dispensar a auditoria</button>
           </div>
           {!links.length && <span className="tiny muted">Para auditar, junta primeiro os links em baixo.</span>}
@@ -226,8 +277,7 @@ export function Auditoria({ brand, save, go }: StepProps) {
           </li>
           <li className={mine.length ? "ok" : ""}>
             <span className="src-n">{mine.length ? <Check size={13} aria-hidden /> : 2}</span>
-            <span className="col"><b className="small">Publicações da marca</b><span className="tiny muted">{mine.length ? `${mine.length} recolhidas · ${Object.entries(byNet).map(([k, v]) => `${k} ${v}`).join(", ")}` : "Por recolher"}</span></span>
-            <button className="btn sm" onClick={collect} disabled={syncing || !links.length}><RefreshCw /> {syncing ? "A recolher…" : mine.length ? "Atualizar publicações" : "Recolher publicações públicas"}</button>
+            <span className="col"><b className="small">Publicações da marca</b><span className="tiny muted">{mine.length ? `${mine.length} recolhidas · ${Object.entries(byNet).map(([k, v]) => `${k} ${v}`).join(", ")} · atualizadas todas as manhãs` : "Recolhidas na auditoria completa"}</span></span>
           </li>
           <li className={rivals.length ? "ok" : ""}>
             <span className="src-n">{rivals.length ? <Check size={13} aria-hidden /> : 3}</span>
@@ -236,7 +286,7 @@ export function Auditoria({ brand, save, go }: StepProps) {
           </li>
         </ol>
         <div className="row" style={{ gap: 10 }}>
-          <button className="btn primary" onClick={run} disabled={t.busy || !links.length}><Sparkles /> {audit ? "Refazer a auditoria" : "Fazer a auditoria"}</button>
+          <button className="btn primary" onClick={() => void startDeep()} disabled={autoOn || !links.length}><Sparkles /> {audit ? "Refazer a auditoria completa" : "Fazer a auditoria completa"}</button>
           {st.auditAt && <span className="tiny muted">Última: {st.auditAt.slice(0, 10)}</span>}
         </div>
       </details>
@@ -251,11 +301,11 @@ export function Auditoria({ brand, save, go }: StepProps) {
         return (
           <div className="freshness" role="status">
             <span>Auditoria de {new Date(st.auditAt).toLocaleDateString("pt-PT")}.{" "}
-              {newer ? `Desde então entraram ${newer} ${newer === 1 ? "publicação nova" : "publicações novas"}; os números abaixo já as incluem, as notas ainda não.` : "Sem publicações novas desde então."}
+              {newer ? `Desde então entraram ${newer} ${newer === 1 ? "publicação nova" : "publicações novas"} (atualizadas todas as manhãs); os números abaixo já as incluem, as notas ainda não.` : "Sem publicações novas desde então."}
               {prev ? ` Média anterior (${new Date(prev.at).toLocaleDateString("pt-PT")}): ${avg(prev.scores).toFixed(1).replace(".", ",")}; agora: ${avg(audit.areas).toFixed(1).replace(".", ",")}.` : ""}
             </span>
             <span className="spacer" />
-            {newer > 0 && <button className="btn sm" onClick={run} disabled={t.busy}><RefreshCw /> Atualizar a auditoria com os dados de hoje</button>}
+            
           </div>
         );
       })()}

@@ -1797,3 +1797,5 @@ a.adlib-cta:hover { background: rgba(0,0,0,.11); }
 .rp-l { font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rp-v { font-size: 10px; }
 @media (max-width: 700px) { .rp-row { grid-template-columns: 1fr; } }
+.deep-bar { height: 6px; border-radius: 6px; background: rgba(118,118,128,0.14); overflow: hidden; }
+.deep-bar i { display: block; height: 100%; background: linear-gradient(90deg, #e8a27c, #8fc0a0); border-radius: 6px; transition: width .6s ease; }
