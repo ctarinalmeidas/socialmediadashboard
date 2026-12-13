@@ -17,6 +17,8 @@ const ACTORS = {
   fbPages: process.env.APIFY_FB_PAGES_ACTOR || "apify/facebook-pages-scraper",
   igComments: process.env.APIFY_IG_COMMENTS_ACTOR || "apify/instagram-comment-scraper",
   fbComments: process.env.APIFY_FB_COMMENTS_ACTOR || "apify/facebook-comments-scraper",
+  google: process.env.APIFY_GOOGLE_ACTOR || "apify/google-search-scraper",
+  gtrends: process.env.APIFY_GTRENDS_ACTOR || "apify/google-trends-scraper",
 };
 
 type Item = Record<string, unknown>;
@@ -255,4 +257,96 @@ export async function publicComments(posts: { url: string; platform: string }[],
     }
   } else errors.push(`Facebook: ${b.reason instanceof Error ? b.reason.message : "sem resposta"}`);
   return { comments, errors };
+}
+
+
+/* ---------- Pesquisa Google (só a página de resultados: título, link, descrição, "Outras perguntas", pesquisas relacionadas) ---------- */
+
+export interface SerpResult { title: string; url: string; description: string }
+export interface Serp { query: string; organic: SerpResult[]; questions: { question: string; answer: string; url: string }[]; related: string[] }
+
+/** Cada pesquisa custa uma página de resultados (cerca de 0,0045 USD no plano gratuito). */
+export async function googleSearch(queries: string[], country = "PT", pages = 1): Promise<Serp[]> {
+  const qs = [...new Set(queries.map((q) => q.trim()).filter(Boolean))].slice(0, 12);
+  if (!qs.length) return [];
+  const cc = (country || "PT").toLowerCase();
+  const items = await runActor(ACTORS.google, {
+    queries: qs.join("\n"), maxPagesPerQuery: pages, countryCode: cc, languageCode: cc === "pt" ? "pt-PT" : "", mobileResults: false, saveHtmlToKeyValueStore: false, includeUnfilteredResults: false,
+  }, 180);
+  const by = new Map<string, Serp>();
+  for (const it of items) {
+    const query = s(get(it, "searchQuery.term")) || s(it.query);
+    const cur = by.get(query) ?? { query, organic: [], questions: [], related: [] };
+    for (const o of (Array.isArray(it.organicResults) ? (it.organicResults as Item[]) : [])) cur.organic.push({ title: s(o.title), url: s(o.url), description: s(o.description) });
+    for (const q of (Array.isArray(it.peopleAlsoAsk) ? (it.peopleAlsoAsk as Item[]) : [])) if (s(q.question)) cur.questions.push({ question: s(q.question), answer: s(q.answer).slice(0, 400), url: s(q.url) });
+    for (const r of (Array.isArray(it.relatedQueries) ? (it.relatedQueries as Item[]) : [])) if (s(r.title)) cur.related.push(s(r.title));
+    by.set(query, cur);
+  }
+  return [...by.values()];
+}
+
+const IG_SKIP = new Set(["p", "reel", "reels", "explore", "stories", "accounts", "tv", "about", "developer", "legal", "direct", "tags", "web"]);
+/** Contas de Instagram citadas em links (instagram.com/<conta>). */
+export function igHandlesIn(text: string): string[] {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/instagram\.com\/([A-Za-z0-9._]{2,30})/g)) {
+    const h = m[1].replace(/\.+$/, "").toLowerCase();
+    if (!IG_SKIP.has(h)) out.add(h);
+  }
+  return [...out];
+}
+const FB_SKIP = new Set(["groups", "events", "watch", "marketplace", "photo", "photo.php", "permalink.php", "story.php", "sharer", "share", "login", "help", "policies", "reel", "hashtag", "people", "profile.php", "pages", "ads", "business", "gaming"]);
+export function fbPagesIn(text: string): string[] {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/facebook\.com\/([A-Za-z0-9.\-]{2,60})/g)) {
+    const h = m[1].replace(/\.+$/, "");
+    if (!FB_SKIP.has(h.toLowerCase())) out.add(`https://www.facebook.com/${h}`);
+  }
+  return [...out];
+}
+
+/** Perfis de Instagram com dados públicos (para confirmar que existem e ver seguidores e bio). */
+export async function instagramProfiles(handles: string[]): Promise<(Profile & { category: string; website: string; picture: string; verified: boolean })[]> {
+  if (!handles.length) return [];
+  const items = await runActor(ACTORS.instagram, { usernames: handles.slice(0, 25) }, 180);
+  return items.filter((it) => s(it.username)).map((it) => ({
+    handle: s(it.username).toLowerCase(), followers: n(it.followersCount), posts: n(it.postsCount), bio: s(it.biography), name: s(it.fullName),
+    category: s(it.businessCategoryName), website: s(it.externalUrl), picture: s(it.profilePicUrl), verified: Boolean(it.verified),
+  }));
+}
+
+/* ---------- Google Trends ---------- */
+
+export interface TrendTerm {
+  term: string;
+  timeline: { date: string; label: string; value: number }[];
+  regions: { name: string; value: number }[];
+  top: { query: string; value: number }[];
+  rising: { query: string; value: string }[];
+  topics: { title: string; type: string; value: string }[];
+}
+
+const arr = (o: Item, ...keys: string[]): Item[] => {
+  for (const k of keys) { const v = get(o, k); if (Array.isArray(v)) return v as Item[]; }
+  return [];
+};
+const firstNum = (v: unknown): number => (Array.isArray(v) ? Number(v[0]) || 0 : Number(v) || 0);
+
+/** Interesse ao longo do tempo, regiões e pesquisas relacionadas de cada termo (0,006 USD por termo). */
+export async function googleTrends(terms: string[], geo = "PT", timeRange = "today 12-m"): Promise<TrendTerm[]> {
+  const list = [...new Set(terms.map((t) => t.trim()).filter(Boolean))].slice(0, 5);
+  if (!list.length) return [];
+  const input: Item = { searchTerms: list, geo: (geo || "PT").toUpperCase(), viewedFrom: (geo || "pt").toLowerCase(), isMultiple: false, maxItems: list.length };
+  if (timeRange && timeRange !== "today 12-m") input.timeRange = timeRange;
+  const items = await runActor(ACTORS.gtrends, input, 240);
+  return items.map((it) => {
+    const timeline = arr(it, "interestOverTime_timelineData", "interestOverTime.timelineData", "timelineData").map((p) => ({
+      date: p.time ? new Date(Number(p.time) * 1000).toISOString().slice(0, 10) : s(p.formattedAxisTime), label: s(p.formattedAxisTime) || s(p.formattedTime), value: firstNum(p.value),
+    }));
+    const regions = arr(it, "interestBySubregion", "interestByCity", "interestByRegion", "interestBy").map((r) => ({ name: s(r.geoName), value: firstNum(r.value) })).filter((r) => r.name && r.value > 0).sort((a, b) => b.value - a.value).slice(0, 10);
+    const top = arr(it, "relatedQueries_top", "relatedQueries.top").map((q) => ({ query: s(q.query), value: Number(q.value) || 0 })).filter((q) => q.query).slice(0, 15);
+    const rising = arr(it, "relatedQueries_rising", "relatedQueries.rising").map((q) => ({ query: s(q.query), value: s(q.formattedValue) || s(q.value) })).filter((q) => q.query).slice(0, 15);
+    const topics = [...arr(it, "relatedTopics_rising", "relatedTopics.rising"), ...arr(it, "relatedTopics_top", "relatedTopics.top")].map((t) => ({ title: s(get(t, "topic.title")), type: s(get(t, "topic.type")), value: s(t.formattedValue) || s(t.value) })).filter((t) => t.title).slice(0, 12);
+    return { term: s(it.searchTerm) || s(it.inputUrlOrTerm), timeline, regions, top, rising, topics };
+  }).filter((t) => t.term);
 }

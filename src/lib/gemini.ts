@@ -72,9 +72,12 @@ async function readUrl(url: string): Promise<string> {
 /** Pesquisa no Google e lê os primeiros resultados com o Apify (plano gratuito). */
 async function webSearch(query: string): Promise<string> {
   const items = await runActor("apify/rag-web-browser", { query, maxResults: 3, outputFormats: ["markdown"] }, 120).catch(() => []);
+  // Muitas páginas bloqueiam a leitura: nesse caso fica pelo menos o título, o link e a descrição do Google.
   return items.map((it) => {
     const m = it.metadata as { url?: string; title?: string } | undefined;
-    return `### ${m?.title ?? ""}\nURL: ${m?.url ?? ""}\n${String(it.markdown ?? "").slice(0, 5000)}`;
+    const r = it.searchResult as { url?: string; title?: string; description?: string } | undefined;
+    const body = String(it.markdown ?? it.text ?? "").slice(0, 5000);
+    return `### ${m?.title || r?.title || ""}\nURL: ${m?.url || r?.url || ""}\n${r?.description ? `Descrição no Google: ${r.description}\n` : ""}${body}`;
   }).join("\n\n");
 }
 
