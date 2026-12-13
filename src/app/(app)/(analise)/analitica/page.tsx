@@ -60,7 +60,7 @@ export default function PerformancePage() {
   const a = useMemo(() => analyse(posts, db.stats, { brandId, from, to, platform: plat || undefined }), [posts, db.stats, brandId, from, to, plat]);
   const ins = useMemo(() => insights(a, brand), [a, brand]);
   const ig = useMemo(() => analyse(posts, db.stats, { brandId, from, to, platform: "Instagram" }), [posts, db.stats, brandId, from, to]);
-  const plats = [...new Set([...db.posts.filter((p) => brandId === "all" || p.brand_id === brandId).flatMap((p) => p.platforms), ...db.stats.filter((s) => brandId === "all" || s.brand_id === brandId).map((s) => s.platform)])];
+  const plats = [...new Set([...posts.filter((p) => brandId === "all" || p.brand_id === brandId).flatMap((p) => p.platforms), ...db.stats.filter((s) => brandId === "all" || s.brand_id === brandId).map((s) => s.platform)])];
   const bl = a.buckets.map((b) => (b.from === b.to ? dayMonth(b.from) : `${dayMonth(b.from)} a ${dayMonth(b.to)}`));
   const chart = metric === "followers" ? a.newFollowers : a.spark[metric];
   const none = !a.hasData;
@@ -98,7 +98,7 @@ export default function PerformancePage() {
           { label: "Alcance", value: a.now.reach || a.before.reach ? fmt(a.now.reach) : "–", change: change(a.now.reach, a.before.reach), spark: a.spark.reach, hint: "Contas únicas que viram as publicações. Só com acesso à conta." },
           { label: "Visualizações", value: fmt(a.now.views), change: change(a.now.views, a.before.views), spark: a.spark.views },
           { label: "Interações", value: fmt(a.now.interactions), change: change(a.now.interactions, a.before.interactions), spark: a.spark.interactions, hint: "Gostos + comentários + guardados + partilhas" },
-          { label: "Taxa de interação", value: a.now.eng === null ? "–" : pct(a.now.eng), change: a.now.eng !== null && a.before.eng !== null ? a.now.eng - a.before.eng : null, changeSuffix: " pts", spark: a.spark.eng, hint: "Interações ÷ alcance" },
+          { label: "Taxa de interação", value: a.now.eng === null ? "–" : pct(a.now.eng), change: a.now.eng !== null && a.before.eng !== null ? a.now.eng - a.before.eng : null, changeSuffix: " pts", spark: a.spark.eng, hint: "Interações ÷ alcance. Sem acesso à conta, interações ÷ seguidores." },
           { label: "Cliques no link", value: a.now.clicks || a.before.clicks ? fmt(a.now.clicks) : "–", change: change(a.now.clicks, a.before.clicks), spark: a.spark.clicks, hint: "Só com acesso à conta." },
           { label: "Publicações", value: String(a.now.posts), change: change(a.now.posts, a.before.posts), spark: a.spark.posts },
         ])} />

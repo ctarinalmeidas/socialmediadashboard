@@ -19,6 +19,8 @@ import { BellRing, MessageCircle, Send, Sparkles, Wand2 } from "lucide-react";
 import { MonthPlan } from "@/components/month-plan";
 import { INTENT_LABEL } from "@/lib/content-mix";
 import { StrategyAdvice } from "@/components/estrategia/advice";
+import { publicAsPosts } from "@/lib/public-posts";
+import { fmt } from "@/lib/metrics";
 
 
 type Filter = "todas" | "espera" | "alteracoes" | "rejeitadas";
@@ -53,19 +55,23 @@ export default function CalendarPage() {
     return new Date(t.getFullYear(), t.getMonth(), 1);
   });
 
+  // Publicações que saíram nas redes e não estão no calendário (recolhidas todos os dias, sem login).
+  const published = useMemo(() => db.brands.filter((b) => brandId === "all" || b.id === brandId).flatMap((b) => publicAsPosts(db.competitor_posts, b.id, db.posts)), [db.brands, db.competitor_posts, db.posts, brandId]);
+  const pubIds = useMemo(() => new Set(published.map((p) => p.id)), [published]);
+  const allPosts = useMemo(() => (filter === "todas" ? [...visiblePosts, ...published] : visiblePosts), [visiblePosts, published, filter]);
   const listPosts = useMemo(
-    () => visiblePosts.filter((p) => p.date && (filter !== "todas" ? FILTERS[filter](p) : past || p.date >= weekStart(today()))),
-    [visiblePosts, past, filter],
+    () => allPosts.filter((p) => p.date && (filter !== "todas" ? FILTERS[filter](p) : past || p.date >= weekStart(today()))),
+    [allPosts, past, filter],
   );
   const undated = visiblePosts.filter((p) => !p.date);
 
   const weeks = useMemo(() => {
     const m = new Map<string, Post[]>();
-    for (const p of listPosts) {
+    for (const p of [...listPosts].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))) {
       const w = weekStart(p.date);
       m.set(w, [...(m.get(w) ?? []), p]);
     }
-    return [...m.entries()];
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [listPosts]);
 
   const createOn = (date: string) => {
@@ -154,7 +160,7 @@ export default function CalendarPage() {
                   <th>Post</th>
                   <th>Legenda</th>
                   <th style={{ width: 170 }}>Formato</th>
-                  <th style={{ width: 290 }}>Aprovação</th>
+                  <th style={{ width: 290 }}>Aprovação e resultados</th>
                 </tr>
               </thead>
               <tbody>
@@ -166,7 +172,7 @@ export default function CalendarPage() {
           )}
         </div>
       ) : (
-        <MonthView cursor={cursor} setCursor={setCursor} posts={visiblePosts} onCreate={createOn} showDates={showDates} />
+        <MonthView cursor={cursor} setCursor={setCursor} posts={[...visiblePosts, ...published]} pubIds={pubIds} onCreate={createOn} showDates={showDates} />
       )}
 
       {brand && <StrategyAdvice brand={brand} sources={["Calendário", "Concorrentes", "Público"]} title="Conselhos da estratégia para o calendário" />}
@@ -199,9 +205,11 @@ export default function CalendarPage() {
         </tr>
         {posts.map((p) => {
           const d = parseDate(p.date);
-          const cover = coverOf(p, db.versions);
+          const ext = pubIds.has(p.id);
+          const cover = ext ? (p.refs[0] ? { url: p.refs[0].url, kind: "image" as const } : undefined) : coverOf(p, db.versions);
+          const open = () => (ext ? window.open(p.url, "_blank", "noopener") : router.push(`/publicacao/${p.id}`));
           return (
-            <tr key={p.id} className="post" onClick={() => router.push(`/publicacao/${p.id}`)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && router.push(`/publicacao/${p.id}`)}>
+            <tr key={p.id} className={`post${ext ? " published-ext" : ""}`} onClick={open} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && open()}>
               <td>
                 <div className="date-tile">
                   <div className="wd">{weekday(p.date)}</div>
@@ -217,6 +225,7 @@ export default function CalendarPage() {
                     <div className="post-title">{p.title || "Sem título"}</div>
                     <div className="row wrap" style={{ gap: 6 }}>
                       <StatusChip status={p.status} />
+                      {ext && <span className="chip">Fora do calendário</span>}
                       {p.reactive && <span className="chip t-peach">Reativo</span>}
                       {p.pillar && <span className="small muted">{p.pillar}</span>}
                       {p.intent && <span className="small muted">· {INTENT_LABEL[p.intent] ?? p.intent}</span>}
@@ -234,9 +243,11 @@ export default function CalendarPage() {
                   <div key={pl} className="meta-line"><PlatformIcon name={pl} /> <span className="muted">{pl}</span></div>
                 ))}
               </td>
-              <td onClick={(e) => e.stopPropagation()} style={{ cursor: "default" }}>
+              {ext || (p.status === "Publicado" && p.url) ? (
+                <td><PublishedCell post={p} /></td>
+              ) : <td onClick={(e) => e.stopPropagation()} style={{ cursor: "default" }}>
                 <ApprovalCell post={p} comments={db.comments.filter((c) => c.post_id === p.id && c.role !== "sistema").length} onSend={() => send(p)} onDecide={(v, t) => decide(p, v, t)} onOpen={() => router.push(`/publicacao/${p.id}?tab=final`)} />
-              </td>
+              </td>}
             </tr>
           );
         })}
@@ -245,7 +256,19 @@ export default function CalendarPage() {
   }
 }
 
-function MonthView({ cursor, setCursor, posts, onCreate, showDates }: { cursor: Date; setCursor: (d: Date) => void; posts: Post[]; onCreate: (d: string) => void; showDates: boolean }) {
+function PublishedCell({ post }: { post: Post }) {
+  const items = [["gostos", post.likes], ["comentários", post.comments], ["visualizações", post.views], ["partilhas", post.shares]].filter(([, v]) => typeof v === "number" && (v as number) > 0) as [string, number][];
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      <div className="row wrap" style={{ gap: 10 }}>
+        {items.length ? items.map(([k, v]) => <span key={k} className="small"><b>{fmt(v)}</b> <span className="muted">{k}</span></span>) : <span className="small muted">Sem números públicos</span>}
+      </div>
+      {post.url && <a className="tiny muted linklike" href={post.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>Ver na rede</a>}
+    </div>
+  );
+}
+
+function MonthView({ cursor, setCursor, posts, pubIds, onCreate, showDates }: { cursor: Date; setCursor: (d: Date) => void; posts: Post[]; pubIds: Set<string>; onCreate: (d: string) => void; showDates: boolean }) {
   const router = useRouter();
   const { brandOf } = useStore();
   const start = weekStart(toISODate(cursor));
@@ -271,7 +294,7 @@ function MonthView({ cursor, setCursor, posts, onCreate, showDates }: { cursor: 
               <button className="n cell-add" onClick={() => onCreate(d)} aria-label={`Criar publicação a ${dayMonth(d)}`} title="Criar uma publicação neste dia">{parseDate(d).getDate()}</button>
               {keys.filter((k) => k.date === d).map((k) => <span key={k.name} className={`key-date sm k-${k.kind}`} title={`${k.name} (${k.kind})`}>{k.name}</span>)}
               {list.map((p) => (
-                <button key={p.id} className="ev" onClick={() => router.push(`/publicacao/${p.id}`)}>
+                <button key={p.id} className={`ev${p.status === "Publicado" ? " done" : ""}`} onClick={() => (pubIds.has(p.id) ? window.open(p.url, "_blank", "noopener") : router.push(`/publicacao/${p.id}`))} title={p.status === "Publicado" ? "Publicado" : undefined}>
                   <span className="dot" style={{ background: brandOf(p.brand_id)?.color }} />
                   <span className="t">{p.time && <b>{p.time} </b>}{p.title}</span>
                 </button>

@@ -13,6 +13,8 @@ const ACTORS = {
   facebook: process.env.APIFY_FACEBOOK_ACTOR || "apify/facebook-posts-scraper",
   trends: process.env.APIFY_TRENDS_ACTOR || "automation-lab/tiktok-trends-scraper",
   ads: process.env.APIFY_ADS_ACTOR || "apify/facebook-ads-scraper",
+  igPosts: process.env.APIFY_IG_POSTS_ACTOR || "apify/instagram-scraper",
+  fbPages: process.env.APIFY_FB_PAGES_ACTOR || "apify/facebook-pages-scraper",
   igComments: process.env.APIFY_IG_COMMENTS_ACTOR || "apify/instagram-comment-scraper",
   fbComments: process.env.APIFY_FB_COMMENTS_ACTOR || "apify/facebook-comments-scraper",
 };
@@ -96,21 +98,55 @@ export async function tiktok(handles: string[]): Promise<{ profiles: Profile[]; 
   return { profiles: [...profiles.values()], posts };
 }
 
-/** Facebook: últimas publicações de cada página. */
-export async function facebook(urls: string[]): Promise<{ posts: (Omit<CompetitorPost, "competitor_id" | "brand_id" | "fetched_at">)[] }> {
+/** Facebook: últimas publicações de cada página. `handle` fica com o URL tal como foi pedido (inputUrl), para ligar à conta certa. */
+export async function facebook(urls: string[], limit = 15): Promise<{ posts: (Omit<CompetitorPost, "competitor_id" | "brand_id" | "fetched_at">)[] }> {
   if (!urls.length) return { posts: [] };
-  const items = await runActor(ACTORS.facebook, { startUrls: urls.map((url) => ({ url })), resultsLimit: 10 });
+  const items = await runActor(ACTORS.facebook, { startUrls: urls.map((url) => ({ url })), resultsLimit: limit }, 240, 1024);
   const posts: (Omit<CompetitorPost, "competitor_id" | "brand_id" | "fetched_at">)[] = [];
   for (const it of items) {
     const id = s(it.postId || it.id);
     if (!id) continue;
+    const media = (Array.isArray(it.media) ? it.media : []) as Item[];
+    const pic = media.find((m) => m.thumbnail || get(m, "photo_image.uri") || get(m, "image.uri"));
+    const video = Boolean(it.isVideo) || media.some((m) => m.__typename === "Video" || m.is_playable === true);
+    const reactions = n(it.likes) ?? n(it.reactionLikeCount);
     posts.push({
-      id: `fb_${id}`, platform: "Facebook", handle: s(it.facebookUrl || it.pageUrl || it.inputUrl).toLowerCase(), url: s(it.url || it.topLevelUrl), caption: s(it.text),
-      media_type: it.isVideo ? "Vídeo" : "Publicação", media_url: s(get(it, "media.0.thumbnail") || get(it, "media.0.photo_image.uri")),
-      posted_at: s(it.time || it.timestamp), likes: n(it.likes), comments: n(it.comments), views: n(it.viewsCount), shares: n(it.shares),
+      id: `fb_${id}`, platform: "Facebook", handle: s(it.inputUrl || it.facebookUrl || it.pageUrl), url: s(it.url || it.topLevelUrl), caption: s(it.text),
+      media_type: video ? "Vídeo" : media.filter((m) => m.thumbnail).length > 1 ? "Carrossel" : media.length ? "Imagem" : "Publicação",
+      media_url: s(pic?.thumbnail || get(pic, "photo_image.uri") || get(pic, "image.uri")),
+      posted_at: s(it.time) || (n(it.timestamp) ? new Date(n(it.timestamp)! * 1000).toISOString() : ""),
+      likes: reactions, comments: n(it.comments), views: n(it.viewsCount) ?? n(it.videoViewCount), shares: n(it.shares),
     });
   }
   return { posts };
+}
+
+/** Páginas de Facebook: seguidores e gostos da página (dados públicos). */
+export async function facebookPages(urls: string[]): Promise<{ url: string; followers: number | null; likes: number | null; name: string; intro: string; category: string }[]> {
+  if (!urls.length) return [];
+  const items = await runActor(ACTORS.fbPages, { startUrls: urls.map((url) => ({ url })) }, 180, 1024);
+  return items.map((it) => ({
+    url: s(it.inputUrl || it.facebookUrl || it.pageUrl), followers: n(it.followers) ?? n(it.followersCount), likes: n(it.likes) ?? n(it.likesCount),
+    name: s(it.title || it.pageName || it.name), intro: s(it.intro || it.about || it.info), category: s(Array.isArray(it.categories) ? (it.categories as unknown[]).join(", ") : it.category),
+  }));
+}
+
+/** Instagram em profundidade (auditoria inicial): até `limit` publicações por conta, para além das 12 do perfil. */
+export async function instagramDeep(handles: string[], limit = 50): Promise<(Omit<CompetitorPost, "competitor_id" | "brand_id" | "fetched_at">)[]> {
+  if (!handles.length) return [];
+  const items = await runActor(ACTORS.igPosts, { directUrls: handles.map((h) => `https://www.instagram.com/${h}/`), resultsType: "posts", resultsLimit: limit, addParentData: false }, 240, 2048);
+  const out: (Omit<CompetitorPost, "competitor_id" | "brand_id" | "fetched_at">)[] = [];
+  for (const p of items) {
+    const id = s(p.id || p.shortCode);
+    const handle = s(p.ownerUsername).toLowerCase();
+    if (!id || !handle) continue;
+    out.push({
+      id: `ig_${id}`, platform: "Instagram", handle, url: s(p.url) || (p.shortCode ? `https://www.instagram.com/p/${s(p.shortCode)}/` : ""),
+      caption: s(p.caption), media_type: typeOf(s(p.type) || s(p.productType)), media_url: s(p.displayUrl),
+      posted_at: s(p.timestamp), likes: n(p.likesCount), comments: n(p.commentsCount), views: n(p.videoViewCount) ?? n(p.videoPlayCount), shares: null,
+    });
+  }
+  return out;
 }
 
 export interface TrendRow { name: string; kind: string; views: number | null; momentum: number | null; stage: string; url: string }
@@ -166,7 +202,7 @@ export async function metaAds(account: string, url: string, byName: boolean, lim
     const images = (Array.isArray(snap.images) ? snap.images : []) as Item[];
     const videos = (Array.isArray(snap.videos) ? snap.videos : []) as Item[];
     const card = cards[0] ?? {};
-    const pageName = first(it.pageName, snap.page_name, snap.pageName);
+    const pageName = first(snap.pageName, it.pageName, snap.page_name);
     if (byName && want && !norm(pageName).includes(want) && !want.includes(norm(pageName) || "#")) continue;
     out.push({
       id,
@@ -179,12 +215,12 @@ export async function metaAds(account: string, url: string, byName: boolean, lim
       platforms: ((Array.isArray(it.publisherPlatform) ? it.publisherPlatform : []) as unknown[]).map((p) => plat(s(p))),
       versions: n(it.collationCount) ?? 1,
       body: first(textOf(snap.body), s(card.body), textOf(card.body)),
-      image: first(get(images[0], "original_image_url"), get(images[0], "resized_image_url"), card.original_image_url, card.resized_image_url, get(videos[0], "video_preview_image_url"), card.video_preview_image_url),
-      video: videos.length > 0 || Boolean(card.video_hd_url || card.video_sd_url),
-      linkUrl: first(snap.link_url, card.link_url),
+      image: first(get(images[0], "resizedImageUrl"), get(images[0], "originalImageUrl"), get(images[0], "original_image_url"), get(images[0], "resized_image_url"), card.resizedImageUrl, card.originalImageUrl, card.original_image_url, card.resized_image_url, get(videos[0], "videoPreviewImageUrl"), get(videos[0], "video_preview_image_url"), card.videoPreviewImageUrl, card.video_preview_image_url),
+      video: videos.length > 0 || Boolean(card.video_hd_url || card.video_sd_url || card.videoHdUrl || card.videoSdUrl),
+      linkUrl: first(snap.linkUrl, snap.link_url, card.linkUrl, card.link_url),
       caption: first(snap.caption, card.caption),
-      title: first(snap.title, card.title, snap.link_description),
-      cta: first(snap.cta_text, card.cta_text),
+      title: first(snap.title, card.title, snap.linkDescription, snap.link_description),
+      cta: first(snap.ctaText, snap.cta_text, card.ctaText, card.cta_text),
       format: s(snap.display_format || snap.displayFormat),
       libraryUrl: `https://www.facebook.com/ads/library/?id=${id}`,
     });

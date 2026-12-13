@@ -288,6 +288,8 @@ p { margin: 0; }
 .ev { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 7px; border-radius: 7px; background: rgba(0,0,0,0.035); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border: 0; cursor: pointer; text-align: left; width: 100%; }
 .ev:hover { background: rgba(0,0,0,0.07); }
 .ev span.t { overflow: hidden; text-overflow: ellipsis; }
+.ev.done { background: rgba(122,155,118,0.14); }
+.cal-table tr.published-ext td { background: rgba(122,155,118,0.05); }
 
 /* ---------------- briefing ---------------- */
 .brief-grid { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 28px; }
