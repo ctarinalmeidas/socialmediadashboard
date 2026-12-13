@@ -67,7 +67,8 @@ export default function StrategyPage() {
   const save = (b: Brand) => upsert("brands", b);
 
   const cur = STEPS.find((s) => s.id === step)!;
-  const summary = done[step] && step !== "adaptar" && !editing[step];
+  // As etapas visuais abrem sempre completas; só os objetivos têm vista de resumo.
+  const summary = done[step] && step === "objetivos" && !editing[step];
   const idx = STEPS.indexOf(cur);
 
   return (
@@ -97,7 +98,7 @@ export default function StrategyPage() {
               <h2 id="passo-h" className="strat-title">{cur.label}</h2>
               <p className="strat-hint">{cur.hint}</p>
             </div>
-            {done[step] && step !== "adaptar" && (
+            {done[step] && step === "objetivos" && (
               summary
                 ? <button className="btn" onClick={() => setEditing({ ...editing, [step]: true })}><Pencil /> Rever com dados</button>
                 : <button className="btn ghost" onClick={() => setEditing({ ...editing, [step]: false })}>Ver resumo</button>

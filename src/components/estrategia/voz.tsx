@@ -113,7 +113,8 @@ export function Voz({ brand, save, after }: StepProps) {
             const now = mine?.[i];
             const delta = now === undefined ? 0 : g - now;
             const ex = pairs.find((p) => p.axis === i);
-            const side = g >= 55 ? b : g <= 45 ? a : "Equilibrada";
+            const dist = Math.abs(g - 50);
+            const side = dist < 8 ? "Equilibrada" : `${dist < 22 ? "Ligeiramente" : dist < 38 ? "Bastante" : "Muito"} ${(g > 50 ? b : a).toLowerCase()}`;
             return (
               <div key={a} className="vslider">
                 <div className="vs-ends"><span className={g <= 45 ? "on" : ""}>{a}</span><b className="vs-now">{side}</b><span className={g >= 55 ? "on" : ""}>{b}</span></div>

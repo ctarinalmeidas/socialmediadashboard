@@ -34,8 +34,13 @@ export const score = (p: Post) => (engagement(p) ?? 0) * Math.sqrt(num(p.reach) 
 
 /** Interações ÷ alcance; sem alcance nem visualizações (dados públicos), divide pelos seguidores da rede nessa altura. */
 function avgEngBase(l: Post[], fol?: (p: Post) => number): number | null {
-  const reach = l.reduce((a, p) => a + (num(p.reach) || num(p.views) || (fol ? fol(p) : 0)), 0);
-  return reach ? (l.reduce((a, p) => a + interactionsOf(p), 0) / reach) * 100 : null;
+  let den = 0, inter = 0;
+  for (const p of l) {
+    const d = num(p.reach) || num(p.views) || (fol ? fol(p) : 0);
+    if (!d) continue; // sem base de comparação, a publicação fica de fora da taxa
+    den += d; inter += interactionsOf(p);
+  }
+  return den ? (inter / den) * 100 : null;
 }
 
 export function buckets(from: string, to: string): Bucket[] {

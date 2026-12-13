@@ -233,13 +233,13 @@ function PillarMap({ brand, logo, rows, map }: { brand: string; logo: string; ro
   const subOf = (name: string) => map?.current.find((c) => c.name.toLowerCase() === name.toLowerCase())?.subthemes ?? [];
   const nodes = [
     ...rows.map((r) => ({ kind: "now" as const, name: r.name, size: 64 + Math.sqrt(r.share) * 70, bg: TONE_BG[r.tone] ?? "#e9d9b8", meta: `${r.n} pub. · ${Math.round(r.share * 100)}%`, subs: subOf(r.name).slice(0, 3).map((x) => `${x.name}${x.posts ? ` · ${x.posts}` : ""}`), why: "" })),
-    ...(map?.expand ?? []).slice(0, 3).map((e) => ({ kind: "new" as const, name: e.name, size: 70, bg: "transparent", meta: SRC[e.source] ?? "", subs: e.subthemes.slice(0, 2), why: e.why })),
+    ...(map?.expand ?? []).slice(0, 3).map((e) => ({ kind: "new" as const, name: e.name, size: 92, bg: "transparent", meta: SRC[e.source] ?? "", subs: e.subthemes.slice(0, 2), why: e.why })),
   ];
   const [sel, setSel] = useState("");
   const N = Math.max(nodes.length, 1);
   const cur = nodes.find((x) => x.name === sel);
   return (
-    <div className="pmap-wrap">
+    <div className={`pmap-wrap ${cur ? "with-side" : ""}`}>
       <div className="pmap" role="group" aria-label="Mapa de pilares">
         <svg className="pmap-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           {nodes.map((nd, i) => {
