@@ -90,15 +90,29 @@ export function briefText(post: Post, brandName: string): string {
 }
 
 /** O que vale para uma rede: a variante, com o que estiver vazio a vir da base. */
-export function variantOf(post: Post, platform: string): Variant & { own: boolean } {
+/** Rede base da publicação: o Instagram quando está escolhido, senão a primeira rede. As outras partem dela. */
+export function baseNet(post: Post): string {
+  return post.platforms.includes("Instagram") ? "Instagram" : post.platforms[0] ?? "Instagram";
+}
+
+export function variantOf(post: Post, platform: string): Variant & { own: boolean; ownImg: boolean } {
   const v = (post.variants ?? []).find((x) => x.platform === platform);
+  const base = baseNet(post);
+  const ownImg = platform !== base && !!v?.img;
+  let ratio = v?.ratio || defaultRatio(platform, post.format);
+  if (platform !== base && !ownImg) {
+    const b = (post.variants ?? []).find((x) => x.platform === base);
+    ratio = b?.ratio || defaultRatio(base, post.format);
+  }
   return {
     platform,
-    ratio: v?.ratio || defaultRatio(platform, post.format),
+    ratio,
     caption: v?.caption ?? "",
     hashtags: v?.hashtags ?? "",
     note: v?.note ?? "",
+    img: ownImg,
     own: !!(v?.caption || v?.hashtags),
+    ownImg,
   };
 }
 
