@@ -2,26 +2,24 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { BellRing, CalendarDays, ChevronLeft, Copy, CopyPlus, Download, MoreHorizontal, Send, Trash2 } from "lucide-react";
+import { ChevronLeft, Copy, CopyPlus, Download, MoreHorizontal, Send, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { AutoText, Conversation, Properties, VersionsPanel } from "@/components/brief";
+import { AutoText, Properties } from "@/components/brief";
 import { NetworkPreview, Phone, isDarkPreview, itemsFor } from "@/components/network-preview";
 import { FormatPicker, allowedFor } from "@/components/composer";
 import { CaptionGroup, ChannelStrip, WhenChips, GoalGroup, NetImage, SlideInspector, VisualRefs } from "@/components/studio";
 import { exportPDF, exportPNG } from "@/lib/export-post";
 import { useCopy } from "@/components/ui";
-import { PlatformIcon } from "@/components/platform-icon";
 import { STATUSES, STATUS_TONE } from "@/lib/constants";
-import { dayMonth, daysUntil, uid, weekday } from "@/lib/format";
-import { baseNet, briefText, creativeKind, frameName, variantOf, versionsOf } from "@/lib/posts";
+import { uid } from "@/lib/format";
+import { baseNet, briefText, creativeKind, isTextPost, frameName, versionsOf } from "@/lib/posts";
 import { useSendForApproval, useRemindClient, useTeamDecide } from "@/lib/send-approval";
-import { DecisionBox } from "@/components/decision";
+import { ClientState, Chat, DesignSlots, designPool } from "@/components/approval-panel";
 import { ShareButton } from "@/components/share-button";
 import type { Post } from "@/lib/types";
 import { INTENTS, INTENT_LABEL } from "@/lib/content-mix";
 import { Repurpose } from "@/components/repurpose";
 
-const NOT_SENT = ["Ideia", "Briefing", "Em produção", "Revisão interna"];
 
 
 /** Menu "…" com as ações menos usadas. */
@@ -114,15 +112,26 @@ export default function PostPage() {
 
   const sendToClient = async () => { await send(post); setTab("aprovacao"); };
 
-  const addVersion = async (file: File, note: string, platform: string) => {
-    const url = await upload(file, `versions/${post.id}`);
-    const n = (versions[0]?.n ?? 0) + 1;
-    await upsert("versions", {
-      id: uid("v_"), post_id: post.id, url, name: file.name, n, note, final: false, platform, by: me,
-      kind: file.type.startsWith("video") ? "video" : file.type.startsWith("image") ? "image" : "file",
-      created_at: new Date().toISOString(),
-    });
-    sys(`V${n} carregada por ${me}${platform ? ` (para ${platform})` : ""}.`);
+  /** Design por slide: um quadrado cheio é substituído (o anterior fica como versão anterior), um vazio acrescenta. */
+  const uploadDesign = async (files: File[], slot: number, platform: string) => {
+    const { slots, many } = designPool(post, versions, net);
+    let top = versions.reduce((m, v) => Math.max(m, v.n), 0);
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      const url = await upload(f, `versions/${post.id}`);
+      const old = many ? slots[slot + i] : undefined;
+      const n = old ? old.n : ++top;
+      if (many && old) await upsert("versions", { ...old, final: false });
+      if (!many) for (const x of slots) if (x.final) await upsert("versions", { ...x, final: false });
+      await upsert("versions", {
+        id: uid("v_"), post_id: post.id, url, name: f.name, n, note: "", final: true, platform, by: me,
+        kind: f.type.startsWith("video") ? "video" : f.type.startsWith("image") ? "image" : "file",
+        created_at: new Date().toISOString(),
+      });
+      if (!many) break;
+    }
+    const what = !many ? "Design carregado" : files.length === 1 ? `${frameName(post.format)} ${slot + 1} carregado` : `${files.length} ficheiros carregados`;
+    sys(`${what} por ${me}${platform ? ` (para ${platform})` : ""}.`);
   };
 
   const duplicate = () => {
@@ -131,14 +140,8 @@ export default function PostPage() {
     router.push(`/publicacao/${c.id}`);
   };
 
-  /** Num carrossel ou em stories pode haver vários ficheiros finais (um por slide); nos outros formatos, um por rede. */
-  const toggleFinal = (v: (typeof versions)[number]) => {
-    const many = ["carousel", "story"].includes(creativeKind(post.format));
-    if (!many) for (const x of versions) if (x.final && x.id !== v.id && (x.platform || "") === (v.platform || "")) upsert("versions", { ...x, final: false });
-    upsert("versions", { ...v, final: !v.final });
-  };
-
   const kind = creativeKind(post.format);
+  const textOnly = isTextPost(post.format);
   const runExport = async (k: "png" | "pdf") => {
     const items = itemsFor(post, versions, net);
     try {
@@ -219,9 +222,9 @@ export default function PostPage() {
           <div className="studio">
             <div className="ps-stage">{preview}</div>
             <div className="ps-insp">
-              <SlideInspector post={post} onPatch={patch} sel={sel} onSel={setSel} />
-              <NetImage post={post} net={net} onPatch={patch} />
-              <VisualRefs post={post} onPatch={patch} upload={(f) => upload(f, `refs/${post.id}`)} />
+              {!textOnly && <SlideInspector post={post} onPatch={patch} sel={sel} onSel={setSel} />}
+              {!textOnly && <NetImage post={post} net={net} onPatch={patch} />}
+              {!textOnly && <VisualRefs post={post} onPatch={patch} upload={(f) => upload(f, `refs/${post.id}`)} />}
               <GoalGroup post={post} onPatch={patch} />
               <CaptionGroup post={post} net={net} onPatch={patch} />
               <Properties post={post} brands={db.brands} projects={db.projects} onPatch={patch} />
@@ -232,62 +235,12 @@ export default function PostPage() {
           <div className="studio">
             <div className="ps-stage">{preview}</div>
             <div className="ps-insp">
-              <VersionsPanel
-                  versions={versions} seed={post.id} canUpload onUpload={addVersion}
-                  platform={net} multi={nets.length > 1} ratioOf={(pl) => variantOf(post, pl).ratio}
-                  onToggleFinal={toggleFinal}
-                  onSetPlatform={(v, platform) => upsert("versions", { ...v, platform, final: false })}
-                  onRemove={(v) => remove("versions", v.id)}
-                />
-              <div className="cmp-card col" style={{ gap: 14 }}>
-                <div className="row">
-                  <h2>Resposta do cliente</h2>
-                  <span className="spacer" />
-                  {post.round > 0 && <span className="tiny muted">Ronda {post.round}</span>}
-                </div>
-                <div className="approve-when">
-                  <span><CalendarDays size={14} /> {post.date ? `${weekday(post.date)}, ${dayMonth(post.date)}` : "Sem dia"}{post.time ? ` às ${post.time}` : ""}</span>
-                  <span className="row" style={{ gap: 6 }}>{nets.map((n) => <PlatformIcon key={n} name={n} size={14} />)} {post.format}</span>
-                </div>
-                {post.status !== "Aprovado" && post.status !== "Publicado" && (
-                  <label className="row small" style={{ gap: 8 }}>
-                    <span className="muted">Responder até</span>
-                    <input type="date" className="input sm" style={{ width: "auto" }} value={post.approve_by} onChange={(e) => patch({ approve_by: e.target.value })} />
-                    {post.status === "Para aprovação" && post.approve_by && daysUntil(post.approve_by) < 0 && <span className="chip t-rose">Prazo passou</span>}
-                  </label>
-                )}
-                {NOT_SENT.includes(post.status) ? (
-                  <>
-                    <p className="small muted" style={{ margin: 0 }}>Ainda não foi enviada. O cliente vê esta pré-visualização com o design carregado, a legenda e as hashtags do Briefing, e responde: aprovar, aprovar com alterações ou rejeitar.</p>
-                    <button className="btn primary sm" style={{ alignSelf: "flex-start" }} onClick={sendToClient} disabled={!versions.length && !post.caption}><Send /> Enviar ao cliente</button>
-                    {!versions.length && !post.caption && <span className="tiny muted">Carregue o design ou escreva a legenda antes de enviar.</span>}
-                  </>
-                ) : (
-                  <>
-                    {post.status === "Para aprovação" && (
-                      <div className="row wrap" style={{ gap: 8 }}>
-                        <p className="small muted" style={{ margin: 0, flex: "1 1 200px" }}>À espera da resposta do cliente. Se a resposta chegou por email ou numa reunião, regista-a aqui.</p>
-                        <button className="btn sm" onClick={() => remind([post])}><BellRing /> Lembrar cliente</button>
-                      </div>
-                    )}
-                    <DecisionBox post={post} who="equipa" onDecide={(v, t) => decide(post, v, t)} />
-                    {(post.status === "Alterações pedidas" || post.status === "Rejeitado") && (
-                      <div className="next-step">
-                        <span className="small">Próximo passo: carrega a nova versão ou corrige a legenda e volta a enviar.</span>
-                        <button className="btn sm" onClick={sendToClient}><Send /> Reenviar ao cliente</button>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-              <Conversation
-                title="Comentários"
-                comments={comments}
-                me="equipa"
-                allowInternal
+              {!textOnly && <DesignSlots post={post} versions={versions} net={net} sel={sel} onSel={setSel} onUpload={uploadDesign} onRemove={(v) => remove("versions", v.id)} />}
+              <ClientState post={post} ready={!!versions.length || !!post.caption.trim()} onSend={sendToClient} onRemind={() => remind([post])}
+                onDecide={(v, t) => decide(post, v, t)} onPatch={patch} />
+              <Chat comments={comments} me="equipa" allowInternal
                 about={kind === "carousel" || kind === "story" || kind === "video" ? `${frameName(post.format)} ${sel + 1}` : ""}
-                onSend={(text, internal) => upsert("comments", { id: uid("c_"), post_id: post.id, author: me, role: "equipa", text, ...(internal ? { internal: true } : {}), created_at: new Date().toISOString() })}
-              />
+                onSend={(text, internal) => upsert("comments", { id: uid("c_"), post_id: post.id, author: me, role: "equipa", text, ...(internal ? { internal: true } : {}), created_at: new Date().toISOString() })} />
             </div>
           </div>
         )}

@@ -3,11 +3,11 @@ import { useState } from "react";
 import { CalendarDays, Clock } from "lucide-react";
 import { DecisionBox } from "./decision";
 import { NetSwitch, NetworkPreview, Phone, isDarkPreview } from "./network-preview";
-import { MsgText } from "./brief";
+import { Chat } from "./approval-panel";
 import { creativeKind, frameName } from "@/lib/posts";
 import { PlatformIcon } from "./platform-icon";
 import { StatusChip } from "./ui";
-import { daysUntil, longDate, relTime } from "@/lib/format";
+import { daysUntil, longDate } from "@/lib/format";
 import type { Approval, Brand, Comment, Post, Version } from "@/lib/types";
 
 /**
@@ -20,15 +20,12 @@ export function ClientPostCard({
   onDecide?: (value: Approval, text: string) => void | Promise<void>;
   onComment?: (text: string) => void;
 }) {
-  const [text, setText] = useState("");
   const [sel, setSel] = useState(0);
-  const [pin, setPin] = useState(false);
   const many = creativeKind(post.format) !== "image";
   const about = many ? `${frameName(post.format)} ${sel + 1}` : "";
   const nets = post.platforms.length ? post.platforms : ["Instagram"];
   const [pick, setPick] = useState(nets[0]);
   const net = nets.includes(pick) ? pick : nets[0];
-  const list = [...comments].sort((a, b) => a.created_at.localeCompare(b.created_at));
   const late = post.status === "Para aprovação" && post.approve_by && daysUntil(post.approve_by) < 0;
 
   return (
@@ -54,39 +51,14 @@ export function ClientPostCard({
 
         {canAct && onDecide && post.status !== "Publicado" && (
           <div className="client-decision">
-            <b className="small">A sua resposta</b>
-            <span className="tiny muted">Vale para todas as redes. Se só uma precisar de mudar, diga qual no comentário.</span>
+            <h2 className="ps-sec">A sua resposta</h2>
             <DecisionBox post={post} who="cliente" onDecide={onDecide} />
           </div>
         )}
 
-        <div className="cp-thread">
-          <b className="small">Comentários</b>
-          <div className="thread">
-            {list.length === 0 && <span className="tiny muted">Ainda sem comentários.</span>}
-            {list.map((c) => c.role === "sistema" ? (
-              <div key={c.id} className="msg sys">{c.text}</div>
-            ) : (
-              <div key={c.id} className={`msg ${c.role === "cliente" ? "mine" : ""}`}>
-                <div className="who">{c.author} · {relTime(c.created_at)}</div>
-                <MsgText text={c.text} />
-              </div>
-            ))}
-          </div>
-          {onComment && (
-            <form className="col" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onComment((pin && about ? `[${about}] ` : "") + text.trim()); setText(""); } }}>
-              <div className="row">
-                <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Escreva um comentário" />
-                <button className="btn primary sm" type="submit">Enviar</button>
-              </div>
-              {about && (
-                <label className="row small muted" style={{ gap: 6, cursor: "pointer" }}>
-                  <input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} /> Comentário sobre: {about} (o que está a ver)
-                </label>
-              )}
-            </form>
-          )}
-        </div>
+        {onComment ? (
+          <Chat comments={comments.filter((c) => !c.internal)} me="cliente" about={about} onSend={(t) => onComment(t)} />
+        ) : null}
       </div>
     </article>
   );

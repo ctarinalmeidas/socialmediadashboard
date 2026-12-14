@@ -5,7 +5,6 @@ import { AutoText } from "./brief";
 import { NetLogo, NET_COLOR, PlatformIcon } from "./platform-icon";
 import { CAPTION_RULES, checkCaption, type BrandCheck } from "@/lib/caption-check";
 import { variantOf, withVariant } from "@/lib/posts";
-import { FORMATS } from "@/lib/constants";
 import { dayMonth, weekday } from "@/lib/format";
 import type { Post, Variant } from "@/lib/types";
 
@@ -16,33 +15,30 @@ const MAIN_FORMATS: { v: string; label: string }[] = [
   { v: "Carrossel", label: "Carrossel" },
   { v: "Reel", label: "Reel" },
   { v: "Stories", label: "Story" },
+  { v: "Texto / LinkedIn", label: "Texto" },
 ];
+
+/** Formatos antigos que hoje se escolhem como Reel (vídeo). */
+const AS_REEL = ["Vídeo", "TikTok", "Live"];
 
 /** Redes onde cada formato existe. */
 export function allowedFor(format: string): string[] | null {
   if (format === "Stories") return ["Instagram", "Facebook"];
+  if (format === "Texto / LinkedIn") return ["Facebook", "LinkedIn", "X"];
   return null;
 }
 
 /** Seletor de formato em segmentos, com o fundo branco a deslizar. */
 export function FormatPicker({ value, onChange }: { value: string; onChange: (f: string) => void }) {
-  const idx = MAIN_FORMATS.findIndex((f) => f.v === value);
-  const others = FORMATS.filter((f) => !MAIN_FORMATS.some((m) => m.v === f));
+  const idx = MAIN_FORMATS.findIndex((f) => f.v === (AS_REEL.includes(value) ? "Reel" : value));
   return (
     <div className="fmt-pick">
       <div className="fmt-seg" role="radiogroup" aria-label="Formato">
         <span className="fmt-thumb" aria-hidden style={{ transform: `translateX(${Math.max(idx, 0) * 100}%)`, opacity: idx < 0 ? 0 : 1 }} />
-        {MAIN_FORMATS.map((f) => (
-          <button key={f.v} role="radio" aria-checked={f.v === value} className={f.v === value ? "on" : ""} onClick={() => onChange(f.v)}>{f.label}</button>
+        {MAIN_FORMATS.map((f, k) => (
+          <button key={f.v} role="radio" aria-checked={k === idx} className={k === idx ? "on" : ""} title={f.v === "Reel" ? "Reel ou vídeo" : undefined} onClick={() => onChange(f.v)}>{f.label}</button>
         ))}
       </div>
-      <label className={`fmt-more ${idx < 0 ? "on" : ""}`}>
-        <span>{idx < 0 ? value : "Outro"}</span>
-        <select value={idx < 0 ? value : ""} onChange={(e) => e.target.value && onChange(e.target.value)} aria-label="Outro formato">
-          <option value="">Outro formato</option>
-          {others.map((f) => <option key={f}>{f}</option>)}
-        </select>
-      </label>
     </div>
   );
 }

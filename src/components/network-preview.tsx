@@ -6,7 +6,7 @@ import {
 import { BrandAvatar, Media } from "./ui";
 import { StickerView } from "./story-sticker";
 import { NetLogo, PlatformIcon } from "./platform-icon";
-import { captionFor, creativeKind, slideCopy, variantOf, versionsOf } from "@/lib/posts";
+import { captionFor, creativeKind, isTextPost, slideCopy, variantOf, versionsOf } from "@/lib/posts";
 import { dayMonth } from "@/lib/format";
 import type { Brand, Post, Slide, Version } from "@/lib/types";
 
@@ -163,6 +163,7 @@ export function NetworkPreview({ post, brand, platform, versions, sel: selIn, on
   const when = post.date ? dayMonth(post.date) : "Agora";
   const whenFull = post.date ? `${dayMonth(post.date)}${post.time ? ` às ${post.time}` : ""}` : "Agora";
   const vertical = isDarkPreview(post, platform);
+  const textOnly = isTextPost(post.format);
 
   if (kind === "story" && (platform === "Instagram" || platform === "Facebook")) {
     const go = (k: number) => onSel(Math.max(0, Math.min(items.length - 1, k)));
@@ -217,7 +218,7 @@ export function NetworkPreview({ post, brand, platform, versions, sel: selIn, on
           <MoreHorizontal size={18} className="np-faint" />
         </div>
         <div className="np-text"><Caption text={copy.caption} tags={copy.hashtags} fold={180} more="Ver mais" tagClass="np-fb-tag" /></div>
-        <Swipe items={items} post={post} ratio={v.ratio} sel={i} onSel={onSel} peek={items.length > 1} />
+        {!textOnly && <Swipe items={items} post={post} ratio={v.ratio} sel={i} onSel={onSel} peek={items.length > 1} />}
         <div className="np-actions fb"><span><ThumbsUp /> Gosto</span><span><MessageCircle /> Comentar</span><span><Share2 /> Partilhar</span></div>
       </div>
     );
@@ -236,10 +237,12 @@ export function NetworkPreview({ post, brand, platform, versions, sel: selIn, on
           <MoreHorizontal size={18} className="np-faint" />
         </div>
         <div className="np-text"><Caption text={copy.caption} tags={copy.hashtags} fold={140} more="mais" tagClass="np-li-tag" /></div>
-        <div className="li-doc">
-          <Swipe items={items} post={post} ratio={v.ratio} sel={i} onSel={onSel} />
-          {items.length > 1 && <span className="li-pages">{i + 1} / {items.length}</span>}
-        </div>
+        {!textOnly && (
+          <div className="li-doc">
+            <Swipe items={items} post={post} ratio={v.ratio} sel={i} onSel={onSel} />
+            {items.length > 1 && <span className="li-pages">{i + 1} / {items.length}</span>}
+          </div>
+        )}
         <div className="np-actions"><span><ThumbsUp /> Recomendar</span><span><MessageCircle /> Comentar</span><span><Repeat2 /> Republicar</span><span><Send /> Enviar</span></div>
       </div>
     );
@@ -251,9 +254,9 @@ export function NetworkPreview({ post, brand, platform, versions, sel: selIn, on
       <div className="np np-x">
         <BrandAvatar brand={brand} />
         <div className="col" style={{ gap: 6, minWidth: 0, flex: 1 }}>
-          <div className="x-head"><b>{name}</b><span>@{handle} · {when}</span><span className="spacer" /><MoreHorizontal size={16} /></div>
+          <div className="x-head"><b>{name}</b><span className="x-h">@{handle}</span><span className="x-d">· {when.replace(/ de (\p{L}{3})\p{L}*/u, " $1")}</span><span className="spacer" /><MoreHorizontal size={16} /></div>
           <div className="np-text"><Caption text={copy.caption} tags={copy.hashtags} fold={280} more="Mostrar mais" tagClass="np-x-tag" /></div>
-          {grid.length > 1 ? (
+          {textOnly ? null : grid.length > 1 ? (
             <div className={`x-grid n${grid.length}`}>{grid.map((it, k) => <Face key={it.key} item={it} post={post} ratio="1:1" i={k} />)}</div>
           ) : (
             <div className="x-media"><Face item={items[0]} post={post} ratio={v.ratio} i={0} /></div>

@@ -2516,3 +2516,93 @@ details.fold[open] > summary::after { content: "Esconder"; }
 .stk-in.emoji { flex: 0 0 56px; text-align: center; font-size: 18px; }
 @media (prefers-reduced-motion: reduce) { .stk, .stk-fields { animation: none !important; } }
 @media (max-width: 1100px) { .ps-chrow { margin-left: 0; } }
+
+/* ---------------- Aprovação do cliente: design por slide, estado e comentários ---------------- */
+.ap-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
+.ap-slots.one { grid-template-columns: minmax(0, 200px); }
+.ap-slot { position: relative; border-radius: 12px; overflow: hidden; background: rgba(118,118,128,.06); box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); transition: box-shadow .2s, transform .25s var(--ease); animation: psFade .3s var(--ease) both; }
+.ap-slot.full { background: #fff; }
+.ap-slot.cur { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--ink); }
+.ap-slot.over { box-shadow: inset 0 0 0 2px #0071e3; background: rgba(0,113,227,.06); }
+.ap-slot:hover { transform: translateY(-1px); }
+.ap-empty, .ap-face { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; background: none; cursor: pointer; font: inherit; }
+.ap-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--muted); font-size: 11.5px; font-weight: 500; border: 1px dashed rgba(0,0,0,.16); border-radius: 12px; transition: color .2s, background .2s; }
+.ap-empty:hover:not(:disabled) { color: var(--ink); background: rgba(255,255,255,.7); }
+.ap-media { width: 100%; height: 100%; border-radius: 0; }
+.ap-media img, .ap-media video { width: 100%; height: 100%; object-fit: cover; }
+.ap-tag { position: absolute; left: 6px; top: 6px; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 99px; display: grid; place-items: center; background: rgba(0,0,0,.55); color: #fff; font-size: 10.5px; font-weight: 600; backdrop-filter: blur(6px); pointer-events: none; }
+.ap-acts { position: absolute; right: 6px; top: 6px; display: flex; gap: 4px; opacity: 0; transition: opacity .2s; }
+.ap-slot:hover .ap-acts, .ap-acts:focus-within { opacity: 1; }
+@media (hover: none) { .ap-acts { opacity: 1; } }
+.ap-acts button { width: 22px; height: 22px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(255,255,255,.92); color: var(--ink); cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+.ap-spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(0,0,0,.12); border-top-color: var(--ink); animation: spin .8s linear infinite; }
+.ap-history { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; animation: psFade .3s var(--ease); }
+.ap-old { flex: 0 0 64px; display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--muted); text-decoration: none; }
+.ap-old .ap-media { border-radius: 8px; overflow: hidden; opacity: .8; }
+.ap-old:hover .ap-media { opacity: 1; }
+
+.ap-state { flex-direction: row !important; align-items: center; gap: 10px !important; padding: 11px 13px !important; }
+.ap-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: #c7c7cc; }
+.ap-dot.wait { background: #ff9f0a; box-shadow: 0 0 0 4px rgba(255,159,10,.15); }
+.ap-dot.ok { background: #34c759; box-shadow: 0 0 0 4px rgba(52,199,89,.15); }
+.ap-dot.warn { background: #ffcc00; box-shadow: 0 0 0 4px rgba(255,204,0,.18); }
+.ap-dot.bad { background: #ff3b30; box-shadow: 0 0 0 4px rgba(255,59,48,.13); }
+.ap-st { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ap-st b { font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
+.ap-due { position: relative; align-self: flex-start; font-size: 12px; color: var(--muted); cursor: pointer; border-radius: 5px; }
+.ap-due:hover { color: var(--ink); text-decoration: underline; }
+.ap-due input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 16px; width: 100%; }
+.ap-due input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.ap-state .btn.sm { height: 30px; }
+
+.ap-chat { display: flex; flex-direction: column; gap: 10px; }
+.ap-chat .thread { max-height: 320px; overflow: auto; gap: 6px; padding: 2px; }
+.ap-chat .msg { font-size: 13.5px; line-height: 1.4; padding: 7px 12px; border-radius: 16px; animation: psFade .25s var(--ease) both; }
+.ap-chat .msg.mine { background: #0a84ff; }
+.ap-chat .msg.sys { font-size: 11.5px; }
+.ap-compose { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 6px; border-radius: 99px; background: #fff; box-shadow: 0 0 0 .5px rgba(0,0,0,.12), 0 1px 2px rgba(0,0,0,.04); transition: box-shadow .2s, background .2s; }
+.ap-compose:focus-within { box-shadow: 0 0 0 1.5px rgba(0,113,227,.55); }
+.ap-compose.int { background: #fdf6e7; }
+.ap-compose input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 13.5px; padding: 6px 6px; color: var(--ink); }
+.ap-pill { flex: none; height: 24px; padding: 0 9px; border-radius: 99px; border: 0; background: rgba(118,118,128,.1); color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: background .2s, color .2s; }
+.ap-pill.on { background: rgba(255,196,140,.5); color: #7a4310; }
+.ap-ic { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 0; display: grid; place-items: center; background: none; color: #aeaeb2; cursor: pointer; transition: color .2s, background .2s; }
+.ap-ic:hover { color: var(--ink); }
+.ap-ic.on { color: #a0700f; background: rgba(255,204,0,.18); }
+.ap-send { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 0; display: grid; place-items: center; background: #0a84ff; color: #fff; cursor: pointer; transition: opacity .2s, transform .2s; }
+.ap-send:disabled { opacity: .3; cursor: default; }
+.ap-send:not(:disabled):active { transform: scale(.92); }
+.client-decision { gap: 10px; padding: 14px; border-radius: 16px; border: 0; background: #fff; box-shadow: 0 0 0 .5px rgba(0,0,0,.08), 0 8px 24px -16px rgba(0,0,0,.2); }
+@media (prefers-reduced-motion: reduce) { .ap-slot, .ap-history, .ap-chat .msg { animation: none !important; } }
+.x-head b { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+.x-head .x-h { flex: 0 1 auto; min-width: 0; }
+.x-head .x-d { flex: none; overflow: visible !important; }
+.phone:not(.dark) .phone-screen { padding-bottom: 16px; }
+
+/* Publicação: mais compacta (menos deslocação) e correções das pré-visualizações */
+.ps-tools .fmt-seg, .fmt-seg { grid-template-columns: repeat(5, 72px); }
+.fmt-seg { grid-template-columns: repeat(5, 84px); }
+.fmt-thumb { width: 84px; }
+.ps-tools .fmt-seg { grid-template-columns: repeat(5, 72px); }
+.ps-tools .fmt-thumb { width: 72px; }
+.ps-insp { gap: 12px; }
+.ps-blk { gap: 5px; }
+.ps-row { padding: 6px 12px; }
+.ps-big { font-size: 16px; }
+.ps-refs { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.ps-ref, .ps-refadd { aspect-ratio: 1 / 1; border-radius: 9px; }
+.ps-refnote { font-size: 10px; }
+.ps-cap textarea, textarea.ps-cap { max-height: 7.5em; overflow-y: auto !important; }
+.ps-cap textarea:focus, textarea.ps-cap:focus { max-height: 24em; }
+.ap-slots { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 6px; }
+.ap-slots.one { grid-template-columns: minmax(0, 150px); }
+.x-grid .sf-copy { padding: 10px; justify-content: center; }
+.x-grid .sf-copy b { font-size: 12.5px !important; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.x-grid .sf-copy span { display: none; }
+.np-li .np-actions { margin: 0 8px; }
+.np-li .np-actions span { flex-direction: column; gap: 2px; font-size: 10.5px; padding: 4px 2px; }
+@media (max-width: 900px) { .ps-refs { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+span.ps-cap { max-height: 7.5em; overflow-y: auto; }
+.client-decision .dec-opts { display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 6px; }
+.client-decision .dec-opt { justify-content: center; white-space: nowrap; font-size: 13px; padding-left: 8px; padding-right: 8px; }
+@media (max-width: 520px) { .client-decision .dec-opts { grid-template-columns: 1fr; } }
