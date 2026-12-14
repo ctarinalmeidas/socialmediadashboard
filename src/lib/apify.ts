@@ -193,6 +193,8 @@ export interface MetaAd {
   id: string; account: string; pageName: string; avatar: string; active: boolean; started: string; ended: string;
   platforms: string[]; versions: number; body: string; image: string; video: boolean; linkUrl: string; caption: string;
   title: string; cta: string; format: string; libraryUrl: string;
+  /** Imagens dos cartões (carrossel ou catálogo), a primeira é a mesma de `image`. */
+  gallery?: string[];
 }
 
 const first = (...v: unknown[]) => s(v.find((x) => typeof x === "string" && x.trim() && !x.includes("{{")) ?? "");
@@ -243,6 +245,7 @@ export async function metaAds(account: string, url: string, byName: boolean, lim
       cta: first(snap.ctaText, snap.cta_text, card.ctaText, card.cta_text),
       format: s(snap.display_format || snap.displayFormat),
       libraryUrl: `https://www.facebook.com/ads/library/?id=${id}`,
+      gallery: cards.map((c) => first(c.resizedImageUrl, c.originalImageUrl, c.resized_image_url, c.original_image_url, c.videoPreviewImageUrl, c.video_preview_image_url)).filter(Boolean).slice(0, 6),
     });
   }
   return out;

@@ -7,6 +7,7 @@ import "server-only";
 import { admin } from "./server";
 import { metaAds, publicComments, secondsLeft, type MetaAd, type PublicComment } from "./apify";
 import { syncBrand } from "./social-sync";
+import { persistAdMedia } from "./persist-media";
 
 const id = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const adLibrary = (name: string, country: string) => `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${country || "PT"}&q=${encodeURIComponent(name)}&search_type=keyword_unordered`;
@@ -44,6 +45,7 @@ export async function refreshBrand(brandId: string, opts: { adsPerAccount?: numb
     const res = await Promise.allSettled(batch.map((a) => (a.facebook ? metaAds(a.name, a.facebook, false, opts.adsPerAccount ?? 5) : metaAds(a.name, adLibrary(a.name, brand.country), true, opts.adsPerAccount ?? 5))));
     res.forEach((r, j) => (r.status === "fulfilled" ? ads.push(...r.value) : adErrors.push({ account: batch[j].name, message: r.reason instanceof Error ? r.reason.message : "erro" })));
   }
+  if (ads.length) await persistAdMedia(ads);
   if (list.length && (ads.length || adErrors.length < list.length)) {
     await sb.from("insights").insert({ id: id("in_"), brand_id: brandId, kind: "ads", data: { ads, errors: adErrors, fetched_at: at, auto: true }, sources: ads.map((a) => a.libraryUrl), created_at: at });
   } else if (adErrors.length) errors.push(`Anúncios: ${adErrors[0].message}`);

@@ -3,6 +3,7 @@ import { admin } from "./server";
 import { facebook, facebookPages, instagram, instagramDeep, tiktok } from "./apify";
 import { fbUrl, igHandle, ttHandle } from "./handles";
 import type { Brand, Competitor, CompetitorPost } from "./types";
+import { persistPostMedia } from "./persist-media";
 
 /** Garante que a própria marca tem uma conta acompanhada (kind = "marca"), a partir dos links da ficha. */
 export async function ensureSelf(brand: Brand): Promise<Competitor | null> {
@@ -86,7 +87,14 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
   const uniq = new Map<string, CompetitorPost>();
   for (const r of rows) { const o = uniq.get(r.id); if (!o || (r.views ?? -1) > (o.views ?? -1) || (r.likes ?? -1) > (o.likes ?? -1)) uniq.set(r.id, { ...o, ...r }); }
   rows.length = 0; rows.push(...uniq.values());
-  if (rows.length) await sb.from("competitor_posts").upsert(rows);
+  // Imagens: cópia guardada no painel (as das redes expiram e nem sempre se deixam mostrar noutro site).
+  if (rows.length) {
+    const { data: prev } = await sb.from("competitor_posts").select("id, media_url").in("id", rows.map((r) => r.id));
+    const known = new Map((prev ?? []).map((p) => [p.id as string, p.media_url as string]));
+    const kept = await persistPostMedia(rows, known, opts.deep ? 200 : 80);
+    rows.length = 0; rows.push(...kept);
+    await sb.from("competitor_posts").upsert(rows);
+  }
   const err = errors.join(" · ").slice(0, 300);
   for (const c of list) await sb.from("competitors").update({ ...(updates.get(c.id) ?? {}), synced_at: now, sync_error: updates.has(c.id) ? "" : err }).eq("id", c.id);
 

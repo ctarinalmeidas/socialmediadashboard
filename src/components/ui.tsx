@@ -63,7 +63,7 @@ export function Media({
       className={`art ${className ?? ""}`}
       style={{ ...style, ["--a1" as string]: set[0], ["--a2" as string]: set[1], ["--a3" as string]: set[2] }}
     >
-      {src && (isVideo ? <video src={src} controls={controls} muted playsInline /> : <img src={src} alt="" />)}
+      {src && (isVideo ? <video src={src} controls={controls} muted playsInline /> : <img src={src} alt="" referrerPolicy="no-referrer" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} />)}
       {children}
     </div>
   );

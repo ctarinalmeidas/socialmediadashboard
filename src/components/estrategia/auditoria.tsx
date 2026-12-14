@@ -170,8 +170,14 @@ export function Auditoria({ brand, save, go }: StepProps) {
   };
   useEffect(() => {
     const q = new URLSearchParams(location.search);
-    if (q.get("auto") !== "1" || audit || !links.length || !isLive) return;
-    const u = new URL(location.href); u.searchParams.delete("auto"); history.replaceState(null, "", u);
+    if (q.get("auto") === "1") { const u = new URL(location.href); u.searchParams.delete("auto"); history.replaceState(null, "", u); }
+    if (audit || st.auditSkip || !links.length || !isLive) return;
+    // marca com estratégia já feita: a pessoa escolhe entre auditar contra ela ou dispensar
+    if (q.get("auto") !== "1" && existing.length > 0) return;
+    // sem auditoria ainda: corre sozinha (uma vez por sessão, para não repetir se falhar a meio)
+    const k = `deep-auto-${brand.id}`;
+    if (q.get("auto") !== "1" && sessionStorage.getItem(k)) return;
+    sessionStorage.setItem(k, "1");
     void startDeep();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -288,8 +294,7 @@ export function Auditoria({ brand, save, go }: StepProps) {
           </li>
         </ol>
         <div className="row" style={{ gap: 10 }}>
-          <button className="btn primary" onClick={() => void startDeep()} disabled={autoOn || !links.length}><Sparkles /> {audit ? "Refazer a auditoria completa" : "Fazer a auditoria completa"}</button>
-          {st.auditAt && <span className="tiny muted">Última: {st.auditAt.slice(0, 10)}</span>}
+          <span className="tiny muted">{st.auditAt ? `Auditoria completa feita a ${st.auditAt.slice(0, 10)}. Os dados atualizam-se todas as manhãs.` : links.length ? "A auditoria completa corre sozinha." : "Junte o site e as redes na ficha da marca para a auditoria correr."}</span>
         </div>
       </details>
       <ToolStatus t={t} busyText="A ler o site e as publicações. Demora um a dois minutos." />
