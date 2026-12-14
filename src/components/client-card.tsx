@@ -2,7 +2,9 @@
 import { useState } from "react";
 import { CalendarDays, Clock } from "lucide-react";
 import { DecisionBox } from "./decision";
-import { NetSwitch, NetworkPreview } from "./network-preview";
+import { NetSwitch, NetworkPreview, Phone } from "./network-preview";
+import { MsgText } from "./brief";
+import { creativeKind, frameName } from "@/lib/posts";
 import { PlatformIcon } from "./platform-icon";
 import { StatusChip } from "./ui";
 import { daysUntil, longDate, relTime } from "@/lib/format";
@@ -19,6 +21,10 @@ export function ClientPostCard({
   onComment?: (text: string) => void;
 }) {
   const [text, setText] = useState("");
+  const [sel, setSel] = useState(0);
+  const [pin, setPin] = useState(false);
+  const many = creativeKind(post.format) !== "image";
+  const about = many ? `${frameName(post.format)} ${sel + 1}` : "";
   const nets = post.platforms.length ? post.platforms : ["Instagram"];
   const [pick, setPick] = useState(nets[0]);
   const net = nets.includes(pick) ? pick : nets[0];
@@ -28,8 +34,8 @@ export function ClientPostCard({
   return (
     <article className="client-post">
       <div className="cp-preview">
-        <NetSwitch platforms={nets} value={net} onChange={setPick} />
-        <NetworkPreview post={post} brand={brand} platform={net} versions={versions} />
+        <NetSwitch platforms={nets} value={net} onChange={setPick} label="" />
+        <Phone platform={net}><NetworkPreview post={post} brand={brand} platform={net} versions={versions} sel={sel} onSel={setSel} /></Phone>
       </div>
 
       <div className="cp-side">
@@ -63,14 +69,21 @@ export function ClientPostCard({
             ) : (
               <div key={c.id} className={`msg ${c.role === "cliente" ? "mine" : ""}`}>
                 <div className="who">{c.author} · {relTime(c.created_at)}</div>
-                {c.text}
+                <MsgText text={c.text} />
               </div>
             ))}
           </div>
           {onComment && (
-            <form className="row" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onComment(text.trim()); setText(""); } }}>
-              <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Escreva um comentário" />
-              <button className="btn primary sm" type="submit">Enviar</button>
+            <form className="col" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onComment((pin && about ? `[${about}] ` : "") + text.trim()); setText(""); } }}>
+              <div className="row">
+                <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Escreva um comentário" />
+                <button className="btn primary sm" type="submit">Enviar</button>
+              </div>
+              {about && (
+                <label className="row small muted" style={{ gap: 6, cursor: "pointer" }}>
+                  <input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} /> Comentário sobre: {about} (o que está a ver)
+                </label>
+              )}
             </form>
           )}
         </div>

@@ -45,7 +45,7 @@ export const FORMATS = [
 
 export const VIDEO_FORMATS = ["Reel", "Vídeo", "TikTok", "Stories", "Live"];
 
-export const PLATFORMS = ["Instagram", "Facebook", "TikTok", "LinkedIn", "YouTube", "Pinterest"];
+export const PLATFORMS = ["Instagram", "Facebook", "TikTok", "LinkedIn", "X", "YouTube", "Pinterest"];
 
 export const STATUS_TONE: Record<PostStatus, string> = {
   Ideia: "neutral",
@@ -105,5 +105,7 @@ export function defaultRatio(platform: string, format: string): string {
   if (platform === "YouTube") return format === "Vídeo" ? "16:9" : "9:16";
   if (platform === "Pinterest") return "2:3";
   if (platform === "LinkedIn" && format === "Vídeo") return "16:9";
+  if (platform === "X") return format === "Vídeo" ? "16:9" : "1:1";
+  if (platform === "Facebook" && format === "Carrossel") return "1:1";
   return "4:5";
 }

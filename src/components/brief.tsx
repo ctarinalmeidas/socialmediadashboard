@@ -6,6 +6,7 @@ import { Media, RichLine } from "./ui";
 import { PlatformIcon, FormatIcon } from "./platform-icon";
 import { creativeKind, isVideo, variantOf, withVariant } from "@/lib/posts";
 import { CreativeCopy, PLURAL } from "./creative-copy";
+import { PostCopy } from "./composer";
 import { RATIOS, defaultRatio } from "@/lib/constants";
 import { monthName, parseDate, relTime, uid, weekday } from "@/lib/format";
 import type { Brand, Comment, Post, Project, Variant, Version } from "@/lib/types";
@@ -68,7 +69,7 @@ export function DateChip({ post }: { post: Post }) {
   );
 }
 
-const CAPTION_LIMIT: Record<string, number> = { Instagram: 2200, Facebook: 63206, TikTok: 4000, LinkedIn: 3000, YouTube: 5000, Pinterest: 500 };
+const CAPTION_LIMIT: Record<string, number> = { X: 280, Instagram: 2200, Facebook: 63206, TikTok: 4000, LinkedIn: 3000, YouTube: 5000, Pinterest: 500 };
 
 /** Legenda da rede escolhida. Por defeito é a mesma em todas as redes; pode ter uma versão só para esta rede. */
 export function CaptionEditor({ post, net, editable, onPatch, assist, rules }: { post: Post; net: string; editable: boolean; onPatch: (p: Partial<Post>) => void; rules?: BrandCheck; assist?: (current: string, apply: (caption: string, hashtags: string) => void) => React.ReactNode }) {
@@ -200,94 +201,110 @@ export function References({ post, editable, onPatch, upload }: { post: Post; ed
   );
 }
 
-/** O briefing completo. À esquerda o que inspira (referências e legenda), à direita o guia para o designer. */
-export function Brief({ post, brand, editable, onPatch, upload, net, assist }: { post: Post; brand?: Brand; editable: boolean; onPatch: (p: Partial<Post>) => void; upload?: (f: File) => Promise<string>; net?: string; assist?: (net: string, current: string, apply: (caption: string, hashtags: string) => void) => React.ReactNode }) {
-  const video = isVideo(post);
-  const platforms = post.platforms.length ? post.platforms : [];
+/** Tamanho de cada rede, com a proporção desenhada e notas só para uma rede quando se pedem. */
+function Sizes({ post, editable, onPatch, cur }: { post: Post; editable: boolean; onPatch: (p: Partial<Post>) => void; cur: string }) {
+  const platforms = post.platforms;
+  const [noteOpen, setNoteOpen] = useState("");
+  if (!platforms.length) return <p className="small muted">Escolhe os canais no topo para ver os tamanhos.</p>;
+  return (
+    <>
+      <div className="sizes">
+        {platforms.map((pl) => {
+          const v = variantOf(post, pl);
+          const size = RATIOS.find((r) => r.v === v.ratio)?.size ?? "";
+          return (
+            <span key={pl} className={`size-pill ${pl === cur && platforms.length > 1 ? "cur" : ""}`}>
+              <PlatformIcon name={pl} size={14} /> <b>{pl}</b>
+              <RatioBox ratio={v.ratio} size={14} />
+              {editable ? (
+                <select value={v.ratio} aria-label={`Tamanho para ${pl}`} onChange={(e) => onPatch({ variants: withVariant(post, pl, { ratio: e.target.value }) })}>
+                  {RATIOS.map((r) => <option key={r.v} value={r.v}>{r.v} · {r.size}</option>)}
+                </select>
+              ) : (
+                <span className="muted">{v.ratio} · {size}</span>
+              )}
+            </span>
+          );
+        })}
+      </div>
+      <div className="size-notes">
+        {platforms.map((pl) => {
+          const v = variantOf(post, pl);
+          if (!v.note && !(editable && noteOpen === pl)) return null;
+          return (
+            <div key={pl} className="size-note">
+              <span className="pl"><PlatformIcon name={pl} size={13} /> {pl}</span>
+              <AutoText value={v.note} editable={editable} placeholder="Ex.: logótipo mais pequeno, sem texto no terço de cima" label={`Nota para ${pl}`}
+                onCommit={(note) => { onPatch({ variants: withVariant(post, pl, { note }) }); setNoteOpen(""); }} />
+            </div>
+          );
+        })}
+        {editable && platforms.length > 1 && platforms.filter((pl) => !variantOf(post, pl).note && noteOpen !== pl).map((pl) => (
+          <button key={pl} className="btn ghost sm" onClick={() => setNoteOpen(pl)}><Plus size={13} /> Nota só para {pl}</button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+const CREATIVE_TITLE: Record<string, string> = { image: "Texto na imagem", carousel: "Texto dos slides", video: "Texto no vídeo", story: "Texto dos frames" };
+
+/** O texto que vai dentro do criativo (imagem, slides, cenas ou frames), separado da legenda. */
+export function CreativeCard({ post, editable, onPatch, net, sel, onSel, compact }: {
+  post: Post; editable: boolean; onPatch: (p: Partial<Post>) => void; net?: string; sel?: number; onSel?: (i: number) => void; compact?: boolean;
+}) {
+  const kind = creativeKind(post.format);
+  const platforms = post.platforms;
   const cur = net && platforms.includes(net) ? net : platforms[0] ?? "Instagram";
   const main = variantOf(post, cur).ratio || defaultRatio(cur, post.format);
-  const [noteOpen, setNoteOpen] = useState("");
   return (
-    <div className="card pad">
-      <div className="brief-grid">
-        <div className="col" style={{ gap: 18 }}>
-          <References post={post} editable={editable} onPatch={onPatch} upload={upload} />
-          <CaptionEditor post={post} net={cur} editable={editable} onPatch={onPatch} rules={brandCheck(brand)} assist={assist ? (c, a) => assist(cur, c, a) : undefined} />
+    <section className="cmp-card creative">
+      <header className="cmp-head">
+        <span className="cmp-icon art-ic" aria-hidden><FormatIcon format={post.format} /></span>
+        <div className="col" style={{ gap: 0 }}>
+          <h2>{CREATIVE_TITLE[kind]}</h2>
+          <span className="small muted">Vai dentro do design{post.slides.length > 1 ? ` · ${post.slides.length} ${PLURAL[kind]}` : ""}</span>
         </div>
-        <div className="col brief-guide">
-          <section>
-            <div className="guide-head"><span className="step">1</span><h2>A ideia</h2></div>
-            <div className="idea">
-              <AutoText value={post.concept} editable={editable} placeholder="O conceito em duas frases: o que se vê e porquê." onCommit={(concept) => onPatch({ concept })} className="idea-text" />
-            </div>
-            <div className="idea-meta">
-              <div><span className="lbl">Objetivo</span><AutoText value={post.objective} editable={editable} placeholder="Para que serve esta publicação" onCommit={(objective) => onPatch({ objective })} /></div>
-              <div><span className="lbl">Como medimos</span><AutoText value={post.kpi} editable={editable} placeholder="Guardados, partilhas, cliques…" onCommit={(kpi) => onPatch({ kpi })} /></div>
-            </div>
-          </section>
-
-          <section>
-            <div className="guide-head"><span className="step">2</span><h2>Formato e tamanhos</h2><span className="spacer" /><span className="small muted"><FormatIcon format={post.format} /> {post.format}</span></div>
-            {platforms.length === 0 ? (
-              <p className="small muted">Escolhe as redes no topo da página para ver os tamanhos.</p>
-            ) : (
-              <>
-                <div className="sizes">
-                  {platforms.map((pl) => {
-                    const v = variantOf(post, pl);
-                    const size = RATIOS.find((r) => r.v === v.ratio)?.size ?? "";
-                    return (
-                      <span key={pl} className={`size-pill ${pl === cur && platforms.length > 1 ? "cur" : ""}`}>
-                        <PlatformIcon name={pl} size={14} /> <b>{pl}</b>
-                        <RatioBox ratio={v.ratio} size={14} />
-                        {editable ? (
-                          <select value={v.ratio} aria-label={`Tamanho para ${pl}`} onChange={(e) => onPatch({ variants: withVariant(post, pl, { ratio: e.target.value }) })}>
-                            {RATIOS.map((r) => <option key={r.v} value={r.v}>{r.v} · {r.size}</option>)}
-                          </select>
-                        ) : (
-                          <span className="muted">{v.ratio} · {size}</span>
-                        )}
-                      </span>
-                    );
-                  })}
-                </div>
-                <div className="size-notes">
-                  {platforms.map((pl) => {
-                    const v = variantOf(post, pl);
-                    if (!v.note && !(editable && noteOpen === pl)) return null;
-                    return (
-                      <div key={pl} className="size-note">
-                        <span className="pl"><PlatformIcon name={pl} size={13} /> {pl}</span>
-                        <AutoText value={v.note} editable={editable} placeholder="Ex.: logótipo mais pequeno, sem texto no terço de cima" label={`Nota para ${pl}`}
-                          onCommit={(note) => { onPatch({ variants: withVariant(post, pl, { note }) }); setNoteOpen(""); }} />
-                      </div>
-                    );
-                  })}
-                  {editable && platforms.filter((pl) => !variantOf(post, pl).note && noteOpen !== pl).map((pl) => (
-                    <button key={pl} className="btn ghost sm" onClick={() => setNoteOpen(pl)}><Plus size={13} /> Nota só para {pl}</button>
-                  ))}
-                </div>
-              </>
-            )}
-          </section>
-
-          <section>
-            <div className="guide-head">
-              <span className="step">3</span><h2>Copy do criativo</h2>
-              <span className="spacer" />
-              {post.slides.length > 1 && <span className="small muted">{post.slides.length} {PLURAL[creativeKind(post.format)]}</span>}
-            </div>
-            <CreativeCopy post={post} editable={editable} onPatch={onPatch} ratio={main} />
-            {(creativeKind(post.format) === "video" || post.script) && (editable || post.script) && (
-              <div className="spec" style={{ marginTop: 14 }}>
-                <span className="lbl">Notas gerais do vídeo</span>
-                <AutoText value={post.script} editable={editable} placeholder="Som, ritmo, música, legendas no ecrã" onCommit={(script) => onPatch({ script })} />
-              </div>
-            )}
-          </section>
-          {brand && <BrandGuide brand={brand} pillar={post.pillar} />}
+      </header>
+      <CreativeCopy post={post} editable={editable} onPatch={onPatch} ratio={main} sel={sel} onSel={onSel} compact={compact} />
+      {(kind === "video" || post.script) && (editable || post.script) && (
+        <div className="spec">
+          <span className="lbl">Notas gerais do vídeo</span>
+          <AutoText value={post.script} editable={editable} placeholder="Som, ritmo, música, legendas no ecrã" onCommit={(script) => onPatch({ script })} />
         </div>
+      )}
+      <div className="cmp-sub">
+        <span className="tags-lbl">Tamanhos</span>
+        <Sizes post={post} editable={editable} onPatch={onPatch} cur={cur} />
       </div>
+    </section>
+  );
+}
+
+/** Para que serve, como se mede, referências visuais e o guia da marca. */
+export function IdeaCard({ post, brand, editable, onPatch, upload }: { post: Post; brand?: Brand | null; editable: boolean; onPatch: (p: Partial<Post>) => void; upload?: (f: File) => Promise<string> }) {
+  return (
+    <section className="cmp-card">
+      <header className="cmp-head"><h2>Objetivo e referências</h2></header>
+      <div className="idea-meta">
+        <div><span className="lbl">Objetivo</span><AutoText value={post.objective} editable={editable} placeholder="Para que serve esta publicação" onCommit={(objective) => onPatch({ objective })} /></div>
+        <div><span className="lbl">Como medimos</span><AutoText value={post.kpi} editable={editable} placeholder="Guardados, partilhas, cliques…" onCommit={(kpi) => onPatch({ kpi })} /></div>
+      </div>
+      <References post={post} editable={editable} onPatch={onPatch} upload={upload} />
+      {brand && <BrandGuide brand={brand} pillar={post.pillar} />}
+    </section>
+  );
+}
+
+/** O briefing completo, só de leitura ou editável: legenda, texto no criativo e objetivo. Usado no link de design e vídeo. */
+export function Brief({ post, brand, editable, onPatch, upload, net }: { post: Post; brand?: Brand; editable: boolean; onPatch: (p: Partial<Post>) => void; upload?: (f: File) => Promise<string>; net?: string }) {
+  const platforms = post.platforms.length ? post.platforms : ["Instagram"];
+  const cur = net && platforms.includes(net) ? net : platforms[0];
+  return (
+    <div className="cmp-stack">
+      <CreativeCard post={post} editable={editable} onPatch={onPatch} net={cur} />
+      <PostCopy post={post} net={cur} editable={editable} onPatch={onPatch} rules={brandCheck(brand)} />
+      <IdeaCard post={post} brand={brand} editable={editable} onPatch={onPatch} upload={upload} />
     </div>
   );
 }
@@ -409,11 +426,19 @@ export function VersionsPanel({
   );
 }
 
+/** Texto de um comentário; "[Slide 2] …" aparece como etiqueta. */
+export function MsgText({ text }: { text: string }) {
+  const m = text.match(/^\[([^\]]{1,30})\]\s*([\s\S]*)$/);
+  if (!m) return <>{text}</>;
+  return <><span className="msg-tag">{m[1]}</span> {m[2]}</>;
+}
+
 const ROLE_NAME: Record<string, string> = { cliente: "cliente", criativo: "design e vídeo" };
 
-export function Conversation({ comments, me, onSend, title = "Conversa", allowInternal = false }: { comments: Comment[]; me: Comment["role"]; onSend: (text: string, internal: boolean) => void; title?: string; allowInternal?: boolean }) {
+export function Conversation({ comments, me, onSend, title = "Conversa", allowInternal = false, about = "" }: { comments: Comment[]; me: Comment["role"]; onSend: (text: string, internal: boolean) => void; title?: string; allowInternal?: boolean; about?: string }) {
   const [text, setText] = useState("");
   const [internal, setInternal] = useState(false);
+  const [pin, setPin] = useState(false);
   const list = [...comments].sort((a, b) => a.created_at.localeCompare(b.created_at));
   return (
     <div className="card pad col" style={{ gap: 12 }}>
@@ -423,11 +448,16 @@ export function Conversation({ comments, me, onSend, title = "Conversa", allowIn
         {list.map((c) => (
           <div key={c.id} className={`msg ${c.role === "sistema" ? "sys" : c.role === me ? "mine" : ""} ${c.internal ? "internal" : ""}`}>
             {c.role !== "sistema" && <div className="who">{c.author}{ROLE_NAME[c.role] ? ` (${ROLE_NAME[c.role]})` : ""} · {relTime(c.created_at)}{c.internal && <span className="int-tag">Só equipa</span>}</div>}
-            {c.text}
+            <MsgText text={c.text} />
           </div>
         ))}
       </div>
-      <form className="col" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend(text.trim(), allowInternal && internal); setText(""); } }}>
+      <form className="col" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend((pin && about ? `[${about}] ` : "") + text.trim(), allowInternal && internal); setText(""); } }}>
+        {about && (
+          <label className="row small muted" style={{ gap: 6, cursor: "pointer" }}>
+            <input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} /> Comentário sobre: {about} (o que está na pré-visualização)
+          </label>
+        )}
         <div className="row">
           <label className="sr-only" htmlFor={`msg-${me}`}>Mensagem</label>
           <input id={`msg-${me}`} className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder={internal ? "Nota só para a equipa" : "Escreve uma mensagem"} />
@@ -464,7 +494,7 @@ function BrandGuide({ brand, pillar }: { brand: Brand; pillar: string }) {
   if (!d?.description && !tone.length && !avoid.length) return null;
   return (
     <section>
-      <div className="guide-head"><span className="step">4</span><h2>Tom e pilar</h2></div>
+      <span className="tags-lbl">Tom e pilar</span>
       <div className="col small" style={{ gap: 6 }}>
         {pillar && <span><b>{pillar}</b>{d?.share != null ? ` · ${d.share}% do calendário` : ""}{d?.description ? `: ${d.description}` : ""}</span>}
         {tone.length > 0 && <span><b>Tom:</b> {tone.join(", ")}.</span>}
