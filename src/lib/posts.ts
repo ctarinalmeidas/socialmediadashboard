@@ -1,5 +1,6 @@
 import { VIDEO_FORMATS, defaultRatio } from "./constants";
 import type { Post, Slide, Variant, Version } from "./types";
+import { stickerLine } from "./stickers";
 
 export function versionsOf(post: Post, versions: Version[]): Version[] {
   return versions.filter((v) => v.post_id === post.id).sort((a, b) => b.n - a.n);
@@ -34,7 +35,7 @@ export function frameName(format: string): string {
 }
 
 /** Título e texto de um slide. Os antigos só tinham `text`, com o título entre ** **. */
-export function slideCopy(s: Slide): Required<Omit<Slide, "id" | "text">> {
+export function slideCopy(s: Slide): Required<Omit<Slide, "id" | "text" | "stickerKind" | "stickerOpts">> {
   let title = s.title ?? "";
   let body = s.body ?? "";
   if (s.title === undefined && s.body === undefined) {
@@ -78,7 +79,7 @@ export function briefText(post: Post, brandName: string): string {
     post.spec && `Formato: ${post.spec}`,
     ...post.slides.map((s, i) => {
       const c = slideCopy(s);
-      return [`${frameName(post.format)} ${i + 1}${c.time ? ` (${c.time})` : ""}: ${[c.title, c.body].filter(Boolean).join(". ")}`, c.visual && `  Indicações: ${c.visual}`, c.voice && `  Voz off: ${c.voice}`, c.sticker && `  Sticker: ${c.sticker}`].filter(Boolean).join("\n");
+      return [`${frameName(post.format)} ${i + 1}${c.time ? ` (${c.time})` : ""}: ${[c.title, c.body].filter(Boolean).join(". ")}`, c.visual && `  Indicações: ${c.visual}`, c.voice && `  Voz off: ${c.voice}`, stickerLine(s) && `  Sticker: ${stickerLine(s)}`].filter(Boolean).join("\n");
     }),
     post.script && `Guião:\n${post.script}`,
     post.moodboard_note && `Moodboard: ${post.moodboard_note}`,

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { CalendarDays, Clock } from "lucide-react";
 import { DecisionBox } from "./decision";
-import { NetSwitch, NetworkPreview, Phone } from "./network-preview";
+import { NetSwitch, NetworkPreview, Phone, isDarkPreview } from "./network-preview";
 import { MsgText } from "./brief";
 import { creativeKind, frameName } from "@/lib/posts";
 import { PlatformIcon } from "./platform-icon";
@@ -35,7 +35,7 @@ export function ClientPostCard({
     <article className="client-post">
       <div className="cp-preview">
         <NetSwitch platforms={nets} value={net} onChange={setPick} label="" />
-        <Phone platform={net}><NetworkPreview post={post} brand={brand} platform={net} versions={versions} sel={sel} onSel={setSel} /></Phone>
+        <Phone platform={net} dark={isDarkPreview(post, net)}><NetworkPreview post={post} brand={brand} platform={net} versions={versions} sel={sel} onSel={setSel} /></Phone>
       </div>
 
       <div className="cp-side">

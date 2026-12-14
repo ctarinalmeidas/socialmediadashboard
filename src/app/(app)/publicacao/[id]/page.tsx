@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { BellRing, CalendarDays, ChevronLeft, Copy, CopyPlus, Download, MoreHorizontal, Send, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { AutoText, Conversation, Properties, VersionsPanel } from "@/components/brief";
-import { NetworkPreview, Phone, itemsFor } from "@/components/network-preview";
+import { NetworkPreview, Phone, isDarkPreview, itemsFor } from "@/components/network-preview";
 import { FormatPicker, allowedFor } from "@/components/composer";
 import { CaptionGroup, ChannelStrip, WhenChips, GoalGroup, NetImage, SlideInspector, VisualRefs } from "@/components/studio";
 import { exportPDF, exportPNG } from "@/lib/export-post";
@@ -155,7 +155,7 @@ export default function PostPage() {
   };
   const preview = (
     <div className="ps-phone" key={net + post.format}>
-      <Phone platform={net}>
+      <Phone platform={net} dark={isDarkPreview(post, net)}>
         <NetworkPreview post={post} brand={brand} platform={net} versions={versions} sel={sel} onSel={setSel} />
       </Phone>
     </div>
@@ -197,7 +197,6 @@ export default function PostPage() {
                 {INTENTS.map((i) => <option key={i} value={i}>{INTENT_LABEL[i]}</option>)}
               </select>
             </label>
-            <button className={`pill-field quiet ${post.reactive ? "on" : ""}`} aria-pressed={!!post.reactive} onClick={() => patch({ reactive: !post.reactive })} title="Lugar guardado para tendências e momentos">{post.reactive ? "Reativo" : "Planeado"}</button>
           </div>
           <AutoText value={post.title} editable placeholder="Título" className="title-input" onCommit={(title) => patch({ title })} />
           {post.origin_id && db.posts.some((x) => x.id === post.origin_id) && <Link className="tiny muted linklike" href={`/publicacao/${post.origin_id}`}>Reaproveitada de “{db.posts.find((x) => x.id === post.origin_id)!.title}”</Link>}
