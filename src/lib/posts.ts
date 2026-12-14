@@ -22,6 +22,9 @@ export function coverOf(post: Post, versions: Version[]): { url: string; kind: V
 export type CreativeKind = "image" | "carousel" | "video" | "story";
 
 /** Que tipo de criativo é, a partir do formato. */
+/** Publicação só de texto (Facebook, LinkedIn, X): sem design nem slides. */
+export const isTextPost = (format: string) => format === "Texto / LinkedIn" || format === "Texto";
+
 export function creativeKind(format: string): CreativeKind {
   if (format === "Carrossel") return "carousel";
   if (format === "Stories") return "story";
