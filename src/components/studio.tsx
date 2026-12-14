@@ -1,52 +1,75 @@
 "use client";
-import { useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Plus, Trash2, X as Close } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Hash, Plus, Sparkles, Trash2, X as Close } from "lucide-react";
+import { useStore } from "@/lib/store";
+import { useTool } from "@/lib/use-tool";
+import { ToolStatus } from "./tool-ui";
 import { AutoText } from "./brief";
 import { Media } from "./ui";
 import { NetLogo, NET_COLOR } from "./platform-icon";
 import { allowedFor } from "./composer";
 import { baseNet, creativeKind, frameName, patchSlide, slideCopy, variantOf, withVariant } from "@/lib/posts";
 import { RATIOS } from "@/lib/constants";
-import { uid } from "@/lib/format";
+import { dayMonth, uid, weekday } from "@/lib/format";
 import type { Post, Slide, Variant } from "@/lib/types";
 
 const MAIN_NETS = ["Instagram", "Facebook", "TikTok", "LinkedIn", "X"];
 const LIMIT: Record<string, number> = { Instagram: 2200, Facebook: 63206, TikTok: 4000, LinkedIn: 3000, X: 280, YouTube: 5000, Pinterest: 500 };
 
+/** Dia e hora em duas pílulas compactas, com os seletores nativos por baixo. */
+export function WhenChips({ date, time, onChange }: { date: string; time: string; onChange: (p: { date?: string; time?: string }) => void }) {
+  return (
+    <div className="ps-when">
+      <label className="ps-chip">
+        <CalendarDays size={15} aria-hidden />
+        <span>{date ? `${weekday(date).slice(0, 3)}, ${dayMonth(date)}` : "Dia"}</span>
+        <input type="date" value={date} onChange={(e) => onChange({ date: e.target.value })} aria-label="Dia da publicação" />
+      </label>
+      <label className="ps-chip">
+        <Clock size={15} aria-hidden />
+        <span>{time || "Hora"}</span>
+        <input type="time" value={time} onChange={(e) => onChange({ time: e.target.value })} aria-label="Hora da publicação" />
+      </label>
+    </div>
+  );
+}
+
 /**
- * Canais com o logótipo de cada rede. Carregar num canal apagado junta-o e abre-o; num canal já escolhido, abre-o
- * para ver e editar; no canal aberto (que não seja o único), retira-o.
+ * Canais com o logótipo de cada rede. Carregar num canal abre-o no feed (e junta-o, se ainda não estava).
+ * "Retirar" ao lado do nome tira o canal aberto da publicação.
  */
 export function ChannelStrip({ post, net, onNet, onPatch }: { post: Post; net: string; onNet: (n: string) => void; onPatch: (p: Partial<Post>) => void }) {
   const allowed = allowedFor(post.format);
   const list = [...MAIN_NETS, ...post.platforms.filter((v) => !MAIN_NETS.includes(v))];
-  const click = (n: string, on: boolean) => {
-    if (!on) { onPatch({ platforms: [...post.platforms.filter((x) => !allowed || allowed.includes(x)), n] }); onNet(n); return; }
-    if (n !== net) { onNet(n); return; }
-    if (post.platforms.length > 1) {
-      const rest = post.platforms.filter((x) => x !== n);
-      onPatch({ platforms: rest });
-      onNet(rest.includes("Instagram") ? "Instagram" : rest[0]);
-    }
+  const open = (n: string, on: boolean) => {
+    if (!on) onPatch({ platforms: [...post.platforms.filter((x) => !allowed || allowed.includes(x)), n] });
+    onNet(n);
+  };
+  const drop = () => {
+    const rest = post.platforms.filter((x) => x !== net);
+    onPatch({ platforms: rest });
+    onNet(rest.includes("Instagram") ? "Instagram" : rest[0]);
   };
   return (
-    <div className="ps-chans" role="group" aria-label="Canais">
-      {list.map((n) => {
-        const ok = !allowed || allowed.includes(n);
-        const on = ok && post.platforms.includes(n);
-        const cur = on && n === net;
-        const v = variantOf(post, n);
-        return (
-          <button key={n} className={`ps-ch ${on ? "on" : ""} ${cur ? "cur" : ""}`} style={{ ["--c" as string]: NET_COLOR[n] ?? "#1d1d1f" }}
-            aria-pressed={cur} aria-label={cur && post.platforms.length > 1 ? `${n}, carregar para retirar` : n} disabled={!ok}
-            title={!ok ? `${n} não tem este formato` : cur && post.platforms.length > 1 ? `Retirar ${n}` : n}
-            onClick={() => click(n, on)}>
-            <NetLogo name={n} size={n === "X" ? 15 : 18} />
-            {on && (v.own || v.ownImg) && <span className="ps-diff" aria-label="com alterações" />}
-          </button>
-        );
-      })}
-      <span className="ps-chname">{net}</span>
+    <div className="ps-chans">
+      <div className="ps-chrow" role="group" aria-label="Canais">
+        {list.map((n) => {
+          const ok = !allowed || allowed.includes(n);
+          const on = ok && post.platforms.includes(n);
+          const cur = on && n === net;
+          const v = variantOf(post, n);
+          return (
+            <button key={n} className={`ps-ch ${on ? "on" : ""} ${cur ? "cur" : ""}`} data-net={n} style={{ ["--c" as string]: NET_COLOR[n] ?? "#1d1d1f" }}
+              aria-pressed={cur} aria-label={on ? n : `Juntar ${n}`} disabled={!ok} title={!ok ? `${n} não tem este formato` : on ? n : `Juntar ${n}`}
+              onClick={() => open(n, on)}>
+              <NetLogo name={n} size={n === "X" ? 14 : 17} />
+              {on && (v.own || v.ownImg) && <span className="ps-diff" aria-label="com alterações" />}
+            </button>
+          );
+        })}
+      </div>
+      <span className="ps-chname" key={net}>{net}</span>
+      {post.platforms.length > 1 && post.platforms.includes(net) && <button className="ps-link" onClick={drop}>Retirar</button>}
     </div>
   );
 }
@@ -125,6 +148,7 @@ export function SlideInspector({ post, onPatch, sel, onSel }: { post: Post; onPa
 export function VisualRefs({ post, onPatch, upload }: { post: Post; onPatch: (p: Partial<Post>) => void; upload?: (f: File) => Promise<string> }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const many = ["carousel", "story"].includes(creativeKind(post.format));
   const add = async (files: FileList | null) => {
     if (!files || !upload) return;
     setBusy(true);
@@ -141,6 +165,7 @@ export function VisualRefs({ post, onPatch, upload }: { post: Post; onPatch: (p:
       <div className="ps-refs">
         {post.refs.map((r, k) => (
           <Media key={r.id} url={r.url} seed={post.id + k} className="ps-ref">
+            {many && <span className="ps-refn" title={`Capa do ${frameName(post.format).toLowerCase()} ${k + 1}`}>{k + 1}</span>}
             <div className="ps-refnote">
               <AutoText value={r.note} editable placeholder="Nota" label="Nota da referência"
                 onCommit={(note) => onPatch({ refs: post.refs.map((x) => (x.id === r.id ? { ...x, note } : x)) })} />
@@ -163,7 +188,7 @@ export function GoalGroup({ post, onPatch }: { post: Post; onPatch: (p: Partial<
     <section className="ps-blk">
       <h2 className="ps-sec">Objetivo</h2>
       <div className="ps-grp">
-        <div className="ps-row"><AutoText value={post.objective} editable placeholder="Para que serve esta publicação" label="Objetivo" className="ps-rv" onCommit={(objective) => onPatch({ objective })} /></div>
+        <div className="ps-row"><span className="ps-rl">Para que serve</span><AutoText value={post.objective} editable placeholder="Para que serve esta publicação" label="Objetivo" className="ps-rv" onCommit={(objective) => onPatch({ objective })} /></div>
         <div className="ps-row"><span className="ps-rl">Como medimos</span><AutoText value={post.kpi} editable placeholder="Guardados, partilhas, cliques…" label="Como medimos" className="ps-rv" onCommit={(kpi) => onPatch({ kpi })} /></div>
       </div>
     </section>
@@ -171,8 +196,70 @@ export function GoalGroup({ post, onPatch }: { post: Post; onPatch: (p: Partial<
 }
 
 const splitTags = (s: string) => (s.match(/#?[\p{L}\p{N}_]+/gu) ?? []).map((t) => (t.startsWith("#") ? t : "#" + t));
+const tagsIn = (s: string) => (s.match(/#[\p{L}\p{N}_]+/gu) ?? []);
 
-function TagChips({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
+/** Hashtags da marca e dos concorrentes, por número de vezes que aparecem. */
+function useTagCounts(brandId: string) {
+  const { db } = useStore();
+  return useMemo(() => {
+    const count = (texts: string[]) => {
+      const m = new Map<string, { tag: string; n: number }>();
+      for (const t of texts) for (const tag of new Set(tagsIn(t).map((x) => x.toLowerCase()))) {
+        const cur = m.get(tag);
+        m.set(tag, { tag: cur?.tag ?? tagsIn(t).find((x) => x.toLowerCase() === tag)!, n: (cur?.n ?? 0) + 1 });
+      }
+      return [...m.values()].sort((a, b) => b.n - a.n).slice(0, 12);
+    };
+    const pub = db.competitor_posts.filter((p) => p.brand_id === brandId);
+    const own = [
+      ...pub.filter((p) => p.competitor_id === `self-${brandId}`).map((p) => p.caption),
+      ...db.posts.filter((p) => p.brand_id === brandId).map((p) => `${p.hashtags} ${(p.variants ?? []).map((v) => v.hashtags).join(" ")}`),
+    ];
+    const rivals = pub.filter((p) => p.competitor_id !== `self-${brandId}`).map((p) => p.caption);
+    return { own: count(own), rivals: count(rivals) };
+  }, [db.competitor_posts, db.posts, brandId]);
+}
+
+function HashtagPicker({ post, net, current, onAdd }: { post: Post; net: string; current: string[]; onAdd: (tag: string) => void }) {
+  const { brandOf } = useStore();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const counts = useTagCounts(post.brand_id);
+  const ai = useTool<{ tags: { tag: string; why: string }[] }>("hashtags");
+  useEffect(() => {
+    if (!open) return;
+    const fn = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", fn); window.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", fn); window.removeEventListener("keydown", esc); };
+  }, [open]);
+  const ask = () => ai.run({ brand: brandOf(post.brand_id), platform: net, title: post.title, format: post.format, pillar: post.pillar, slides: post.slides.map((s) => s.text).join(" | "), caption: post.caption, current: current.join(" ") });
+  const toggle = () => { const o = !open; setOpen(o); if (o && !ai.data && !ai.busy) ask(); };
+  const has = (t: string) => current.some((x) => x.toLowerCase() === t.toLowerCase());
+  const chip = (t: string, hint?: string) => (
+    <button key={t} className={`ps-sug ${has(t) ? "on" : ""}`} disabled={has(t)} onClick={() => onAdd(t)} title={hint}>
+      {has(t) ? <Check size={11} /> : <Plus size={11} />} {t}{hint && <span className="ps-sugn">{hint}</span>}
+    </button>
+  );
+  return (
+    <div className="ps-hp" ref={ref}>
+      <button className={`ps-hbtn ${open ? "on" : ""}`} onClick={toggle} aria-expanded={open} aria-label="Sugestões de hashtags"><Hash size={14} /> Sugestões</button>
+      {open && (
+        <div className="ps-pop" role="dialog" aria-label="Sugestões de hashtags">
+          {counts.own.length > 0 && <div className="ps-popsec"><span className="ps-rl">Mais usadas pela marca</span><div className="ps-sugs">{counts.own.map((c) => chip(c.tag, `${c.n}×`))}</div></div>}
+          {counts.rivals.length > 0 && <div className="ps-popsec"><span className="ps-rl">Mais usadas pelos concorrentes</span><div className="ps-sugs">{counts.rivals.map((c) => chip(c.tag, `${c.n}×`))}</div></div>}
+          <div className="ps-popsec">
+            <span className="ps-rl">Relacionadas com o tema</span>
+            {ai.data ? <div className="ps-sugs">{ai.data.tags.map((t) => chip(t.tag.startsWith("#") ? t.tag : "#" + t.tag))}</div> : <ToolStatus t={ai} />}
+            {ai.busy && <span className="tiny muted">A procurar hashtags…</span>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TagChips({ value, onCommit, extra }: { value: string; onCommit: (v: string) => void; extra?: React.ReactNode }) {
   const tags = splitTags(value);
   const [draft, setDraft] = useState("");
   const add = () => {
@@ -186,19 +273,20 @@ function TagChips({ value, onCommit }: { value: string; onCommit: (v: string) =>
       {tags.map((t) => (
         <span key={t} className="ps-tag">{t}<button aria-label={`Remover ${t}`} onClick={() => onCommit(tags.filter((x) => x !== t).join(" "))}><Close size={10} /></button></span>
       ))}
-      <input value={draft} placeholder={tags.length ? "+" : "#hashtag"} aria-label="Acrescentar hashtag" size={Math.max(4, draft.length + 1)}
+      <input value={draft} placeholder={tags.length ? "" : "#hashtag"} aria-label="Escrever hashtag" size={Math.max(6, draft.length + 1)}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" || e.key === " " || e.key === ",") { e.preventDefault(); add(); } if (e.key === "Backspace" && !draft && tags.length) onCommit(tags.slice(0, -1).join(" ")); }}
         onBlur={add} />
+      {extra}
     </div>
   );
 }
 
-/** Legenda e hashtags. A rede base escreve o texto de todos; noutra rede pode alterar-se só para ela. */
-export function CaptionGroup({ post, net, onPatch, assist }: {
-  post: Post; net: string; onPatch: (p: Partial<Post>) => void;
-  assist?: (current: string, apply: (caption: string, hashtags: string) => void) => React.ReactNode;
-}) {
+/** Legenda e hashtags. A rede base escreve o texto de todos; noutra rede, o que se escrever fica só nela. */
+export function CaptionGroup({ post, net, onPatch }: { post: Post; net: string; onPatch: (p: Partial<Post>) => void }) {
+  const { brandOf } = useStore();
+  const vt = useTool<{ variations: { label: string; caption: string }[] }>("copy-variacoes");
+  const [showVars, setShowVars] = useState(false);
   const base = baseNet(post);
   const v = variantOf(post, net);
   const isBase = net === base;
@@ -211,32 +299,51 @@ export function CaptionGroup({ post, net, onPatch, assist }: {
       </section>
     );
   }
-  const setOwn = (patch: Partial<Variant>) => onPatch({ variants: withVariant(post, net, patch) });
   const caption = own ? v.caption : post.caption;
   const hashtags = own ? v.hashtags : post.hashtags;
-  const save = (c: Partial<{ caption: string; hashtags: string }>) => (own ? setOwn(c) : onPatch(c));
+  const save = (c: Partial<{ caption: string; hashtags: string }>) => {
+    if (isBase) return onPatch(c);
+    const next = { caption: c.caption ?? caption, hashtags: c.hashtags ?? hashtags };
+    const same = next.caption.trim() === post.caption.trim() && next.hashtags.trim() === post.hashtags.trim();
+    onPatch({ variants: withVariant(post, net, same ? { caption: "", hashtags: "" } : next) });
+  };
   const len = (caption + (hashtags ? " " + hashtags : "")).length;
   const limit = LIMIT[net];
+  const tags = splitTags(hashtags);
   return (
     <section className="ps-blk">
       <div className="ps-shead">
-        <h2 className="ps-sec">Legenda</h2>
+        <h2 className="ps-sec">Legenda{own && <span className="ps-only"> só no {net}</span>}</h2>
         <span className="spacer" />
-        {assist?.(caption, (c, h) => save({ caption: c, hashtags: h }))}
-        {!isBase && (own
-          ? <button className="ps-link" onClick={() => setOwn({ caption: "", hashtags: "" })}>Usar a do {base}</button>
-          : <button className="ps-link" onClick={() => setOwn({ caption: post.caption || " ", hashtags: post.hashtags })}>Alterar no {net}</button>)}
+        {own && <button className="ps-link" onClick={() => onPatch({ variants: withVariant(post, net, { caption: "", hashtags: "" }) })}>Usar a do {base}</button>}
+        {caption.trim() && (
+          <button className="ps-link ps-ai" disabled={vt.busy} onClick={() => { setShowVars(true); vt.run({ brand: brandOf(post.brand_id), platform: net, caption }); }}>
+            <Sparkles size={13} className={vt.busy ? "spin" : ""} /> {vt.busy ? "A escrever…" : vt.data && showVars ? "Outras variações" : "Variações"}
+          </button>
+        )}
       </div>
       <div className={`ps-grp ${own ? "own" : ""}`}>
         <div className="ps-row">
-          <AutoText key={net + own} value={caption.trim() ? caption : ""} editable={isBase || own} placeholder="Escreva a legenda" label="Legenda" className="ps-rv ps-cap"
+          <AutoText key={net + own + caption.length} value={caption.trim() ? caption : ""} editable placeholder="Escreva a legenda" label={`Legenda no ${net}`} className="ps-rv ps-cap"
             onCommit={(t) => save({ caption: t })} />
         </div>
         <div className="ps-row">
-          {isBase || own ? <TagChips key={net + own} value={hashtags} onCommit={(t) => save({ hashtags: t })} />
-            : <div className="ps-tags">{splitTags(hashtags).map((t) => <span key={t} className="ps-tag">{t}</span>)}</div>}
+          <TagChips key={net + own} value={hashtags} onCommit={(t) => save({ hashtags: t })}
+            extra={<HashtagPicker post={post} net={net} current={tags} onAdd={(t) => save({ hashtags: [...tags, t].join(" ") })} />} />
         </div>
       </div>
+      {showVars && (
+        <div className="ps-vars">
+          <ToolStatus t={vt} />
+          {vt.data?.variations.map((x, k) => (
+            <button key={k} className="ps-var" style={{ animationDelay: `${k * 60}ms` }} onClick={() => { save({ caption: x.caption }); setShowVars(false); }}>
+              <span className="ps-varl">{x.label}</span>
+              <span className="ps-vart">{x.caption}</span>
+            </button>
+          ))}
+          {vt.data && <button className="ps-link" onClick={() => setShowVars(false)}>Manter a minha legenda</button>}
+        </div>
+      )}
       {limit && len > limit && <span className="tiny warn-ink">{len.toLocaleString("pt-PT")} de {limit.toLocaleString("pt-PT")} caracteres no {net}</span>}
     </section>
   );

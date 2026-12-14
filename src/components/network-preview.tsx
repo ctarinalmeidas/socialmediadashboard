@@ -61,8 +61,10 @@ function Face({ item, post, ratio, dark, i }: { item: Item; post: Post; ratio: s
   const c = item.slide ? slideCopy(item.slide) : { title: "", body: "", sticker: "" };
   const [w, h] = ratio.split(":").map(Number);
   const tall = h / (w || 1) > 1.4;
+  // Sem ficheiro final, a referência visual do slide (ou a primeira) serve de capa.
+  const cover = post.refs[i]?.url || post.refs.find((r) => r.url)?.url || undefined;
   return (
-    <Media seed={post.id} className={`sw-media sf ${tall ? "tall" : ""} ${dark ? "dark" : ""}`} style={{ aspectRatio: ar }}>
+    <Media url={cover} seed={post.id} className={`sw-media sf ${tall ? "tall" : ""} ${dark || cover ? "dark" : ""} ${cover ? "on-img" : ""}`} style={{ aspectRatio: ar }}>
       <div className="sf-copy">
         {c.title || c.body ? (
           <>
