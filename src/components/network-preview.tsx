@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import {
-  Bookmark, ChevronLeft, ChevronRight, Globe, Heart, MessageCircle, MoreHorizontal, Music2, Repeat2, Send, Share, Share2, ThumbsUp,
+  BatteryFull, Bookmark, ChevronLeft, Clapperboard, Home, Search, Signal, SquarePlus, Wifi, ChevronRight, Globe, Heart, MessageCircle, MoreHorizontal, Music2, Repeat2, Send, Share, Share2, ThumbsUp,
 } from "lucide-react";
 import { BrandAvatar, Media } from "./ui";
+import { StickerView } from "./story-sticker";
 import { NetLogo, PlatformIcon } from "./platform-icon";
 import { captionFor, creativeKind, slideCopy, variantOf, versionsOf } from "@/lib/posts";
 import { dayMonth } from "@/lib/format";
@@ -28,6 +29,12 @@ export function NetSwitch({ platforms, value, onChange, label = "Ver em", marks 
       </div>
     </div>
   );
+}
+
+/** Pré-visualizações em ecrã inteiro e fundo escuro (stories, reels, TikTok). */
+export function isDarkPreview(post: Post, platform: string): boolean {
+  const kind = creativeKind(post.format);
+  return kind === "story" || platform === "TikTok" || (kind === "video" && variantOf(post, platform).ratio === "9:16" && ["Instagram", "Facebook", "YouTube"].includes(platform));
 }
 
 export type Item = { key: string; version?: Version; slide?: Slide };
@@ -72,7 +79,7 @@ function Face({ item, post, ratio, dark, i }: { item: Item; post: Post; ratio: s
             {c.body && <span>{c.body}</span>}
           </>
         ) : <span className="sf-empty">Visual em preparação</span>}
-        {"sticker" in c && c.sticker && <span className="sf-sticker">{c.sticker}</span>}
+        {item.slide && <StickerView slide={item.slide} />}
       </div>
     </Media>
   );
@@ -155,7 +162,7 @@ export function NetworkPreview({ post, brand, platform, versions, sel: selIn, on
   const handle = brand?.handle?.replace(/^@/, "") || name.toLowerCase().replace(/\s+/g, "");
   const when = post.date ? dayMonth(post.date) : "Agora";
   const whenFull = post.date ? `${dayMonth(post.date)}${post.time ? ` às ${post.time}` : ""}` : "Agora";
-  const vertical = kind === "story" || platform === "TikTok" || (kind === "video" && v.ratio === "9:16" && ["Instagram", "Facebook", "YouTube"].includes(platform));
+  const vertical = isDarkPreview(post, platform);
 
   if (kind === "story" && (platform === "Instagram" || platform === "Facebook")) {
     const go = (k: number) => onSel(Math.max(0, Math.min(items.length - 1, k)));
@@ -274,8 +281,9 @@ export function NetworkPreview({ post, brand, platform, versions, sel: selIn, on
   // Instagram (e por defeito)
   return (
     <div className="np np-ig">
+      <div className="ig-appbar" aria-hidden><ChevronLeft size={22} /><b>Publicações</b><span /></div>
       <div className="np-head">
-        <BrandAvatar brand={brand} />
+        <span className="ig-ring"><BrandAvatar brand={brand} /></span>
         <b style={{ flex: 1 }}>{handle}</b>
         <MoreHorizontal size={18} />
       </div>
@@ -287,18 +295,27 @@ export function NetworkPreview({ post, brand, platform, versions, sel: selIn, on
         <span className="spacer" />
         <Bookmark />
       </div>
-      <div className="np-text"><Caption text={copy.caption} tags={copy.hashtags} fold={125} more="mais" tagClass="np-ig-tag" lead={<b>{handle} </b>} /></div>
+      {(copy.caption || copy.hashtags) && <div className="np-text"><Caption text={copy.caption} tags={copy.hashtags} fold={125} more="mais" tagClass="np-ig-tag" lead={<b>{handle} </b>} /></div>}
       <span className="np-date">{when}</span>
+      <div className="ig-tabbar" aria-hidden><Home /><Search /><SquarePlus /><Clapperboard /><BrandAvatar brand={brand} /></div>
     </div>
   );
 }
 
-/** Moldura de telemóvel com a pré-visualização. */
-export function Phone({ platform, children }: { platform: string; children: React.ReactNode }) {
+/** Moldura de telemóvel com a pré-visualização, com a barra de estado do sistema. */
+export function Phone({ platform, dark, children }: { platform: string; dark?: boolean; children: React.ReactNode }) {
   return (
-    <div className="phone">
+    <div className={`phone ${dark ? "dark" : ""}`}>
       <div className="phone-bar"><NetLogo name={platform} size={14} /><span>{platform}</span></div>
-      <div className="phone-screen">{children}</div>
+      <div className="phone-screen">
+        <div className="ph-status" aria-hidden>
+          <b>9:41</b>
+          <span className="ph-island" />
+          <span className="ph-sys"><Signal size={13} strokeWidth={2.6} /><Wifi size={13} strokeWidth={2.6} /><BatteryFull size={17} strokeWidth={1.8} /></span>
+        </div>
+        {children}
+        <span className="ph-home" aria-hidden />
+      </div>
     </div>
   );
 }

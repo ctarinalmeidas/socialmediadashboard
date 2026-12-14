@@ -291,6 +291,10 @@ export interface Slide {
   time?: string;
   voice?: string;
   sticker?: string;
+  /** Tipo de sticker do story (sondagem, pergunta, quiz…); vazio = deduz-se do texto. */
+  stickerKind?: string;
+  /** Opções da sondagem ou do quiz, emoji da barra, link ou data da contagem. */
+  stickerOpts?: string[];
 }
 
 export interface Reference {
