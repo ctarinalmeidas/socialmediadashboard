@@ -281,9 +281,16 @@ export interface Insight {
   created_at: string;
 }
 
+/** Um slide, cena ou frame do criativo. `text` fica sempre preenchido (título a negrito + texto) para quem só lê esse campo. */
 export interface Slide {
   id: string;
   text: string;
+  title?: string;
+  body?: string;
+  visual?: string;
+  time?: string;
+  voice?: string;
+  sticker?: string;
 }
 
 export interface Reference {

@@ -1,5 +1,5 @@
 import { VIDEO_FORMATS, defaultRatio } from "./constants";
-import type { Post, Variant, Version } from "./types";
+import type { Post, Slide, Variant, Version } from "./types";
 
 export function versionsOf(post: Post, versions: Version[]): Version[] {
   return versions.filter((v) => v.post_id === post.id).sort((a, b) => b.n - a.n);
@@ -18,6 +18,39 @@ export function coverOf(post: Post, versions: Version[]): { url: string; kind: V
   return r ? { url: r.url, kind: "image" } : null;
 }
 
+export type CreativeKind = "image" | "carousel" | "video" | "story";
+
+/** Que tipo de criativo é, a partir do formato. */
+export function creativeKind(format: string): CreativeKind {
+  if (format === "Carrossel") return "carousel";
+  if (format === "Stories") return "story";
+  if (VIDEO_FORMATS.includes(format)) return "video";
+  return "image";
+}
+
+/** Nome de cada peça conforme o formato: slide, cena, frame ou imagem. */
+export function frameName(format: string): string {
+  return { carousel: "Slide", video: "Cena", story: "Frame", image: "Imagem" }[creativeKind(format)];
+}
+
+/** Título e texto de um slide. Os antigos só tinham `text`, com o título entre ** **. */
+export function slideCopy(s: Slide): Required<Omit<Slide, "id" | "text">> {
+  let title = s.title ?? "";
+  let body = s.body ?? "";
+  if (s.title === undefined && s.body === undefined) {
+    const m = s.text.match(/^\s*\*\*(.+?)\*\*\s*([\s\S]*)$/);
+    if (m) { title = m[1]; body = m[2].trim(); } else body = s.text;
+  }
+  return { title, body, visual: s.visual ?? "", time: s.time ?? "", voice: s.voice ?? "", sticker: s.sticker ?? "" };
+}
+
+/** Junta as mudanças a um slide e mantém o `text` em sincronia. */
+export function patchSlide(s: Slide, patch: Partial<Slide>): Slide {
+  const next = { ...slideCopy(s), ...patch };
+  const text = [next.title && `**${next.title}**`, next.body].filter(Boolean).join(" ");
+  return { ...s, ...next, text };
+}
+
 export function isVideo(post: Post) {
   return VIDEO_FORMATS.includes(post.format);
 }
@@ -28,7 +61,7 @@ export function briefGaps(post: Post): string[] {
   if (!post.concept.trim()) gaps.push("conceito");
   if (!post.spec.trim()) gaps.push("especificações");
   if (!post.due) gaps.push("data de entrega");
-  if (isVideo(post) ? !post.script.trim() && post.slides.length === 0 : post.slides.length === 0) gaps.push(isVideo(post) ? "guião" : "texto nas imagens");
+  if (isVideo(post) ? !post.script.trim() && post.slides.length === 0 : post.slides.length === 0) gaps.push("copy do criativo");
   if (!post.caption.trim()) gaps.push("legenda");
   if (post.refs.length === 0) gaps.push("referências");
   return gaps;
@@ -43,7 +76,10 @@ export function briefText(post: Post, brandName: string): string {
     post.concept && `Conceito: ${post.concept}`,
     post.objective && `Objetivo: ${post.objective}`,
     post.spec && `Formato: ${post.spec}`,
-    ...post.slides.map((s, i) => `Imagem ${i + 1}: ${s.text.replace(/\*\*/g, "")}`),
+    ...post.slides.map((s, i) => {
+      const c = slideCopy(s);
+      return [`${frameName(post.format)} ${i + 1}${c.time ? ` (${c.time})` : ""}: ${[c.title, c.body].filter(Boolean).join(". ")}`, c.visual && `  Indicações: ${c.visual}`, c.voice && `  Voz off: ${c.voice}`, c.sticker && `  Sticker: ${c.sticker}`].filter(Boolean).join("\n");
+    }),
     post.script && `Guião:\n${post.script}`,
     post.moodboard_note && `Moodboard: ${post.moodboard_note}`,
     "",

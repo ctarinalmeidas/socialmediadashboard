@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Bookmark, Heart, MessageCircle, Plus, Send, Trash2, Upload, Star } from "lucide-react";
 import { Media, RichLine } from "./ui";
 import { PlatformIcon, FormatIcon } from "./platform-icon";
-import { isVideo, variantOf, withVariant } from "@/lib/posts";
+import { creativeKind, isVideo, variantOf, withVariant } from "@/lib/posts";
+import { CreativeCopy, PLURAL } from "./creative-copy";
 import { RATIOS, defaultRatio } from "@/lib/constants";
 import { monthName, parseDate, relTime, uid, weekday } from "@/lib/format";
 import type { Brand, Comment, Post, Project, Variant, Version } from "@/lib/types";
@@ -205,8 +206,7 @@ export function Brief({ post, brand, editable, onPatch, upload, net, assist }: {
   const platforms = post.platforms.length ? post.platforms : [];
   const cur = net && platforms.includes(net) ? net : platforms[0] ?? "Instagram";
   const main = variantOf(post, cur).ratio || defaultRatio(cur, post.format);
-  const [w, h] = main.split(":").map(Number);
-  const setSlide = (id: string, text: string) => onPatch({ slides: post.slides.map((s) => (s.id === id ? { ...s, text } : s)) });
+  const [noteOpen, setNoteOpen] = useState("");
   return (
     <div className="card pad">
       <div className="brief-grid">
@@ -227,72 +227,63 @@ export function Brief({ post, brand, editable, onPatch, upload, net, assist }: {
           </section>
 
           <section>
-            <div className="guide-head"><span className="step">2</span><h2>O que entregar</h2><span className="spacer" /><span className="small muted"><FormatIcon format={post.format} /> {post.format}</span></div>
+            <div className="guide-head"><span className="step">2</span><h2>Formato e tamanhos</h2><span className="spacer" /><span className="small muted"><FormatIcon format={post.format} /> {post.format}</span></div>
             {platforms.length === 0 ? (
-              <p className="small muted">Escolhe as redes no topo da página para ver os tamanhos a entregar.</p>
+              <p className="small muted">Escolhe as redes no topo da página para ver os tamanhos.</p>
             ) : (
-              <div className="deliver">
-                {platforms.map((pl) => {
-                  const v = variantOf(post, pl);
-                  const size = RATIOS.find((r) => r.v === v.ratio)?.size ?? "";
-                  return (
-                    <div key={pl} className={`deliver-row ${pl === cur && platforms.length > 1 ? "cur" : ""}`}>
-                      <span className="pl"><PlatformIcon name={pl} size={15} /> {pl}</span>
-                      <span className="size">
-                        <RatioBox ratio={v.ratio} />
+              <>
+                <div className="sizes">
+                  {platforms.map((pl) => {
+                    const v = variantOf(post, pl);
+                    const size = RATIOS.find((r) => r.v === v.ratio)?.size ?? "";
+                    return (
+                      <span key={pl} className={`size-pill ${pl === cur && platforms.length > 1 ? "cur" : ""}`}>
+                        <PlatformIcon name={pl} size={14} /> <b>{pl}</b>
+                        <RatioBox ratio={v.ratio} size={14} />
                         {editable ? (
-                          <select className="select sm-select" value={v.ratio} aria-label={`Tamanho para ${pl}`}
-                            onChange={(e) => onPatch({ variants: withVariant(post, pl, { ratio: e.target.value }) })}>
-                            {RATIOS.map((r) => <option key={r.v} value={r.v}>{r.label} · {r.size}</option>)}
+                          <select value={v.ratio} aria-label={`Tamanho para ${pl}`} onChange={(e) => onPatch({ variants: withVariant(post, pl, { ratio: e.target.value }) })}>
+                            {RATIOS.map((r) => <option key={r.v} value={r.v}>{r.v} · {r.size}</option>)}
                           </select>
                         ) : (
-                          <b>{v.ratio} · {size}</b>
+                          <span className="muted">{v.ratio} · {size}</span>
                         )}
                       </span>
-                      <span className="copy-tag">{v.own ? `Legenda só ${pl}` : "Legenda igual"}</span>
-                      <div className="note">
-                        <AutoText value={v.note} editable={editable} placeholder="Notas só para esta rede (ex.: logótipo mais pequeno, sem texto no terço de cima)"
-                          onCommit={(note) => onPatch({ variants: withVariant(post, pl, { note }) })} />
+                    );
+                  })}
+                </div>
+                <div className="size-notes">
+                  {platforms.map((pl) => {
+                    const v = variantOf(post, pl);
+                    if (!v.note && !(editable && noteOpen === pl)) return null;
+                    return (
+                      <div key={pl} className="size-note">
+                        <span className="pl"><PlatformIcon name={pl} size={13} /> {pl}</span>
+                        <AutoText value={v.note} editable={editable} placeholder="Ex.: logótipo mais pequeno, sem texto no terço de cima" label={`Nota para ${pl}`}
+                          onCommit={(note) => { onPatch({ variants: withVariant(post, pl, { note }) }); setNoteOpen(""); }} />
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                  {editable && platforms.filter((pl) => !variantOf(post, pl).note && noteOpen !== pl).map((pl) => (
+                    <button key={pl} className="btn ghost sm" onClick={() => setNoteOpen(pl)}><Plus size={13} /> Nota só para {pl}</button>
+                  ))}
+                </div>
+              </>
             )}
           </section>
 
           <section>
             <div className="guide-head">
-              <span className="step">3</span><h2>{video ? "Guião e texto no ecrã" : "Imagem a imagem"}</h2>
+              <span className="step">3</span><h2>Copy do criativo</h2>
               <span className="spacer" />
-              {post.slides.length > 0 && <span className="small muted">{post.slides.length} {video ? "textos" : post.slides.length === 1 ? "imagem" : "imagens"}</span>}
+              {post.slides.length > 1 && <span className="small muted">{post.slides.length} {PLURAL[creativeKind(post.format)]}</span>}
             </div>
-            {(video || post.script) && (
-              <div className="spec" style={{ marginBottom: 12 }}>
-                <span className="lbl">Guião</span>
-                <AutoText value={post.script} editable={editable} placeholder="Planos, tempos e falas" onCommit={(script) => onPatch({ script })} />
+            <CreativeCopy post={post} editable={editable} onPatch={onPatch} ratio={main} />
+            {(creativeKind(post.format) === "video" || post.script) && (editable || post.script) && (
+              <div className="spec" style={{ marginTop: 14 }}>
+                <span className="lbl">Notas gerais do vídeo</span>
+                <AutoText value={post.script} editable={editable} placeholder="Som, ritmo, música, legendas no ecrã" onCommit={(script) => onPatch({ script })} />
               </div>
             )}
-            <div className="story" style={{ ["--ar" as string]: `${w} / ${h}` }}>
-              {post.slides.map((sl, i) => (
-                <div key={sl.id} className="frame">
-                  <div className="frame-box">
-                    <span className="n">{i + 1}</span>
-                    {editable && (
-                      <button className="btn ghost sm icon-btn x" aria-label={`Remover ${video ? "texto" : "imagem"} ${i + 1}`} onClick={() => onPatch({ slides: post.slides.filter((x) => x.id !== sl.id) })}><Trash2 size={12} /></button>
-                    )}
-                    <AutoText rich value={sl.text} editable={editable} placeholder="Título e texto desta imagem" onCommit={(t) => setSlide(sl.id, t)} className="frame-text" />
-                  </div>
-                </div>
-              ))}
-              {editable && (
-                <button className="frame add" onClick={() => onPatch({ slides: [...post.slides, { id: uid("s"), text: "" }] })}>
-                  <span className="frame-box"><Plus /> {video ? "Texto no ecrã" : "Imagem"}</span>
-                </button>
-              )}
-            </div>
-            {post.slides.length === 0 && !editable && <p className="small muted">Sem textos definidos.</p>}
-            {editable && <p className="tiny faint" style={{ marginTop: 8 }}>Cada cartão tem a proporção de {cur} ({main}). Escreve **assim** para pôr o título a negrito.</p>}
           </section>
           {brand && <BrandGuide brand={brand} pillar={post.pillar} />}
         </div>
