@@ -5,7 +5,7 @@ import "server-only";
  * gratuito do Apify: poucos anúncios por conta e comentários só das publicações dos últimos 3 dias.
  */
 import { admin } from "./server";
-import { metaAds, publicComments, type MetaAd, type PublicComment } from "./apify";
+import { metaAds, publicComments, secondsLeft, type MetaAd, type PublicComment } from "./apify";
 import { syncBrand } from "./social-sync";
 
 const id = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -35,8 +35,11 @@ export async function refreshBrand(brandId: string, opts: { adsPerAccount?: numb
   const ads: MetaAd[] = [];
   const adErrors: { account: string; message: string }[] = [];
   const { count: adsBefore } = await sb.from("insights").select("id", { count: "exact", head: true }).eq("brand_id", brandId).eq("kind", "ads");
-  const list = weekly || !adsBefore ? (accounts ?? []).slice(0, 8) : [];
+  // Os anúncios são o passo mais lento: só avançam com pelo menos 2 minutos livres (senão ficam para o dia seguinte).
+  const list = (weekly || !adsBefore) && secondsLeft() > 120 ? (accounts ?? []).slice(0, 8) : [];
+  if ((weekly || !adsBefore) && !list.length && accounts?.length) errors.push("Anúncios: ficaram para a próxima atualização (sem tempo neste pedido).");
   for (let i = 0; i < list.length; i += 3) {
+    if (secondsLeft() < 90) { adErrors.push(...list.slice(i).map((a) => ({ account: a.name, message: "ficou para a próxima atualização" }))); break; }
     const batch = list.slice(i, i + 3);
     const res = await Promise.allSettled(batch.map((a) => (a.facebook ? metaAds(a.name, a.facebook, false, opts.adsPerAccount ?? 5) : metaAds(a.name, adLibrary(a.name, brand.country), true, opts.adsPerAccount ?? 5))));
     res.forEach((r, j) => (r.status === "fulfilled" ? ads.push(...r.value) : adErrors.push({ account: batch[j].name, message: r.reason instanceof Error ? r.reason.message : "erro" })));
@@ -49,7 +52,7 @@ export async function refreshBrand(brandId: string, opts: { adsPerAccount?: numb
   let comments = 0;
   const since = new Date(Date.now() - 3 * 86400000).toISOString();
   const { data: recent } = await sb.from("competitor_posts").select("url, platform").eq("competitor_id", `self-${brandId}`).gte("posted_at", since).limit(8);
-  if (recent?.length) {
+  if (recent?.length && secondsLeft() > 60) {
     try {
       const r = await publicComments(recent.filter((p) => p.url), 20);
       errors.push(...r.errors);
@@ -103,8 +106,7 @@ export async function matchPublished(brandId: string): Promise<number> {
 }
 
 /** Todas as marcas, começando pelas que estão há mais tempo sem atualizar; para antes do limite de tempo da função. */
-export async function refreshAll(budgetMs = 270000): Promise<Record<string, RefreshResult | { error: string } | { skipped: true }>> {
-  const t0 = Date.now();
+export async function refreshAll(): Promise<Record<string, RefreshResult | { error: string } | { skipped: true }>> {
   const sb = admin();
   const { data: brands } = await sb.from("brands").select("id");
   const { data: last } = await sb.from("insights").select("brand_id, created_at").eq("kind", "refresh").order("created_at", { ascending: false }).limit(200);
@@ -113,7 +115,8 @@ export async function refreshAll(budgetMs = 270000): Promise<Record<string, Refr
   const order = (brands ?? []).map((b) => b.id).sort((a, b) => (when.get(a) ?? "").localeCompare(when.get(b) ?? ""));
   const out: Record<string, RefreshResult | { error: string } | { skipped: true }> = {};
   for (const b of order) {
-    if (Date.now() - t0 > budgetMs * 0.5) { out[b] = { skipped: true }; continue; }
+    // Cada marca precisa de cerca de 2 minutos; as que não cabem passam à frente amanhã (ordem por última atualização).
+    if (secondsLeft() < 130) { out[b] = { skipped: true }; continue; }
     try { out[b] = await refreshBrand(b); } catch (e) { out[b] = { error: e instanceof Error ? e.message : "erro" }; }
   }
   return out;

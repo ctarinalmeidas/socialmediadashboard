@@ -1,3 +1,4 @@
+import { withBudget } from "@/lib/apify";
 import { NextResponse } from "next/server";
 import { admin, liveServer, requireTeam } from "@/lib/server";
 import { apifyReady, tiktokTrends } from "@/lib/apify";
@@ -22,7 +23,7 @@ const schema = {
 };
 
 /** Gera o panorama da marca: atualiza os dados públicos, junta tendências e pede ao Claude uma leitura curta. */
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const auth = await requireTeam(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   if (!liveServer) return NextResponse.json({ error: "Liga o Supabase para gerar o panorama." }, { status: 503 });
@@ -81,3 +82,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ error }, { status });
   }
 }
+
+export const POST = (req: Request) => withBudget(285_000, () => handlePOST(req));

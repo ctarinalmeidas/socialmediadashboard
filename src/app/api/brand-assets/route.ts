@@ -1,3 +1,4 @@
+import { withBudget } from "@/lib/apify";
 import { NextResponse } from "next/server";
 import { requireTeam } from "@/lib/server";
 import { collectAssets } from "@/lib/brand-assets";
@@ -5,7 +6,7 @@ import { collectAssets } from "@/lib/brand-assets";
 export const maxDuration = 120;
 
 /** Logótipo, ícone e imagens da marca a partir do site e do perfil público do Instagram. */
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const auth = await requireTeam(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const body = (await req.json().catch(() => ({}))) as { brand_id?: string; site?: string; instagram?: string };
@@ -17,3 +18,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Não foi possível ler as imagens da marca." }, { status: 502 });
   }
 }
+
+export const POST = (req: Request) => withBudget(110_000, () => handlePOST(req));

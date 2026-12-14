@@ -1,3 +1,4 @@
+import { withBudget } from "@/lib/apify";
 import { NextResponse } from "next/server";
 import { requireTeam } from "@/lib/server";
 import { brandContext, FIELD_KEYS } from "@/lib/claude";
@@ -15,7 +16,7 @@ function cleanUrls(urls: unknown): string[] {
     .slice(0, 8);
 }
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const auth = await requireTeam(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   if (!aiReady()) return NextResponse.json({ error: NO_AI }, { status: 503 });
@@ -63,3 +64,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ error }, { status });
   }
 }
+
+export const POST = (req: Request) => withBudget(285_000, () => handlePOST(req));
