@@ -6,21 +6,20 @@ import { BellRing, CalendarDays, ChevronLeft, Copy, CopyPlus, Download, MoreHori
 import { useStore } from "@/lib/store";
 import { AutoText, Conversation, Properties, VersionsPanel } from "@/components/brief";
 import { NetworkPreview, Phone, itemsFor } from "@/components/network-preview";
-import { FormatPicker, WhenField, allowedFor } from "@/components/composer";
-import { CaptionGroup, ChannelStrip, GoalGroup, NetImage, SlideInspector, VisualRefs } from "@/components/studio";
+import { FormatPicker, allowedFor } from "@/components/composer";
+import { CaptionGroup, ChannelStrip, WhenChips, GoalGroup, NetImage, SlideInspector, VisualRefs } from "@/components/studio";
 import { exportPDF, exportPNG } from "@/lib/export-post";
 import { useCopy } from "@/components/ui";
 import { PlatformIcon } from "@/components/platform-icon";
 import { STATUSES, STATUS_TONE } from "@/lib/constants";
 import { dayMonth, daysUntil, uid, weekday } from "@/lib/format";
-import { baseNet, briefGaps, briefText, creativeKind, frameName, variantOf, versionsOf } from "@/lib/posts";
+import { baseNet, briefText, creativeKind, frameName, variantOf, versionsOf } from "@/lib/posts";
 import { useSendForApproval, useRemindClient, useTeamDecide } from "@/lib/send-approval";
 import { DecisionBox } from "@/components/decision";
 import { ShareButton } from "@/components/share-button";
 import type { Post } from "@/lib/types";
 import { INTENTS, INTENT_LABEL } from "@/lib/content-mix";
 import { Repurpose } from "@/components/repurpose";
-import { CopyAssistant } from "@/components/copy-assistant";
 
 const NOT_SENT = ["Ideia", "Briefing", "Em produção", "Revisão interna"];
 
@@ -107,7 +106,6 @@ export default function PostPage() {
   const net = nets.includes(netPick) ? netPick : nets.includes(baseNet(post)) ? baseNet(post) : nets[0];
   const versions = versionsOf(post, db.versions);
   const comments = db.comments.filter((c) => c.post_id === post.id);
-  const gaps = briefGaps(post);
   const talk = comments.filter((c) => c.role !== "sistema").length;
   const me = userEmail && userEmail !== "modo demonstração" ? userEmail.split("@")[0] : "Equipa";
 
@@ -156,9 +154,11 @@ export default function PostPage() {
     setSel(0);
   };
   const preview = (
-    <Phone platform={net}>
-      <NetworkPreview post={post} brand={brand} platform={net} versions={versions} sel={sel} onSel={setSel} />
-    </Phone>
+    <div className="ps-phone" key={net + post.format}>
+      <Phone platform={net}>
+        <NetworkPreview post={post} brand={brand} platform={net} versions={versions} sel={sel} onSel={setSel} />
+      </Phone>
+    </div>
   );
 
   return (
@@ -210,10 +210,9 @@ export default function PostPage() {
       </div>
 
       <div className="ps-tools">
-        <WhenField date={post.date} time={post.time} onChange={(p) => patch(p)} />
+        <WhenChips date={post.date} time={post.time} onChange={(p) => patch(p)} />
         <FormatPicker value={post.format} onChange={setFormat} />
         <ChannelStrip post={post} net={net} onNet={(n) => { setNet(n); }} onPatch={patch} />
-        {tab === "briefing" && gaps.length > 0 && <span className="small muted ps-gaps">Falta: {gaps.join(", ")}</span>}
       </div>
 
       <div className="tab-pane" key={tab}>
@@ -225,7 +224,7 @@ export default function PostPage() {
               <NetImage post={post} net={net} onPatch={patch} />
               <VisualRefs post={post} onPatch={patch} upload={(f) => upload(f, `refs/${post.id}`)} />
               <GoalGroup post={post} onPatch={patch} />
-              <CaptionGroup post={post} net={net} onPatch={patch} assist={(c, a) => <CopyAssistant post={post} net={net} current={c} onApply={a} />} />
+              <CaptionGroup post={post} net={net} onPatch={patch} />
               <Properties post={post} brands={db.brands} projects={db.projects} onPatch={patch} />
             </div>
           </div>

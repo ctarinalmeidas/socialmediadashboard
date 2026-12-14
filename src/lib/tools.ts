@@ -208,6 +208,33 @@ export const TOOLS: Record<string, Tool> = {
   },
 
   /** skills caption-writer, copywriting, ad-creative (ângulos) */
+  /** Três variações da MESMA legenda: a mensagem e os factos ficam, muda a forma de dizer. */
+  "copy-variacoes": {
+    effort: "low",
+    system: "Reescreves legendas na voz da marca, sem ar de texto gerado por IA: sem frases feitas, sem travessões, sem emojis em excesso. Nunca acrescentas factos, números ou promessas que não estejam no texto.",
+    schema: obj({ variations: arr(obj({ label: S, caption: S })) }),
+    needs: (b) => (str(b.caption).trim() ? null : "Escreva primeiro a legenda."),
+    prompt: (b) => {
+      const platform = str(b.platform, 20) || "Instagram";
+      const rule = CAPTION_RULES[platform] ?? CAPTION_RULES.Instagram;
+      return `Escreve 3 variações desta legenda para o ${platform}. A mensagem, os factos e a chamada à ação são os mesmos; muda só a forma: uma mais curta, uma com outra primeira linha (que prenda e caiba em ${rule.fold} caracteres) e uma com outro ritmo.\n` +
+        `Sem hashtags no texto.\n\nLegenda:\n${str(b.caption, 3000)}\n\nFicha da marca:\n${brandContext(b.brand ?? {})}\n\n` +
+        "label = 2 ou 3 palavras sobre o que muda (ex.: Mais curta); caption = a legenda completa.";
+    },
+  },
+
+  /** Hashtags relacionadas com o tema da publicação. */
+  hashtags: {
+    effort: "low",
+    schema: obj({ tags: arr(obj({ tag: S, why: S })) }),
+    prompt: (b) => {
+      const platform = str(b.platform, 20) || "Instagram";
+      return `Propõe 12 hashtags para esta publicação no ${platform}, em português de Portugal quando fizer sentido, do tema da publicação e do setor da marca. Mistura hashtags de nicho com algumas mais procuradas. Nada genérico como #love ou #instagood. Sem repetir as que já estão escolhidas.\n\n` +
+        `Publicação: ${str(b.title, 200)} · ${str(b.format, 40)} · pilar ${str(b.pillar, 60)}\nTexto nas imagens: ${str(b.slides, 1200)}\nLegenda: ${str(b.caption, 2000)}\nJá escolhidas: ${str(b.current, 300)}\n\nFicha da marca:\n${brandContext(b.brand ?? {})}\n\n` +
+        "tag = a hashtag com #; why = 3 a 6 palavras.";
+    },
+  },
+
   "copy-alternativas": {
     effort: "medium",
     system: "Escreves legendas no tom de voz da marca, nunca com ar de texto gerado por IA: sem emojis em excesso, sem frases feitas, sem travessões, sem promessas que a marca não pode cumprir.",
