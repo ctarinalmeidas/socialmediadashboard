@@ -306,6 +306,8 @@ export interface Variant {
   caption: string;
   hashtags: string;
   note: string;
+  /** Imagem própria nesta rede (tamanho e notas só dela). Sem isto usa a imagem da rede base. */
+  img?: boolean;
 }
 
 export interface Post {

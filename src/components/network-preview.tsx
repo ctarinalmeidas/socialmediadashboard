@@ -30,10 +30,10 @@ export function NetSwitch({ platforms, value, onChange, label = "Ver em", marks 
   );
 }
 
-type Item = { key: string; version?: Version; slide?: Slide };
+export type Item = { key: string; version?: Version; slide?: Slide };
 
 /** O que se mostra em cada slide: os ficheiros finais, senão o texto de cada slide. */
-function itemsFor(post: Post, versions: Version[], platform: string): Item[] {
+export function itemsFor(post: Post, versions: Version[], platform: string): Item[] {
   const kind = creativeKind(post.format);
   const list = versionsOf(post, versions).filter((v) => !v.platform || v.platform === platform);
   const mine = list.filter((v) => v.platform === platform);

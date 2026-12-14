@@ -2,17 +2,18 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { BellRing, CalendarDays, ChevronLeft, Copy, CopyPlus, MoreHorizontal, Send, Trash2 } from "lucide-react";
+import { BellRing, CalendarDays, ChevronLeft, Copy, CopyPlus, Download, MoreHorizontal, Send, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { brandCheck } from "@/lib/caption-check";
-import { AutoText, Conversation, CreativeCard, Properties, VersionsPanel } from "@/components/brief";
-import { NetSwitch, NetworkPreview, Phone } from "@/components/network-preview";
-import { ChannelPicker, FormatPicker, PostCopy, WhenField, allowedFor } from "@/components/composer";
+import { AutoText, Conversation, Properties, VersionsPanel } from "@/components/brief";
+import { NetworkPreview, Phone, itemsFor } from "@/components/network-preview";
+import { FormatPicker, WhenField, allowedFor } from "@/components/composer";
+import { CaptionGroup, ChannelStrip, GoalGroup, NetImage, SlideInspector, VisualRefs } from "@/components/studio";
+import { exportPDF, exportPNG } from "@/lib/export-post";
 import { useCopy } from "@/components/ui";
 import { PlatformIcon } from "@/components/platform-icon";
 import { STATUSES, STATUS_TONE } from "@/lib/constants";
 import { dayMonth, daysUntil, uid, weekday } from "@/lib/format";
-import { briefGaps, briefText, creativeKind, frameName, variantOf, versionsOf } from "@/lib/posts";
+import { baseNet, briefGaps, briefText, creativeKind, frameName, variantOf, versionsOf } from "@/lib/posts";
 import { useSendForApproval, useRemindClient, useTeamDecide } from "@/lib/send-approval";
 import { DecisionBox } from "@/components/decision";
 import { ShareButton } from "@/components/share-button";
@@ -51,6 +52,30 @@ function MoreMenu({ items }: { items: { icon: React.ReactNode; label: string; on
   );
 }
 
+/** Exportar a publicação: PNG (um por slide) ou PDF (todos os slides e a legenda). */
+function ExportMenu({ run }: { run: (kind: "png" | "pdf") => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const fn = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", fn);
+    return () => document.removeEventListener("mousedown", fn);
+  }, []);
+  const go = async (k: "png" | "pdf") => { setOpen(false); setBusy(true); try { await run(k); } finally { setBusy(false); } };
+  return (
+    <div ref={ref} style={{ position: "relative" }}>
+      <button className="btn" aria-expanded={open} onClick={() => setOpen((o) => !o)} disabled={busy}><Download /> <span>{busy ? "A exportar…" : "Exportar"}</span></button>
+      {open && (
+        <div className="brand-menu menu-right">
+          <button onClick={() => go("pdf")}>PDF com todos os slides e a legenda</button>
+          <button onClick={() => go("png")}>PNG de cada slide</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 type Tab = "briefing" | "aprovacao";
 
 export default function PostPage() {
@@ -79,7 +104,7 @@ export default function PostPage() {
   }
   const brand = brandOf(post.brand_id);
   const nets = post.platforms.length ? post.platforms : ["Instagram"];
-  const net = nets.includes(netPick) ? netPick : nets[0];
+  const net = nets.includes(netPick) ? netPick : nets.includes(baseNet(post)) ? baseNet(post) : nets[0];
   const versions = versionsOf(post, db.versions);
   const comments = db.comments.filter((c) => c.post_id === post.id);
   const gaps = briefGaps(post);
@@ -116,7 +141,14 @@ export default function PostPage() {
   };
 
   const kind = creativeKind(post.format);
-  const owns = nets.filter((p) => variantOf(post, p).own);
+  const runExport = async (k: "png" | "pdf") => {
+    const items = itemsFor(post, versions, net);
+    try {
+      if (k === "pdf") await exportPDF(post, items, net, brand?.name ?? "");
+      else await exportPNG(post, items, net);
+      toast(k === "pdf" ? "PDF exportado." : items.length > 1 ? `${items.length} imagens exportadas.` : "Imagem exportada.");
+    } catch { toast("Não foi possível exportar. Tente outra vez."); }
+  };
   const setFormat = (format: string) => {
     const allowed = allowedFor(format);
     const platforms = allowed ? post.platforms.filter((p) => allowed.includes(p)) : post.platforms;
@@ -140,83 +172,75 @@ export default function PostPage() {
           { icon: <Trash2 size={15} />, label: "Apagar", danger: true, onClick: () => { remove("posts", post.id); router.push("/calendario"); } },
         ]} />
         <Repurpose post={post} />
+        <ExportMenu run={runExport} />
         <ShareButton postId={post.id} label="esta publicação" />
         <button className="btn primary" onClick={sendToClient}><Send /> <span>{post.round ? "Reenviar" : "Enviar"}<span className="hide-s"> ao cliente</span></span></button>
       </div>
 
-      <div className="post-head">
-        <div className="row wrap" style={{ gap: 10 }}>
-          <select className={`chip t-${STATUS_TONE[post.status]} status-select`} value={post.status} onChange={(e) => patch({ status: e.target.value as Post["status"] })} aria-label="Estado">
-            {STATUSES.map((s) => <option key={s}>{s}</option>)}
-          </select>
-          <label className="pill-field quiet" title="Pilar">
-            <span>{post.pillar || "Pilar"}</span>
-            <select value={post.pillar} onChange={(e) => patch({ pillar: e.target.value })} aria-label="Pilar">
-              <option value="">Sem pilar</option>
-              {(brand?.pillars ?? []).map((p) => <option key={p}>{p}</option>)}
+      <div className="ps-head">
+        <div className="post-head">
+          <div className="row wrap" style={{ gap: 10 }}>
+            <select className={`chip t-${STATUS_TONE[post.status]} status-select`} value={post.status} onChange={(e) => patch({ status: e.target.value as Post["status"] })} aria-label="Estado">
+              {STATUSES.map((s) => <option key={s}>{s}</option>)}
             </select>
-          </label>
-          <label className="pill-field quiet" title="Intenção">
-            <span>{post.intent ? INTENT_LABEL[post.intent] : "Intenção"}</span>
-            <select value={post.intent ?? ""} onChange={(e) => patch({ intent: e.target.value })} aria-label="Intenção">
-              <option value="">Sem intenção</option>
-              {INTENTS.map((i) => <option key={i} value={i}>{INTENT_LABEL[i]}</option>)}
-            </select>
-          </label>
-          <button className={`pill-field quiet ${post.reactive ? "on" : ""}`} aria-pressed={!!post.reactive} onClick={() => patch({ reactive: !post.reactive })} title="Lugar guardado para tendências e momentos">{post.reactive ? "Reativo" : "Planeado"}</button>
+            <label className="pill-field quiet" title="Pilar">
+              <span>{post.pillar || "Pilar"}</span>
+              <select value={post.pillar} onChange={(e) => patch({ pillar: e.target.value })} aria-label="Pilar">
+                <option value="">Sem pilar</option>
+                {(brand?.pillars ?? []).map((p) => <option key={p}>{p}</option>)}
+              </select>
+            </label>
+            <label className="pill-field quiet" title="Intenção">
+              <span>{post.intent ? INTENT_LABEL[post.intent] : "Intenção"}</span>
+              <select value={post.intent ?? ""} onChange={(e) => patch({ intent: e.target.value })} aria-label="Intenção">
+                <option value="">Sem intenção</option>
+                {INTENTS.map((i) => <option key={i} value={i}>{INTENT_LABEL[i]}</option>)}
+              </select>
+            </label>
+            <button className={`pill-field quiet ${post.reactive ? "on" : ""}`} aria-pressed={!!post.reactive} onClick={() => patch({ reactive: !post.reactive })} title="Lugar guardado para tendências e momentos">{post.reactive ? "Reativo" : "Planeado"}</button>
+          </div>
+          <AutoText value={post.title} editable placeholder="Título" className="title-input" onCommit={(title) => patch({ title })} />
+          {post.origin_id && db.posts.some((x) => x.id === post.origin_id) && <Link className="tiny muted linklike" href={`/publicacao/${post.origin_id}`}>Reaproveitada de “{db.posts.find((x) => x.id === post.origin_id)!.title}”</Link>}
         </div>
-        <AutoText value={post.title} editable placeholder="Título" className="title-input" onCommit={(title) => patch({ title })} />
-        {post.origin_id && db.posts.some((x) => x.id === post.origin_id) && <Link className="tiny muted linklike" href={`/publicacao/${post.origin_id}`}>Reaproveitada de “{db.posts.find((x) => x.id === post.origin_id)!.title}”</Link>}
-      </div>
-
-      <div className="composer-bar">
-        <div className="cb-block">
-          <span className="cb-lbl">Publicação</span>
-          <WhenField date={post.date} time={post.time} onChange={(p) => patch(p)} />
-        </div>
-        <div className="cb-block">
-          <span className="cb-lbl">Formato</span>
-          <FormatPicker value={post.format} onChange={setFormat} />
-        </div>
-        <div className="cb-block">
-          <span className="cb-lbl">Canais</span>
-          <ChannelPicker value={post.platforms} format={post.format} onChange={(platforms) => patch({ platforms })} />
-        </div>
-      </div>
-
-      <div className="row wrap" style={{ gap: 12 }}>
         <div className="page-tabs" role="tablist" aria-label="Secção">
           <span className="pt-thumb" aria-hidden style={{ transform: `translateX(${tab === "briefing" ? 0 : 100}%)` }} />
           <button role="tab" aria-selected={tab === "briefing"} className={tab === "briefing" ? "on" : ""} onClick={() => setTab("briefing")}>Briefing</button>
-          <button role="tab" aria-selected={tab === "aprovacao"} className={tab === "aprovacao" ? "on" : ""} onClick={() => setTab("aprovacao")}>Aprovação do cliente{talk ? ` · ${talk}` : ""}</button>
+          <button role="tab" aria-selected={tab === "aprovacao"} className={tab === "aprovacao" ? "on" : ""} onClick={() => setTab("aprovacao")}>Aprovação do cliente{talk ? ` (${talk})` : ""}</button>
         </div>
-        {tab === "briefing" && gaps.length > 0 && <span className="small muted">Falta: {gaps.join(", ")}</span>}
-        <span className="spacer" />
-        <NetSwitch platforms={nets} value={net} onChange={setNet} marks={owns} label="Ver e editar em" />
+      </div>
+
+      <div className="ps-tools">
+        <WhenField date={post.date} time={post.time} onChange={(p) => patch(p)} />
+        <FormatPicker value={post.format} onChange={setFormat} />
+        <ChannelStrip post={post} net={net} onNet={(n) => { setNet(n); }} onPatch={patch} />
+        {tab === "briefing" && gaps.length > 0 && <span className="small muted ps-gaps">Falta: {gaps.join(", ")}</span>}
       </div>
 
       <div className="tab-pane" key={tab}>
         {tab === "briefing" && (
-          <div className="compose-grid">
-            <div className="cmp-stack">
-              <CreativeCard post={post} brand={brand} editable onPatch={patch} net={net} sel={sel} onSel={setSel} compact upload={(f) => upload(f, `refs/${post.id}`)} />
-              <PostCopy post={post} net={net} editable onPatch={patch} rules={brandCheck(brand)} assist={(c, a) => <CopyAssistant post={post} net={net} current={c} onApply={a} />} />
-              <VersionsPanel
-                versions={versions} seed={post.id} canUpload onUpload={addVersion}
-                platform={net} multi={nets.length > 1} ratioOf={(pl) => variantOf(post, pl).ratio}
-                onToggleFinal={toggleFinal}
-                onSetPlatform={(v, platform) => upsert("versions", { ...v, platform, final: false })}
-                onRemove={(v) => remove("versions", v.id)}
-              />
+          <div className="studio">
+            <div className="ps-stage">{preview}</div>
+            <div className="ps-insp">
+              <SlideInspector post={post} onPatch={patch} sel={sel} onSel={setSel} />
+              <NetImage post={post} net={net} onPatch={patch} />
+              <VisualRefs post={post} onPatch={patch} upload={(f) => upload(f, `refs/${post.id}`)} />
+              <GoalGroup post={post} onPatch={patch} />
+              <CaptionGroup post={post} net={net} onPatch={patch} assist={(c, a) => <CopyAssistant post={post} net={net} current={c} onApply={a} />} />
               <Properties post={post} brands={db.brands} projects={db.projects} onPatch={patch} />
             </div>
-            <aside className="compose-preview">{preview}</aside>
           </div>
         )}
         {tab === "aprovacao" && (
-          <div className="approve-grid">
-            <div className="approve-preview">{preview}</div>
-            <div className="col" style={{ gap: 16 }}>
+          <div className="studio">
+            <div className="ps-stage">{preview}</div>
+            <div className="ps-insp">
+              <VersionsPanel
+                  versions={versions} seed={post.id} canUpload onUpload={addVersion}
+                  platform={net} multi={nets.length > 1} ratioOf={(pl) => variantOf(post, pl).ratio}
+                  onToggleFinal={toggleFinal}
+                  onSetPlatform={(v, platform) => upsert("versions", { ...v, platform, final: false })}
+                  onRemove={(v) => remove("versions", v.id)}
+                />
               <div className="cmp-card col" style={{ gap: 14 }}>
                 <div className="row">
                   <h2>Resposta do cliente</h2>
@@ -236,9 +260,9 @@ export default function PostPage() {
                 )}
                 {NOT_SENT.includes(post.status) ? (
                   <>
-                    <p className="small muted" style={{ margin: 0 }}>Ainda não foi enviada. O cliente vê esta pré-visualização, a legenda e as hashtags, comenta e responde: aprovar, aprovar com alterações ou rejeitar.</p>
+                    <p className="small muted" style={{ margin: 0 }}>Ainda não foi enviada. O cliente vê esta pré-visualização com o design carregado, a legenda e as hashtags do Briefing, e responde: aprovar, aprovar com alterações ou rejeitar.</p>
                     <button className="btn primary sm" style={{ alignSelf: "flex-start" }} onClick={sendToClient} disabled={!versions.length && !post.caption}><Send /> Enviar ao cliente</button>
-                    {!versions.length && !post.caption && <span className="tiny muted">Carrega o ficheiro final ou escreve a legenda antes de enviar.</span>}
+                    {!versions.length && !post.caption && <span className="tiny muted">Carregue o design ou escreva a legenda antes de enviar.</span>}
                   </>
                 ) : (
                   <>
