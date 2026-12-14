@@ -27,13 +27,24 @@ function roleOf(kind: CreativeKind, i: number, n: number): string {
  * Copy do criativo: o texto que vai dentro de cada imagem, slide, cena ou frame,
  * visto um a um sem imagem, com as indicações ao lado. Muda conforme o formato.
  */
-export function CreativeCopy({ post, editable, onPatch, ratio }: { post: Post; editable: boolean; onPatch: (p: Partial<Post>) => void; ratio: string }) {
+export function CreativeCopy({ post, editable, onPatch, ratio, sel: selIn, onSel, compact }: {
+  post: Post; editable: boolean; onPatch: (p: Partial<Post>) => void; ratio: string;
+  /** Slide escolhido, partilhado com a pré-visualização. */
+  sel?: number; onSel?: (i: number) => void;
+  /** Sem o palco grande (a pré-visualização ao lado já mostra o slide). */
+  compact?: boolean;
+}) {
   const kind = creativeKind(post.format);
   const name = frameName(post.format);
   const single = kind === "image";
   const real = single ? post.slides.slice(0, 1) : post.slides;
   const slides: Slide[] = real.length ? real : editable ? [{ id: "novo", text: "" }] : [];
-  const [sel, setSel] = useState(0);
+  const [selLocal, setSelLocal] = useState(0);
+  const sel = selIn ?? selLocal;
+  const setSel = (x: number | ((p: number) => number)) => {
+    const v = typeof x === "function" ? x(sel) : x;
+    if (onSel) onSel(v); else setSelLocal(v);
+  };
   const [copied, setCopied] = useState(false);
   const copy = useCopy();
   useEffect(() => { if (sel > slides.length - 1) setSel(Math.max(0, slides.length - 1)); }, [slides.length, sel]);
@@ -72,6 +83,47 @@ export function CreativeCopy({ post, editable, onPatch, ratio }: { post: Post; e
       </div>
     );
   };
+
+  if (compact) {
+    return (
+      <div className="crv-compact">
+        {!single && (
+          <div className="crv-pills" role="tablist" aria-label={PLURAL[kind]}>
+            {slides.map((s, k) => {
+              const sc = slideCopy(s);
+              const r = roleOf(kind, k, slides.length);
+              return (
+                <button key={s.id} role="tab" aria-selected={k === i} className={k === i ? "on" : ""} onClick={() => setSel(k)}
+                  title={sc.title || sc.body || undefined} aria-label={`${name} ${k + 1}${r ? ` (${r})` : ""}`}>{k + 1}</button>
+              );
+            })}
+            {editable && <button className="add" onClick={add} aria-label={`Acrescentar ${name.toLowerCase()}`}><Plus size={15} /></button>}
+            <span className="spacer" />
+            {role && <span className="small muted">{role}</span>}
+            {editable && real.length > 0 && (
+              <button className="btn ghost sm icon-btn" aria-label={`Remover ${name.toLowerCase()} ${i + 1}`} onClick={remove}><Trash2 size={13} /></button>
+            )}
+          </div>
+        )}
+        <div className="crv-group" key={cur.id}>
+          {field(kind === "video" ? "Texto no ecrã" : "Título", "title", kind === "video" ? "O que aparece escrito nesta cena" : "Título", true)}
+          {field("Texto principal", "body", "Texto de apoio")}
+        </div>
+        <div className="crv-group">
+          {kind === "video" && field("Tempo", "time", "0:00 a 0:03")}
+          {field(kind === "video" ? "Plano" : "Indicações visuais", "visual", VISUAL_HINT[kind])}
+          {kind === "video" && field("Voz off", "voice", "O que se diz nesta cena")}
+          {kind === "story" && field("Sticker", "sticker", "Sondagem, pergunta, link ou contagem")}
+        </div>
+        {(c.title || c.body) && (
+          <button className="btn ghost sm" style={{ alignSelf: "flex-start" }}
+            onClick={async () => setCopied(await copy([c.title, c.body].filter(Boolean).join("\n")))}>
+            {copied ? <Check /> : <Copy />} {copied ? "Copiado" : `Copiar texto ${single ? "da imagem" : `do ${name.toLowerCase()} ${i + 1}`}`}
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="crv">

@@ -13,6 +13,7 @@ export const CAPTION_RULES: Record<string, CaptionRule> = {
   LinkedIn: { fold: 140, tags: [0, 5], links: true, note: "Tempo de leitura e comentários na primeira hora. Linhas curtas ajudam." },
   TikTok: { fold: 100, tags: [0, 5], links: false, note: "Palavras que as pessoas pesquisam na legenda ajudam a pesquisa do TikTok." },
   YouTube: { fold: 100, tags: [0, 3], links: true, note: "O título e as primeiras linhas da descrição são o que aparece." },
+  X: { fold: 280, tags: [0, 2], links: true, note: "O texto todo, com hashtags e links, tem de caber em 280 caracteres." },
   Pinterest: { fold: 100, tags: [0, 5], links: true, note: "Palavras-chave no título e na descrição contam mais do que hashtags." },
 };
 
