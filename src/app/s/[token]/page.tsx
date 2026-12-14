@@ -6,8 +6,8 @@ import { shareApi } from "@/lib/share-client";
 import type { SharePayload } from "@/lib/share";
 import { ClientPostCard } from "@/components/client-card";
 import { variantOf } from "@/lib/posts";
-import { NetSwitch } from "@/components/network-preview";
-import { Brief, Conversation, DateChip, FormatLine, VersionsPanel } from "@/components/brief";
+import { DesignerBrief } from "@/components/designer-brief";
+import { Conversation, DateChip, FormatLine, VersionsPanel } from "@/components/brief";
 import { BrandAvatar, ConfirmButton, Media, Seg, StatusChip } from "@/components/ui";
 import { daysUntil, dayMonth, longDate, weekLabel, weekStart } from "@/lib/format";
 import type { Post } from "@/lib/types";
@@ -204,20 +204,16 @@ function CreativeView({ data, api, refresh }: ViewProps) {
       <div className="public">
         <Header data={data} subtitle="Briefs para design e vídeo" />
         <div className="row"><button className="btn ghost sm" onClick={() => choose(null)}><ChevronLeft /> Calendário</button></div>
-        <div className="row" style={{ alignItems: "flex-start" }}>
-          <div className="col" style={{ flex: 1, gap: 8 }}>
-            <div className="row wrap" style={{ gap: 6 }}><StatusChip status={post.status} />{post.due && <span className="chip t-peach">Entrega: {dayMonth(post.due)}</span>}<FormatLine post={post} /></div>
-            <h1 style={{ fontSize: 30 }}>{post.title}</h1>
-          </div>
-          <DateChip post={post} />
+        <div className="col" style={{ gap: 8, alignItems: "flex-start" }}>
+          <StatusChip status={post.status} />
+          <h1 style={{ fontSize: 30 }}>{post.title}</h1>
         </div>
         {(() => {
           const nets = post.platforms.length ? post.platforms : ["Instagram"];
           const net = nets.includes(netPick) ? netPick : nets[0];
           return (
             <>
-              <NetSwitch platforms={nets} value={net} onChange={setNet} label="Rede" />
-              <Brief post={post} brand={data.brand ?? undefined} editable={false} onPatch={() => {}} net={net} />
+              <DesignerBrief post={post} brand={data.brand} versions={versions} />
               <div className="grid g2">
                 <VersionsPanel versions={versions} seed={post.id} canUpload platform={net} multi={nets.length > 1} ratioOf={(pl) => variantOf(post, pl).ratio} onUpload={async (f, note, platform) => { await api.addVersion(post.id, f, note, name, platform); refresh(); }} />
                 <Conversation comments={data.comments.filter((c) => c.post_id === post.id)} me="criativo" title="Conversa com a equipa" onSend={async (t) => { await api.comment(post.id, t, name); refresh(); }} />
