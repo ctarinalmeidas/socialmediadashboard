@@ -1,0 +1,102 @@
+import "server-only";
+/**
+ * Leitura da manhã (panorama): parte das publicações públicas já recolhidas pela atualização das 6h00
+ * e escreve, para a Visão geral, o que está a resultar no setor (só outras marcas), o que funciona e o que
+ * não funciona na marca, uma proposta e ideias para as próximas publicações. Os números vêm sempre dos dados.
+ */
+import { admin } from "./server";
+import { apifyReady, tiktokTrends, secondsLeft } from "./apify";
+import { brandContext } from "./brand-context";
+import { research, structured, urlsIn } from "./claude-run";
+import { interactions } from "./outliers";
+import { summarise } from "./panorama-data";
+import { syncBrand } from "./social-sync";
+import { brandWorks, sectorHeat, times } from "./overview";
+import type { Brand, Competitor, CompetitorPost, PanoramaData, Post } from "./types";
+
+const fmtN = (v: number | null) => (v == null ? "sem dado" : Math.round(v).toLocaleString("pt-PT"));
+const line = (p: CompetitorPost, name: string) =>
+  `[${p.id}] ${name} · ${p.platform} · ${p.posted_at.slice(0, 10)} · ${p.media_type} · ${fmtN(p.likes)} gostos, ${fmtN(p.comments)} comentários${p.views != null ? `, ${fmtN(p.views)} visualizações` : ""}${p.shares != null ? `, ${fmtN(p.shares)} partilhas` : ""} · "${p.caption.slice(0, 220).replace(/\s+/g, " ")}"`;
+
+const item = { type: "object", additionalProperties: false, required: ["title", "detail", "basis", "post_ids", "source"], properties: { title: { type: "string" }, detail: { type: "string" }, basis: { type: "string" }, post_ids: { type: "array", items: { type: "string" } }, source: { type: "string" } } };
+const schema = {
+  type: "object", additionalProperties: false,
+  required: ["summary", "working", "not_working", "outliers", "trends", "ideas", "proposal"],
+  properties: {
+    summary: { type: "string" }, working: { type: "array", items: item }, not_working: { type: "array", items: item },
+    outliers: { type: "array", items: item }, trends: { type: "array", items: item }, ideas: { type: "array", items: item },
+    proposal: { type: "object", additionalProperties: false, required: ["title", "detail", "basis"], properties: { title: { type: "string" }, detail: { type: "string" }, basis: { type: "string" } } },
+  },
+};
+
+export async function buildPanorama(brandId: string, opts: { sync?: boolean } = {}): Promise<{ notes: string[] }> {
+  const sb = admin();
+  const { data: brand } = await sb.from("brands").select("*").eq("id", brandId).maybeSingle();
+  if (!brand) throw new Error("Marca não encontrada.");
+  const b = brand as Brand;
+  const notes: string[] = [];
+  if (opts.sync && apifyReady) {
+    const r = await syncBrand(brandId).catch((e) => ({ errors: [e instanceof Error ? e.message : "erro"] }));
+    if (r.errors.length) notes.push(...r.errors);
+  } else if (!apifyReady) notes.push("Sem APIFY_TOKEN: só foram usados os dados já guardados.");
+
+  const [{ data: comps }, { data: posts }, { data: cal }, trends] = await Promise.all([
+    sb.from("competitors").select("*").eq("brand_id", brandId),
+    sb.from("competitor_posts").select("*").eq("brand_id", brandId).order("posted_at", { ascending: false }).limit(800),
+    sb.from("posts").select("*").eq("brand_id", brandId),
+    apifyReady && secondsLeft() > 150 ? tiktokTrends(b.country || "PT").catch(() => []) : Promise.resolve([]),
+  ]);
+  const accounts = (comps ?? []) as Competitor[];
+  const all = (posts ?? []) as CompetitorPost[];
+  const nameOf = (id: string) => accounts.find((c) => c.id === id)?.name ?? "?";
+  const { rows, recent } = summarise(accounts, all);
+  const own = recent.filter((p) => p.competitor_id === `self-${brandId}`).sort((x, y) => interactions(y) - interactions(x));
+  const heat = sectorHeat(accounts, all, brandId);
+  const works = brandWorks(b, { competitors: accounts, competitor_posts: all, posts: (cal ?? []) as Post[] });
+
+  const data =
+    `CONTAS (últimos 30 dias, dados públicos)\n` +
+    (rows.map((r) => `- ${r.kind === "marca" ? "[MARCA] " : ""}${r.name} · ${r.platform} · ${fmtN(r.followers)} seguidores · ${r.posts} publicações · média ${fmtN(r.avgInteractions)} interações${r.rate != null ? ` · ${r.rate.toFixed(2)}% por seguidor` : ""}`).join("\n") || "Sem dados de contas.") +
+    `\n\nNA MARCA: GRUPOS FACE À MEDIANA DA CONTA (60 dias, ${works.posts} publicações)\nFunciona: ${works.good.map((g) => `${g.label} ${times(g.ratio)} (${g.n})`).join("; ") || "nada acima de 1,2×"}\nNão funciona: ${works.bad.map((g) => `${g.label} ${times(g.ratio)} (${g.n})`).join("; ") || "nada abaixo de 0,8×"}` +
+    `\n\nPUBLICAÇÕES DA MARCA (da melhor para a pior)\n${own.map((p) => line(p, b.name)).join("\n") || "Sem publicações recolhidas da marca."}` +
+    `\n\nSETOR, SÓ OUTRAS MARCAS (${heat.days} dias, face ao habitual de cada conta)\nPor formato: ${heat.formats.map((f) => `${f.name} ${times(f.ratio)} (${f.n})`).join("; ") || "sem dados"}\nAcima do habitual:\n${heat.top.map((o) => `${line(o.post, nameOf(o.post.competitor_id))} · ${times(o.ratio)} o habitual`).join("\n") || "Nenhuma."}` +
+    `\n\nÚLTIMAS DOS CONCORRENTES\n${recent.filter((p) => !p.competitor_id.startsWith("self-")).slice(0, 40).map((p) => line(p, nameOf(p.competitor_id))).join("\n") || "Sem dados de concorrentes."}` +
+    `\n\nTENDÊNCIAS TIKTOK (${b.country || "PT"}, 7 dias)\n${trends.map((t) => `- ${t.kind} ${t.name}${t.views != null ? ` · ${fmtN(t.views)} visualizações` : ""}`).join("\n") || "Sem dados."}`;
+
+  const report = await research(
+    `És a social media strategist sénior desta marca. Com os DADOS abaixo (públicos, recolhidos esta manhã) escreve a leitura do dia para a equipa.\n\nMARCA\n${brandContext(b)}\n\nDADOS\n${data}\n\n` +
+    "Escreve: 1) Resumo em 2 frases. 2) O que está a funcionar NA MARCA (ids entre parênteses retos). 3) O que não está a funcionar na marca. " +
+    `4) Ao rubro no setor: publicações de OUTRAS marcas que estão muito acima do habitual delas e o que têm em comum. Nunca incluas publicações da marca ${b.name} neste ponto. ` +
+    "5) Tendências do nicho que fazem sentido (das tendências acima e da web, com fonte). 6) Uma proposta concreta de mudança para a marca, a partir dos grupos 'Funciona' e 'Não funciona'. 7) Três ideias concretas para as próximas publicações, cada uma baseada num dado acima. " +
+    "Usa só os números dos DADOS; não inventes métricas. Se faltarem dados, diz o que falta. Sê sucinta.",
+    4,
+  );
+  const out = await structured<Omit<PanoramaData, "period">>(
+    "Passa esta leitura para o formato pedido. Cada item: title curto (até 8 palavras), detail com 1 frase, basis com o dado em que se baseia, com o número (ex.: \"Reels de receita 3,4× no setor\"; vazio se não houver), post_ids com os ids citados, source com o URL quando vem da web (senão string vazia). " +
+    "outliers = só publicações de outras marcas. proposal: title com a mudança numa frase, detail com o porquê numa frase, basis com os números. Máximo 3 itens por lista, 3 ideias.\n\n" + report,
+    schema,
+  );
+  // Garantia: o setor nunca mostra a própria marca.
+  const ownIds = new Set(all.filter((p) => p.competitor_id === `self-${brandId}`).map((p) => p.id));
+  out.outliers = out.outliers.filter((o) => !(o.post_ids ?? []).some((id) => ownIds.has(id)));
+  const at = new Date().toISOString();
+  const panorama: PanoramaData = { ...out, period: { from: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10), to: at.slice(0, 10) } };
+  await sb.from("insights").insert({ id: crypto.randomUUID(), brand_id: brandId, kind: "panorama", data: panorama, sources: urlsIn(report), created_at: at });
+  return { notes };
+}
+
+/** Cron das 7h00: a leitura de todas as marcas, as mais antigas primeiro, até ao limite de tempo. */
+export async function panoramaAll() {
+  const sb = admin();
+  const { data: brands } = await sb.from("brands").select("id");
+  const { data: last } = await sb.from("insights").select("brand_id, created_at").eq("kind", "panorama").order("created_at", { ascending: false }).limit(200);
+  const when = new Map<string, string>();
+  for (const r of last ?? []) if (!when.has(r.brand_id)) when.set(r.brand_id, r.created_at);
+  const order = (brands ?? []).map((x) => x.id).sort((a, c) => (when.get(a) ?? "").localeCompare(when.get(c) ?? ""));
+  const out: Record<string, string> = {};
+  for (const id of order) {
+    if (secondsLeft() < 90) { out[id] = "fica para amanhã"; continue; }
+    try { await buildPanorama(id); out[id] = "ok"; } catch (e) { out[id] = e instanceof Error ? e.message : "erro"; }
+  }
+  return out;
+}

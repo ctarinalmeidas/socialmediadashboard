@@ -213,6 +213,8 @@ export interface StrategyState {
   handled?: Record<string, "apply" | "test" | "skip">;
   /** Oportunidades de conteúdo já tratadas: concluída ou descartada (as restantes estão abertas). */
   opps?: Record<string, "feita" | "descartada">;
+  /** Propostas da leitura da manhã (Visão geral): aplicada ao plano ou continuar como está. Chave = título. */
+  proposals?: Record<string, "aplicada" | "continuar">;
 }
 export interface ChannelPlan { platform: string; role: "foco" | "manter" | "fora"; perWeek: number | null; why: string }
 export interface RhythmSlot { id: string; day: number; platform: string; pillar: string; format: string; series: string }
@@ -261,7 +263,7 @@ export interface CompetitorPost {
 }
 
 /** Panorama da marca gerado pelo Claude a partir dos dados públicos recolhidos. */
-export interface PanoramaItem { title: string; detail: string; post_ids?: string[]; source?: string }
+export interface PanoramaItem { title: string; detail: string; post_ids?: string[]; source?: string; /** O dado em que se baseia (ex.: "Reels 3,4× no setor"). */ basis?: string }
 export interface PanoramaData {
   summary: string;
   working: PanoramaItem[];
@@ -269,6 +271,8 @@ export interface PanoramaData {
   outliers: PanoramaItem[];
   trends: PanoramaItem[];
   ideas: PanoramaItem[];
+  /** Proposta de mudança para a marca, a partir do que funciona e do que não funciona. */
+  proposal?: { title: string; detail: string; basis: string };
   period: { from: string; to: string };
 }
 export interface Insight {

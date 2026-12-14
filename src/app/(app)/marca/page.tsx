@@ -9,7 +9,6 @@ import { BrandLinksCard } from "@/components/brand-links";
 import { BrandResearch } from "@/components/brand-research";
 import { BrandAssets } from "@/components/brand-assets";
 import { useRouter } from "next/navigation";
-import { ProfileRules } from "@/components/brand-profile";
 import { PlatformIcon } from "@/components/platform-icon";
 import { BRAND_FIELDS } from "@/lib/constants";
 import { BrandReadiness } from "@/components/readiness";
@@ -28,7 +27,7 @@ const TO_STRATEGY: Record<string, string> = { estrategia: "auditoria", publico: 
 /** Campos tratados noutras secções (voz, público, pilares, plano de comunicação, aprendizagens). */
 const ELSEWHERE = new Set(["audience", "pillars", "goals", "working", "notworking", "competitors"]);
 const SECTIONS = [
-  { id: "proposta", label: "Ficha proposta" }, { id: "imagens", label: "Logótipo e imagens" }, { id: "dados", label: "Dados" }, { id: "guardrails", label: "Guardrails" }, { id: "referencias", label: "Referências" }, { id: "notas", label: "Notas" },
+  { id: "proposta", label: "Ficha proposta" }, { id: "imagens", label: "Logótipo e imagens" }, { id: "dados", label: "Dados" }, { id: "notas", label: "Notas" },
 ];
 
 export default function BrandPage() {
@@ -118,8 +117,6 @@ export default function BrandPage() {
               ))}
             </div>
           </div>
-
-          <ProfileRules brand={brand} save={save} />
 
           <div className="card pad" id="notas">
             <div className="section-title"><h2>Notas do cliente</h2></div>

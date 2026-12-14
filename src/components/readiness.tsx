@@ -22,7 +22,6 @@ export function readiness(brand: Brand, db: ReturnType<typeof useStore>["db"]): 
     { label: "Auditoria da marca", ok: !!(st.audit || st.auditSkip), href: "/estrategia?passo=auditoria" },
     { label: "Público-alvo", ok: (brand.personas ?? []).some((p) => p.name), href: "/estrategia?passo=publico" },
     { label: "Tom de voz", ok: !!(st.voice?.target?.length || brand.voice_traits?.length), href: "/estrategia?passo=voz" },
-    { label: "Regras de escrita", ok: !!(brand.words_avoid || brand.donts), href: "/marca" },
     { label: "Pilares de conteúdo", ok: brand.pillars.length >= 3, href: "/estrategia?passo=pilares" },
     { label: "Estilo visual", ok: !!(brand.visual || brand.palette?.length), href: "/marca" },
     { label: "Concorrentes", ok: rivals.length > 0, href: "/concorrentes" },
