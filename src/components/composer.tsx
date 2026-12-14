@@ -157,17 +157,7 @@ export function PostCopy({ post, net, editable, onPatch, rules, assist }: {
   const owns = platforms.filter((p) => variantOf(post, p).own);
   const [customOn, setCustom] = useState(owns.length > 0);
   if (post.format === "Stories") {
-    return (
-      <section className="cmp-card">
-        <header className="cmp-head">
-          <span className="cmp-icon post" aria-hidden><PlatformIcon name={net} size={15} /></span>
-          <div className="col" style={{ gap: 0 }}>
-            <h2>Legenda e hashtags</h2>
-            <span className="small muted">Os stories não levam legenda. O texto vai dentro de cada frame, mais abaixo.</span>
-          </div>
-        </header>
-      </section>
-    );
+    return <section className="cmp-card"><span className="small muted">Os stories não levam legenda nem hashtags.</span></section>;
   }
   const custom = multi && (customOn || owns.length > 0);
   const v = variantOf(post, net);
@@ -192,13 +182,8 @@ export function PostCopy({ post, net, editable, onPatch, rules, assist }: {
   return (
     <section className="cmp-card">
       <header className="cmp-head">
-        <span className="cmp-icon post" aria-hidden><PlatformIcon name={net} size={15} /></span>
-        <div className="col" style={{ gap: 0 }}>
-          <h2>Legenda e hashtags</h2>
-          <span className="small muted">
-            {!multi ? `Texto da publicação no ${net}` : own ? <>Só no <b>{net}</b></> : custom ? `Texto base, usado no ${net}` : "Igual em todos os canais"}
-          </span>
-        </div>
+        <span className="tags-lbl">Legenda</span>
+        {own && <span className="own-chip"><PlatformIcon name={net} size={12} /> Só no {net}</span>}
         <span className="spacer" />
         {editable && assist?.(caption, (c, h) => save({ caption: c, hashtags: h }))}
         {editable && multi && (
@@ -211,7 +196,7 @@ export function PostCopy({ post, net, editable, onPatch, rules, assist }: {
 
       {custom && editable && (
         <div className="own-bar">
-          <span className="small"><PlatformIcon name={net} size={13} /> {own ? `O ${net} tem texto próprio.` : `O ${net} usa o texto base.`}</span>
+          <span className="small">{own ? "" : `O ${net} usa o mesmo texto que os outros canais.`}</span>
           <span className="spacer" />
           {own
             ? <button className="btn ghost sm" onClick={() => setOwn({ caption: "", hashtags: "" })}>Voltar ao texto base</button>
@@ -220,7 +205,6 @@ export function PostCopy({ post, net, editable, onPatch, rules, assist }: {
       )}
 
       <div className="cmp-body">
-        <span className="tags-lbl">Legenda</span>
         <AutoText key={net + own} value={caption.trim() ? caption : ""} editable={editable} placeholder="Escreve a legenda" label="Legenda"
           className="cap-input" onCommit={(t) => save({ caption: t })} />
         <div className="cap-meta tiny muted">

@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { BellRing, CalendarDays, ChevronLeft, Copy, CopyPlus, MoreHorizontal, Send, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { brandCheck } from "@/lib/caption-check";
-import { AutoText, Conversation, CreativeCard, IdeaCard, Properties, VersionsPanel } from "@/components/brief";
+import { AutoText, Conversation, CreativeCard, Properties, VersionsPanel } from "@/components/brief";
 import { NetSwitch, NetworkPreview, Phone } from "@/components/network-preview";
 import { ChannelPicker, FormatPicker, PostCopy, WhenField, allowedFor } from "@/components/composer";
 import { useCopy } from "@/components/ui";
@@ -199,8 +199,8 @@ export default function PostPage() {
         {tab === "briefing" && (
           <div className="compose-grid">
             <div className="cmp-stack">
+              <CreativeCard post={post} brand={brand} editable onPatch={patch} net={net} sel={sel} onSel={setSel} compact upload={(f) => upload(f, `refs/${post.id}`)} />
               <PostCopy post={post} net={net} editable onPatch={patch} rules={brandCheck(brand)} assist={(c, a) => <CopyAssistant post={post} net={net} current={c} onApply={a} />} />
-              <CreativeCard post={post} editable onPatch={patch} net={net} sel={sel} onSel={setSel} compact />
               <VersionsPanel
                 versions={versions} seed={post.id} canUpload onUpload={addVersion}
                 platform={net} multi={nets.length > 1} ratioOf={(pl) => variantOf(post, pl).ratio}
@@ -208,7 +208,6 @@ export default function PostPage() {
                 onSetPlatform={(v, platform) => upsert("versions", { ...v, platform, final: false })}
                 onRemove={(v) => remove("versions", v.id)}
               />
-              <IdeaCard post={post} brand={brand} editable onPatch={patch} upload={(f) => upload(f, `refs/${post.id}`)} />
               <Properties post={post} brands={db.brands} projects={db.projects} onPatch={patch} />
             </div>
             <aside className="compose-preview">{preview}</aside>
