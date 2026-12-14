@@ -150,7 +150,7 @@ export function References({ post, editable, onPatch, upload }: { post: Post; ed
   return (
     <div className="col" style={{ gap: 12 }}>
       <div className="row">
-        <h3>Referências visuais</h3>
+        <span className="tags-lbl">Referências</span>
         <span className="spacer" />
         {editable && (
           <>
@@ -249,9 +249,12 @@ function Sizes({ post, editable, onPatch, cur }: { post: Post; editable: boolean
 
 const CREATIVE_TITLE: Record<string, string> = { image: "Texto na imagem", carousel: "Texto dos slides", video: "Texto no vídeo", story: "Texto dos frames" };
 
-/** O texto que vai dentro do criativo (imagem, slides, cenas ou frames), separado da legenda. */
-export function CreativeCard({ post, editable, onPatch, net, sel, onSel, compact }: {
-  post: Post; editable: boolean; onPatch: (p: Partial<Post>) => void; net?: string; sel?: number; onSel?: (i: number) => void; compact?: boolean;
+/**
+ * O briefing para quem cria: para que serve, o texto que vai dentro do criativo (imagem, slides, cenas ou frames),
+ * as referências logo a seguir, os tamanhos e o tom da marca. A legenda fica à parte.
+ */
+export function CreativeCard({ post, brand, editable, onPatch, net, sel, onSel, compact, upload }: {
+  post: Post; brand?: Brand | null; editable: boolean; onPatch: (p: Partial<Post>) => void; net?: string; sel?: number; onSel?: (i: number) => void; compact?: boolean; upload?: (f: File) => Promise<string>;
 }) {
   const kind = creativeKind(post.format);
   const platforms = post.platforms;
@@ -259,13 +262,10 @@ export function CreativeCard({ post, editable, onPatch, net, sel, onSel, compact
   const main = variantOf(post, cur).ratio || defaultRatio(cur, post.format);
   return (
     <section className="cmp-card creative">
-      <header className="cmp-head">
-        <span className="cmp-icon art-ic" aria-hidden><FormatIcon format={post.format} /></span>
-        <div className="col" style={{ gap: 0 }}>
-          <h2>{CREATIVE_TITLE[kind]}</h2>
-          <span className="small muted">Vai dentro do design{post.slides.length > 1 ? ` · ${post.slides.length} ${PLURAL[kind]}` : ""}</span>
-        </div>
-      </header>
+      <div className="goal-row">
+        <div><span className="tags-lbl">Objetivo</span><AutoText value={post.objective} editable={editable} placeholder="Para que serve esta publicação" onCommit={(objective) => onPatch({ objective })} /></div>
+        <div><span className="tags-lbl">Como medimos</span><AutoText value={post.kpi} editable={editable} placeholder="Guardados, partilhas, cliques…" onCommit={(kpi) => onPatch({ kpi })} /></div>
+      </div>
       <CreativeCopy post={post} editable={editable} onPatch={onPatch} ratio={main} sel={sel} onSel={onSel} compact={compact} />
       {(kind === "video" || post.script) && (editable || post.script) && (
         <div className="spec">
@@ -273,24 +273,11 @@ export function CreativeCard({ post, editable, onPatch, net, sel, onSel, compact
           <AutoText value={post.script} editable={editable} placeholder="Som, ritmo, música, legendas no ecrã" onCommit={(script) => onPatch({ script })} />
         </div>
       )}
+      <div className="cmp-sub"><References post={post} editable={editable} onPatch={onPatch} upload={upload} /></div>
       <div className="cmp-sub">
         <span className="tags-lbl">Tamanhos</span>
         <Sizes post={post} editable={editable} onPatch={onPatch} cur={cur} />
       </div>
-    </section>
-  );
-}
-
-/** Para que serve, como se mede, referências visuais e o guia da marca. */
-export function IdeaCard({ post, brand, editable, onPatch, upload }: { post: Post; brand?: Brand | null; editable: boolean; onPatch: (p: Partial<Post>) => void; upload?: (f: File) => Promise<string> }) {
-  return (
-    <section className="cmp-card">
-      <header className="cmp-head"><h2>Objetivo e referências</h2></header>
-      <div className="idea-meta">
-        <div><span className="lbl">Objetivo</span><AutoText value={post.objective} editable={editable} placeholder="Para que serve esta publicação" onCommit={(objective) => onPatch({ objective })} /></div>
-        <div><span className="lbl">Como medimos</span><AutoText value={post.kpi} editable={editable} placeholder="Guardados, partilhas, cliques…" onCommit={(kpi) => onPatch({ kpi })} /></div>
-      </div>
-      <References post={post} editable={editable} onPatch={onPatch} upload={upload} />
       {brand && <BrandGuide brand={brand} pillar={post.pillar} />}
     </section>
   );
@@ -302,9 +289,8 @@ export function Brief({ post, brand, editable, onPatch, upload, net }: { post: P
   const cur = net && platforms.includes(net) ? net : platforms[0];
   return (
     <div className="cmp-stack">
-      <CreativeCard post={post} editable={editable} onPatch={onPatch} net={cur} />
+      <CreativeCard post={post} brand={brand} editable={editable} onPatch={onPatch} net={cur} upload={upload} />
       <PostCopy post={post} net={cur} editable={editable} onPatch={onPatch} rules={brandCheck(brand)} />
-      <IdeaCard post={post} brand={brand} editable={editable} onPatch={onPatch} upload={upload} />
     </div>
   );
 }
@@ -493,7 +479,7 @@ function BrandGuide({ brand, pillar }: { brand: Brand; pillar: string }) {
   const avoid = brand.words_avoid.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 8);
   if (!d?.description && !tone.length && !avoid.length) return null;
   return (
-    <section>
+    <section className="cmp-sub">
       <span className="tags-lbl">Tom e pilar</span>
       <div className="col small" style={{ gap: 6 }}>
         {pillar && <span><b>{pillar}</b>{d?.share != null ? ` · ${d.share}% do calendário` : ""}{d?.description ? `: ${d.description}` : ""}</span>}
