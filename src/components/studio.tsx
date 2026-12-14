@@ -5,6 +5,7 @@ import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
 import { ToolStatus } from "./tool-ui";
 import { AutoText } from "./brief";
+import { StickerField } from "./story-sticker";
 import { Media } from "./ui";
 import { NetLogo, NET_COLOR } from "./platform-icon";
 import { allowedFor } from "./composer";
@@ -35,8 +36,8 @@ export function WhenChips({ date, time, onChange }: { date: string; time: string
 }
 
 /**
- * Canais com o logótipo de cada rede. Carregar num canal abre-o no feed (e junta-o, se ainda não estava).
- * "Retirar" ao lado do nome tira o canal aberto da publicação.
+ * Canais em círculos com o logótipo de cada rede. Carregar num canal abre-o no feed (e junta-o, se ainda não estava).
+ * O canal aberto ganha um pequeno "×" para o retirar da publicação.
  */
 export function ChannelStrip({ post, net, onNet, onPatch }: { post: Post; net: string; onNet: (n: string) => void; onPatch: (p: Partial<Post>) => void }) {
   const allowed = allowedFor(post.format);
@@ -45,31 +46,32 @@ export function ChannelStrip({ post, net, onNet, onPatch }: { post: Post; net: s
     if (!on) onPatch({ platforms: [...post.platforms.filter((x) => !allowed || allowed.includes(x)), n] });
     onNet(n);
   };
-  const drop = () => {
-    const rest = post.platforms.filter((x) => x !== net);
+  const drop = (n: string) => {
+    const rest = post.platforms.filter((x) => x !== n);
     onPatch({ platforms: rest });
     onNet(rest.includes("Instagram") ? "Instagram" : rest[0]);
   };
   return (
-    <div className="ps-chans">
-      <div className="ps-chrow" role="group" aria-label="Canais">
-        {list.map((n) => {
-          const ok = !allowed || allowed.includes(n);
-          const on = ok && post.platforms.includes(n);
-          const cur = on && n === net;
-          const v = variantOf(post, n);
-          return (
-            <button key={n} className={`ps-ch ${on ? "on" : ""} ${cur ? "cur" : ""}`} data-net={n} style={{ ["--c" as string]: NET_COLOR[n] ?? "#1d1d1f" }}
-              aria-pressed={cur} aria-label={on ? n : `Juntar ${n}`} disabled={!ok} title={!ok ? `${n} não tem este formato` : on ? n : `Juntar ${n}`}
+    <div className="ps-chrow" role="group" aria-label="Canais">
+      {list.map((n) => {
+        const ok = !allowed || allowed.includes(n);
+        const on = ok && post.platforms.includes(n);
+        const cur = on && n === net;
+        const v = variantOf(post, n);
+        return (
+          <span key={n} className={`ps-chw ${cur ? "cur" : ""}`}>
+            <button className={`ps-ch ${on ? "on" : ""} ${cur ? "cur" : ""}`} data-net={n} style={{ ["--c" as string]: NET_COLOR[n] ?? "#1d1d1f" }}
+              aria-pressed={cur} aria-label={on ? `Ver no ${n}` : `Juntar ${n}`} disabled={!ok} title={!ok ? `${n} não tem este formato` : on ? n : `Juntar ${n}`}
               onClick={() => open(n, on)}>
-              <NetLogo name={n} size={n === "X" ? 14 : 17} />
+              <NetLogo name={n} size={n === "X" ? 11 : 13} />
               {on && (v.own || v.ownImg) && <span className="ps-diff" aria-label="com alterações" />}
             </button>
-          );
-        })}
-      </div>
-      <span className="ps-chname" key={net}>{net}</span>
-      {post.platforms.length > 1 && post.platforms.includes(net) && <button className="ps-link" onClick={drop}>Retirar</button>}
+            {cur && post.platforms.length > 1 && (
+              <button className="ps-chx" aria-label={`Retirar ${n}`} title={`Retirar ${n}`} onClick={() => drop(n)}><Close size={9} strokeWidth={3} /></button>
+            )}
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -136,7 +138,7 @@ export function SlideInspector({ post, onPatch, sel, onSel }: { post: Post; onPa
         {row(kind === "video" ? "Texto no ecrã" : "Título", "title", kind === "video" ? "O que aparece escrito nesta cena" : "Título", true)}
         {row(kind === "video" ? "Voz off" : kind === "story" ? "Texto" : "Texto principal", kind === "video" ? "voice" : "body", kind === "video" ? "O que se diz nesta cena" : "Texto de apoio")}
         {kind === "video" && c.body && row("Texto principal", "body", "Texto de apoio")}
-        {kind === "story" && row("Sticker", "sticker", "Sondagem, pergunta, link ou contagem")}
+        {kind === "story" && <StickerField key={cur.id} slide={cur} onSave={save} />}
         {row(kind === "video" ? "Plano" : "Indicações visuais", "visual", VISUAL_HINT[kind])}
       </div>
       {!single && <button className="ps-add" onClick={add}>Acrescentar {name.toLowerCase()}</button>}
@@ -291,14 +293,8 @@ export function CaptionGroup({ post, net, onPatch }: { post: Post; net: string; 
   const v = variantOf(post, net);
   const isBase = net === base;
   const own = !isBase && v.own;
-  if (post.format === "Stories") {
-    return (
-      <section className="ps-blk">
-        <h2 className="ps-sec">Legenda</h2>
-        <div className="ps-grp"><div className="ps-row"><span className="ps-rv muted">Os stories não levam legenda.</span></div></div>
-      </section>
-    );
-  }
+  // Os stories não levam legenda: a secção não aparece.
+  if (creativeKind(post.format) === "story") return null;
   const caption = own ? v.caption : post.caption;
   const hashtags = own ? v.hashtags : post.hashtags;
   const save = (c: Partial<{ caption: string; hashtags: string }>) => {

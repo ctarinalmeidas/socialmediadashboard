@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
+import { stickerLine } from "@/lib/stickers";
 import { CalendarDays, Check, Copy, PackageCheck } from "lucide-react";
 import { Media, useCopy } from "./ui";
 import { NetLogo, NET_COLOR } from "./platform-icon";
-import { NetworkPreview, NetSwitch, Phone } from "./network-preview";
+import { NetworkPreview, NetSwitch, Phone, isDarkPreview } from "./network-preview";
 import { RATIOS } from "@/lib/constants";
 import { captionFor, creativeKind, frameName, slideCopy, variantOf } from "@/lib/posts";
 import { dayMonth, daysUntil, weekday } from "@/lib/format";
@@ -75,11 +76,11 @@ export function DesignerBrief({ post, brand, versions }: { post: Post; brand?: B
                 </header>
                 {c.title && <b className="dz-title">{c.title}</b>}
                 {c.body && <p className="dz-body">{c.body}</p>}
-                {(c.visual || c.voice || c.sticker) && (
+                {(c.visual || c.voice || stickerLine(s)) && (
                   <dl className="dz-notes">
                     {c.visual && <><dt>{kind === "video" ? "Plano" : "Visual"}</dt><dd>{c.visual}</dd></>}
                     {c.voice && <><dt>Voz off</dt><dd>{c.voice}</dd></>}
-                    {c.sticker && <><dt>Sticker</dt><dd>{c.sticker}</dd></>}
+                    {stickerLine(s) && <><dt>Sticker</dt><dd>{stickerLine(s)}</dd></>}
                   </dl>
                 )}
               </article>
@@ -122,7 +123,7 @@ export function DesignerBrief({ post, brand, versions }: { post: Post; brand?: B
 
       <aside className="dz-side">
         <NetSwitch platforms={nets} value={net} onChange={setPick} label="" />
-        <Phone platform={net}><NetworkPreview post={post} brand={brand} platform={net} versions={versions} sel={sel} onSel={setSel} /></Phone>
+        <Phone platform={net} dark={isDarkPreview(post, net)}><NetworkPreview post={post} brand={brand} platform={net} versions={versions} sel={sel} onSel={setSel} /></Phone>
       </aside>
     </div>
   );
