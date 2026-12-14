@@ -3,7 +3,18 @@ import "server-only";
  * Dados públicos das redes sem login nas contas das marcas, através do Apify.
  * Os atores podem ser trocados por variáveis de ambiente se algum deixar de funcionar.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { CompetitorPost } from "./types";
+
+/**
+ * Limite de tempo do pedido: a Vercel corta a função aos 300 segundos. Cada rota que usa o Apify corre dentro de
+ * `withBudget`, e cada ator só espera o tempo que ainda sobra; o que não couber fica para a atualização seguinte.
+ */
+const budget = new AsyncLocalStorage<number>();
+export const withBudget = <T>(ms: number, fn: () => Promise<T>): Promise<T> => budget.run(Date.now() + ms, fn);
+/** Segundos que ainda sobram ao pedido (Infinity fora de `withBudget`). */
+export const secondsLeft = () => { const d = budget.getStore(); return d ? Math.floor((d - Date.now()) / 1000) : Infinity; };
+export class OutOfTime extends Error { constructor() { super("Sem tempo para mais recolhas neste pedido; o resto fica para a atualização seguinte."); } }
 
 export const apifyReady = Boolean(process.env.APIFY_TOKEN);
 
@@ -28,13 +39,19 @@ const get = (o: unknown, path: string): unknown => path.split(".").reduce<unknow
 
 /** Corre um ator e devolve os itens do dataset (espera até ao fim, no máximo ~4 minutos). */
 export async function runActor(actor: string, input: unknown, timeoutSecs = 240, memoryMb?: number): Promise<Item[]> {
+  const left = secondsLeft() - 15;
+  if (left < 25) throw new OutOfTime();
+  const secs = Math.min(timeoutSecs, left);
   const id = actor.replace("/", "~");
-  const url = `https://api.apify.com/v2/acts/${encodeURIComponent(id)}/run-sync-get-dataset-items?timeout=${timeoutSecs}&clean=true${memoryMb ? `&memory=${memoryMb}` : ""}`;
+  const url = `https://api.apify.com/v2/acts/${encodeURIComponent(id)}/run-sync-get-dataset-items?timeout=${secs}&clean=true${memoryMb ? `&memory=${memoryMb}` : ""}`;
   const r = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.APIFY_TOKEN}` },
     body: JSON.stringify(input),
     cache: "no-store",
+    signal: AbortSignal.timeout((secs + 10) * 1000),
+  }).catch((e) => {
+    throw new Error(e instanceof Error && e.name === "TimeoutError" ? `Apify (${actor}) não respondeu a tempo.` : `Apify (${actor}) sem resposta.`);
   });
   if (!r.ok) {
     const t = await r.text().catch(() => "");
@@ -192,7 +209,8 @@ const plat = (p: string) => ({ FACEBOOK: "Facebook", INSTAGRAM: "Instagram", MES
  * `url` é a página de Facebook da conta ou uma pesquisa da biblioteca; com pesquisa por nome, só ficam anúncios de páginas com esse nome.
  */
 export async function metaAds(account: string, url: string, byName: boolean, limit = 8): Promise<MetaAd[]> {
-  const items = await runActor(ACTORS.ads, { startUrls: [{ url }], resultsLimit: limit, activeStatus: "active", isDetailsPerAd: false, onlyTotal: false }, 200, 1024);
+  // A pesquisa por nome na biblioteca falha muitas vezes do lado do Facebook (erro 500 repetido): espera menos.
+  const items = await runActor(ACTORS.ads, { startUrls: [{ url }], resultsLimit: limit, activeStatus: "active", isDetailsPerAd: false, onlyTotal: false }, byName ? 90 : 180, 1024);
   const norm = (x: string) => x.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
   const want = norm(account);
   const out: MetaAd[] = [];
@@ -235,7 +253,8 @@ export interface PublicComment { text: string; platform: "Instagram" | "Facebook
 
 /** Comentários públicos das publicações dadas (Instagram e Facebook), sem login. */
 export async function publicComments(posts: { url: string; platform: string }[], perPost = 25): Promise<{ comments: PublicComment[]; errors: string[] }> {
-  const ig = posts.filter((p) => /instagram\.com/i.test(p.url)).map((p) => p.url);
+  // O ator de comentários do Instagram só aceita links de publicações (/p/ ou /reel/); um link diferente faz falhar o pedido todo.
+  const ig = posts.filter((p) => /instagram\.com\/(?:[^/?#]+\/)?(?:p|reel|reels)\/[^/?#]+/i.test(p.url)).map((p) => p.url);
   const fb = posts.filter((p) => /facebook\.com|fb\.watch/i.test(p.url)).map((p) => p.url);
   const comments: PublicComment[] = [];
   const errors: string[] = [];
@@ -271,7 +290,7 @@ export async function googleSearch(queries: string[], country = "PT", pages = 1)
   if (!qs.length) return [];
   const cc = (country || "PT").toLowerCase();
   const items = await runActor(ACTORS.google, {
-    queries: qs.join("\n"), maxPagesPerQuery: pages, countryCode: cc, languageCode: cc === "pt" ? "pt-PT" : "", mobileResults: false, saveHtmlToKeyValueStore: false, includeUnfilteredResults: false,
+    queries: qs.join("\n"), maxPagesPerQuery: pages, countryCode: cc, ...(cc === "pt" ? { languageCode: "pt-PT" } : {}), mobileResults: false, saveHtmlToKeyValueStore: false, includeUnfilteredResults: false,
   }, 180);
   const by = new Map<string, Serp>();
   for (const it of items) {

@@ -1,3 +1,4 @@
+import { withBudget } from "@/lib/apify";
 import { NextResponse } from "next/server";
 import { admin, liveServer, requireTeam } from "@/lib/server";
 import { apifyReady, publicComments } from "@/lib/apify";
@@ -5,7 +6,7 @@ import { apifyReady, publicComments } from "@/lib/apify";
 export const maxDuration = 300;
 
 /** Comentários públicos das últimas publicações da marca (Instagram e Facebook), sem login nas contas. */
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const auth = await requireTeam(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   if (!apifyReady) return NextResponse.json({ error: "Falta a chave gratuita do Apify (APIFY_TOKEN) nas variáveis da Vercel." }, { status: 503 });
@@ -24,3 +25,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Não foi possível recolher os comentários." }, { status: 502 });
   }
 }
+
+export const POST = (req: Request) => withBudget(285_000, () => handlePOST(req));

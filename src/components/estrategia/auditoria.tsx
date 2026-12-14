@@ -141,12 +141,14 @@ export function Auditoria({ brand, save, go }: StepProps) {
     const start = new Date().toISOString();
     setProg({});
     setDeep({ start, phase: "concorrentes" });
-    // 1. Concorrentes (só quando ainda não há nenhum): os propostos passam a ser acompanhados e podem ser retirados em Concorrentes.
+    // 1. Concorrentes (quando ainda não há nenhum com redes para comparar): os propostos passam a ser acompanhados e podem ser retirados em Concorrentes.
+    // Os que já existem ficam; só se juntam contas novas.
     mark("concorrentes", "on");
-    if (!rivals.length) {
+    if (!rivals.some((r) => r.instagram || r.facebook || r.tiktok)) {
       try {
-        const j = await postApi<{ competitors: { name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string }[] }>("/api/discover", { brand, exclude: [] });
-        for (const x of j.competitors.filter((c) => c.instagram || c.facebook).slice(0, 5)) {
+        const have = new Set(rivals.map((r) => r.name.toLowerCase()));
+        const j = await postApi<{ competitors: { name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string }[] }>("/api/discover", { brand, exclude: [...have] });
+        for (const x of j.competitors.filter((c) => (c.instagram || c.facebook) && !have.has(c.name.toLowerCase())).slice(0, 5)) {
           await upsert("competitors", { id: uid("c_"), brand_id: brand.id, kind: "concorrente", name: x.name, instagram: igHandle(x.instagram), tiktok: ttHandle(x.tiktok), facebook: x.facebook ? fbUrl(x.facebook) : "", website: x.website ?? "", notes: "", why: x.why, followers: null, tiktok_followers: null, media_count: null, synced_at: "", sync_error: "", created_at: new Date().toISOString() });
         }
         mark("concorrentes", "ok");

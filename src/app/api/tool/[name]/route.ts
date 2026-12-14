@@ -1,3 +1,4 @@
+import { withBudget } from "@/lib/apify";
 import { NextResponse } from "next/server";
 import { requireTeam } from "@/lib/server";
 import { apiError, research, structured, aiReady, NO_AI } from "@/lib/claude-run";
@@ -6,7 +7,7 @@ import { TOOLS } from "@/lib/tools";
 export const maxDuration = 300;
 
 /** Ferramentas feitas a partir das skills (ver src/lib/tools.ts). O Claude propõe; o painel mostra e a pessoa escolhe. */
-export async function POST(req: Request, ctx: { params: Promise<{ name: string }> }) {
+async function handlePOST(req: Request, ctx: { params: Promise<{ name: string }> }) {
   const auth = await requireTeam(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   if (!aiReady()) return NextResponse.json({ error: NO_AI }, { status: 503 });
@@ -29,3 +30,5 @@ export async function POST(req: Request, ctx: { params: Promise<{ name: string }
     return NextResponse.json({ error }, { status });
   }
 }
+
+export const POST = (req: Request, ctx: { params: Promise<{ name: string }> }) => withBudget(285_000, () => handlePOST(req, ctx));

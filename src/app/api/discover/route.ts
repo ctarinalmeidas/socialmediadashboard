@@ -1,3 +1,4 @@
+import { withBudget } from "@/lib/apify";
 import { NextResponse } from "next/server";
 import { requireTeam } from "@/lib/server";
 import { brandContext } from "@/lib/brand-context";
@@ -18,7 +19,7 @@ const clean = (h?: string) => (h ?? "").replace(/^@/, "").replace(/^https?:\/\/(
  * 3. as contas citadas nos resultados são confirmadas no Instagram (seguidores, bio, categoria);
  * 4. o modelo escolhe, entre as contas confirmadas, as que vendem o mesmo ao mesmo público.
  */
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const auth = await requireTeam(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   if (!aiReady()) return NextResponse.json({ error: NO_AI }, { status: 503 });
@@ -95,3 +96,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ error }, { status });
   }
 }
+
+export const POST = (req: Request) => withBudget(285_000, () => handlePOST(req));

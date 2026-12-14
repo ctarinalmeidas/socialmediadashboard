@@ -1,3 +1,4 @@
+import { withBudget } from "@/lib/apify";
 import { NextResponse } from "next/server";
 import { requireTeam } from "@/lib/server";
 import { apifyReady, metaAds, type MetaAd } from "@/lib/apify";
@@ -7,7 +8,7 @@ export const maxDuration = 300;
 type Acc = { name: string; facebook?: string; library: string };
 
 /** Anúncios ativos na Meta Ad Library da marca e dos concorrentes escolhidos (dados públicos, sem login). */
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const auth = await requireTeam(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   if (!apifyReady) return NextResponse.json({ error: "Falta a chave gratuita do Apify (APIFY_TOKEN) nas variáveis da Vercel." }, { status: 503 });
@@ -27,3 +28,5 @@ export async function POST(req: Request) {
   }
   return NextResponse.json({ ads, errors, fetched_at: new Date().toISOString() });
 }
+
+export const POST = (req: Request) => withBudget(285_000, () => handlePOST(req));
