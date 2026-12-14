@@ -15,7 +15,8 @@ export function useLastRefresh(brandId: string): string {
   return [r?.created_at ?? "", synced].sort().at(-1) ?? "";
 }
 
-export function Freshness({ brand }: { brand: Brand }) {
+/** `button`: só a Analítica e os Concorrentes têm o botão de atualizar (a Cat não quer botões espalhados). */
+export function Freshness({ brand, button = true }: { brand: Brand; button?: boolean }) {
   const { toast } = useStore();
   const last = useLastRefresh(brand.id);
   const [busy, setBusy] = useState(false);
@@ -34,7 +35,7 @@ export function Freshness({ brand }: { brand: Brand }) {
       <i aria-hidden />
       <span>{last ? `Dados públicos atualizados a ${new Date(last).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" })}` : "Dados públicos ainda não recolhidos"}. Atualização automática todos os dias às 6h00.</span>
       <span className="spacer" />
-      <button className="btn sm ghost" onClick={run} disabled={busy}><RefreshCw className={busy ? "spin" : ""} /> {busy ? "A atualizar, pode demorar até 4 minutos…" : "Atualizar agora"}</button>
+      {button && <button className="btn sm primary" onClick={run} disabled={busy}><RefreshCw className={busy ? "spin" : ""} /> {busy ? "A atualizar, pode demorar até 4 minutos…" : "Atualizar dados"}</button>}
     </div>
   );
 }

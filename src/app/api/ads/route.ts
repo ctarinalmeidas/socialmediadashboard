@@ -2,6 +2,7 @@ import { withBudget } from "@/lib/apify";
 import { NextResponse } from "next/server";
 import { requireTeam } from "@/lib/server";
 import { apifyReady, metaAds, type MetaAd } from "@/lib/apify";
+import { persistAdMedia } from "@/lib/persist-media";
 
 export const maxDuration = 300;
 
@@ -26,6 +27,7 @@ async function handlePOST(req: Request) {
       else errors.push({ account: batch[j].name, message: r.reason instanceof Error ? r.reason.message : "Não foi possível ler a biblioteca." });
     });
   }
+  await persistAdMedia(ads);
   return NextResponse.json({ ads, errors, fetched_at: new Date().toISOString() });
 }
 

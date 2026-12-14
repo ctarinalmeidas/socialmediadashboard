@@ -54,7 +54,7 @@ export default function Overview() {
           </p>
         </div>
       </div>
-      {brand && <Freshness brand={brand} />}
+      {brand && <Freshness brand={brand} button={false} />}
 
       <div className="stats-row">
         <Link href="/calendario" className="stat"><span className="s-label"><CalendarDays /> Próximos 30 dias</span><b>{next30.length}</b><span className="s-sub">{pct}% já aprovadas</span></Link>

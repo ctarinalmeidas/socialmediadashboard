@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, ExternalLink, Lightbulb, Plus, RefreshCw } from "lucide-react";
 import { useStore } from "@/lib/store";
@@ -41,6 +41,17 @@ export function Panorama({ brand }: { brand: Brand }) {
     finally { setBusy(false); }
   };
 
+  // corre sozinho: na primeira vez e quando a leitura tem mais de 7 dias (uma vez por sessão)
+  useEffect(() => {
+    if (!isLive || !hasLinks || busy) return;
+    if (latest && Date.now() - new Date(latest.created_at).getTime() < 7 * 86400000) return;
+    const k = `pano-auto-${brand.id}`;
+    if (sessionStorage.getItem(k)) return;
+    sessionStorage.setItem(k, "1");
+    void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brand.id, latest?.created_at, hasLinks]);
+
   const toPost = (it: PanoramaItem) => {
     const p = { ...emptyPost(uid("p_"), brand.id, ""), title: it.title, concept: it.detail, status: "Ideia" as const };
     upsert("posts", p);
@@ -58,7 +69,7 @@ export function Panorama({ brand }: { brand: Brand }) {
             {latest ? `Leitura de ${relTime(latest.created_at)} · dados públicos das redes, sem entrar nas contas` : "O que está a funcionar, o que sai do normal e as tendências do nicho"}
           </span>
         </div>
-        <button className="btn sm" onClick={refresh} disabled={busy}><RefreshCw className={busy ? "spin" : ""} /> {busy ? "A recolher e a analisar…" : latest ? "Atualizar" : "Gerar panorama"}</button>
+        {busy && <span className="tiny muted row" style={{ gap: 6 }}><RefreshCw size={13} className="spin" aria-hidden /> A recolher e a analisar</span>}
       </div>
 
       {!latest && rows.length === 0 && (
@@ -66,8 +77,8 @@ export function Panorama({ brand }: { brand: Brand }) {
           <b>Ainda sem dados para esta marca.</b>
           <ol className="small muted">
             <li className={hasLinks ? "done" : ""}>Põe o Instagram, o TikTok ou o Facebook da marca na <a href="/marca?tab=ficha">ficha</a>.</li>
-            <li className={rivals.length || accounts.some((c) => c.kind !== "marca") ? "done" : ""}>Em Marca, Concorrentes, carrega em “Encontrar concorrentes”.</li>
-            <li>Carrega em “Gerar panorama”. O painel recolhe as publicações públicas e escreve a leitura.</li>
+            <li className={rivals.length || accounts.some((c) => c.kind !== "marca") ? "done" : ""}>Os concorrentes chegam com a auditoria feita ao criar a marca.</li>
+            <li>O painel recolhe as publicações públicas e escreve a leitura sozinho, e volta a fazê-lo todas as semanas.</li>
           </ol>
         </div>
       )}

@@ -1,10 +1,8 @@
 "use client";
 import { useMemo, useState } from "react";
-import { ExternalLink, Layers, RefreshCw, Sparkles } from "lucide-react";
+import { ExternalLink, Layers } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
-import { postApi, isLive } from "@/lib/api-client";
-import { uid } from "@/lib/format";
 import type { Brand } from "@/lib/types";
 import { ToolStatus } from "./tool-ui";
 import { PlatformIcon } from "./platform-icon";
@@ -14,7 +12,7 @@ import { Media } from "./ui";
 export type MetaAd = {
   id: string; account: string; pageName: string; avatar: string; active: boolean; started: string; ended: string;
   platforms: string[]; versions: number; body: string; image: string; video: boolean; linkUrl: string; caption: string;
-  title: string; cta: string; format: string; libraryUrl: string;
+  title: string; cta: string; format: string; libraryUrl: string; gallery?: string[];
 };
 type AdsData = { ads: MetaAd[]; errors: { account: string; message: string }[]; fetched_at: string };
 type Analysis = { patterns: { title: string; detail: string }[]; gaps: { title: string; detail: string }[] };
@@ -25,12 +23,13 @@ export const googleAdsUrl = (site: string, country: string) => `https://adstrans
 const day = (d: string) => { const t = new Date(d); return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString("pt-PT", { day: "numeric", month: "short", year: "numeric" }); };
 const plain = (t: string) => t.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+\n/g, "\n").trim();
 
-/** Paid Media: anúncios ativos da marca e dos concorrentes escolhidos, em cartões como os da Meta Ad Library. */
+/**
+ * Paid Media: anúncios ativos da marca e dos concorrentes, em cartões como os da Meta Ad Library.
+ * Recolhidos na auditoria inicial, às segundas-feiras e com "Atualizar dados"; as imagens ficam guardadas no painel.
+ * A leitura dos padrões refaz-se sozinha quando chegam anúncios novos.
+ */
 export function PaidMedia({ brand }: { brand: Brand }) {
-  const { db, upsert } = useStore();
-  const t = useTool<Analysis>("anuncios");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const { db } = useStore();
   const [only, setOnly] = useState("todos");
   const country = brand.country || "PT";
 
@@ -42,28 +41,14 @@ export function PaidMedia({ brand }: { brand: Brand }) {
   const rivals = accounts.filter((a) => a.kind !== "marca");
 
   const latest = (kind: "ads" | "anuncios") => db.insights.filter((i) => i.brand_id === brand.id && i.kind === kind).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-  const saved = latest("ads")?.data as unknown as AdsData | undefined;
+  const savedRow = latest("ads");
+  const saved = savedRow?.data as unknown as AdsData | undefined;
   const savedAnalysis = latest("anuncios")?.data as unknown as Partial<Analysis> | undefined;
-  const analysis = t.data ?? (savedAnalysis?.patterns ? (savedAnalysis as Analysis) : undefined);
   const ads = saved?.ads ?? [];
   const shown = only === "todos" ? ads : ads.filter((a) => a.account === only);
-
-  const collect = async () => {
-    if (!isLive) { setErr("setup"); return; }
-    setBusy(true); setErr("");
-    try {
-      const r = await postApi<AdsData>("/api/ads", { accounts: accounts.map((a) => ({ name: a.name, facebook: a.facebook || undefined, library: adLibraryUrl(a.name, country) })) });
-      upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "ads", data: r as unknown as never, sources: r.ads.map((a) => a.libraryUrl), created_at: new Date().toISOString() });
-      setOnly("todos");
-    } catch (e) { setErr(e instanceof Error ? e.message : "Não foi possível recolher os anúncios."); }
-    setBusy(false);
-  };
-
-  const analyse = async () => {
-    const text = ads.map((a) => `[${a.account === brand.name ? "MARCA" : "Concorrente"}: ${a.account}] desde ${a.started}; ${a.versions} versões; ${a.platforms.join(", ")}; formato ${a.format || (a.video ? "vídeo" : "imagem")}\n  Texto: ${plain(a.body).slice(0, 600)}\n  Título: ${a.title}; CTA: ${a.cta}; destino: ${domain(a.linkUrl) || a.caption}`).join("\n");
-    const r = await t.run({ brand, ads: text });
-    if (r) upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "anuncios", data: r as unknown as never, sources: [], created_at: new Date().toISOString() });
-  };
+  const adsText = () => (ads.length ? { brand, ads: ads.map((a) => `[${a.account === brand.name ? "MARCA" : "Concorrente"}: ${a.account}] desde ${a.started}; ${a.versions} versões; ${a.platforms.join(", ")}; formato ${a.format || (a.video ? "vídeo" : "imagem")}\n  Texto: ${plain(a.body).slice(0, 600)}\n  Título: ${a.title}; CTA: ${a.cta}; destino: ${domain(a.linkUrl) || a.caption}`).join("\n") } : null);
+  const t = useTool<Analysis>("anuncios", { brandId: brand.id, auto: adsText, after: savedRow?.created_at });
+  const analysis = t.data ?? (savedAnalysis?.patterns ? (savedAnalysis as Analysis) : undefined);
 
   return (
     <div className="col" style={{ gap: 16 }}>
@@ -71,12 +56,8 @@ export function PaidMedia({ brand }: { brand: Brand }) {
         <div className="section-title">
           <h2>Anúncios ativos na Meta</h2>
           <span className="tiny muted">{saved ? `Recolhidos a ${new Date(saved.fetched_at).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" })} na Meta Ad Library` : "Meta Ad Library, Facebook e Instagram"}</span>
-          <span className="spacer" />
-          <button className="btn primary sm" onClick={collect} disabled={busy}><RefreshCw /> {saved ? "Atualizar anúncios ativos" : "Recolher anúncios ativos"}</button>
         </div>
-        {busy && <p className="small muted" style={{ margin: 0 }}>A ler a Meta Ad Library de {accounts.length} contas. Pode demorar até três minutos.</p>}
-        {err === "setup" && <div className="notice small">Recolha automática por configurar: precisa da versão ligada com a chave gratuita do Apify (APIFY_TOKEN).</div>}
-        {err && err !== "setup" && <div className="notice small">{err}</div>}
+        {!saved && <p className="small muted" style={{ margin: 0 }}>Os anúncios chegam com a auditoria inicial e com "Atualizar dados", no topo desta página.</p>}
         {saved?.errors.map((e) => <div key={e.account} className="notice small"><b>{e.account}:</b> {e.message}</div>)}
 
         {!rivals.length && <p className="small muted" style={{ margin: 0 }}>Ainda não há concorrentes escolhidos. Escolha-os na vista Orgânico, em Encontrar concorrentes, para os anúncios deles aparecerem aqui.</p>}
@@ -101,8 +82,6 @@ export function PaidMedia({ brand }: { brand: Brand }) {
         <div className="card pad col" style={{ gap: 12 }}>
           <div className="section-title">
             <h2>O que os anúncios mostram</h2>
-            <span className="spacer" />
-            <button className="btn sm" onClick={analyse} disabled={t.busy}><Sparkles /> {analysis ? "Voltar a analisar os anúncios" : "Analisar padrões nos anúncios"}</button>
           </div>
           <ToolStatus t={t} busyText="A comparar mensagens, ofertas e formatos dos anúncios recolhidos." />
           {analysis && (
@@ -163,14 +142,16 @@ function AdCard({ ad }: { ad: MetaAd }) {
       <div className="adlib-post">
         <div className="row" style={{ gap: 9 }}>
           {ad.avatar && !avatarBroken
-            ? <img className="adlib-avatar" src={ad.avatar} alt="" onError={() => setAvatarBroken(true)} />
+            ? <img className="adlib-avatar" referrerPolicy="no-referrer" src={ad.avatar} alt="" onError={() => setAvatarBroken(true)} />
             : <span className="adlib-avatar initial" aria-hidden>{ad.pageName.slice(0, 1)}</span>}
           <div className="col" style={{ gap: 0 }}><b className="small">{ad.pageName}</b><span className="tiny muted">Patrocinado</span></div>
         </div>
         {body && <p className="small adlib-body">{body}</p>}
-        {ad.image && !broken
-          ? <div className="adlib-creative"><img src={ad.image} alt={`Criativo do anúncio de ${ad.pageName}`} onError={() => setBroken(true)} />{ad.video && <span className="adlib-video">Vídeo</span>}</div>
-          : <Media seed={ad.id} className="adlib-creative"><span className="adlib-video">{ad.image ? "Imagem expirada na biblioteca" : ad.video ? "Vídeo" : "Sem imagem"}</span></Media>}
+        {(ad.gallery?.length ?? 0) > 1
+          ? <div className="adlib-gallery">{ad.gallery!.slice(0, 6).map((g, i) => <img key={i} src={g} alt={`Produto ${i + 1} do anúncio de ${ad.pageName}`} referrerPolicy="no-referrer" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />)}</div>
+          : ad.image && !broken
+          ? <div className="adlib-creative"><img referrerPolicy="no-referrer" src={ad.image} alt={`Criativo do anúncio de ${ad.pageName}`} onError={() => setBroken(true)} />{ad.video && <span className="adlib-video">Vídeo</span>}</div>
+          : <Media seed={ad.id} className="adlib-creative"><span className="adlib-video">{ad.image ? "Imagem por recolher de novo" : ad.video ? "Vídeo" : "Sem imagem"}</span></Media>}
         {(dest || ad.title || ad.cta) && (
           <div className="adlib-foot">
             <div className="col" style={{ gap: 1, minWidth: 0 }}>
