@@ -23,7 +23,10 @@ export type Part = { text: string } | { inlineData: { mimeType: string; data: st
 async function call(prompt: string | Part[], opts: { system?: string; schema?: Record<string, unknown>; maxTokens?: number; light?: boolean }): Promise<string> {
   let last = "";
   // Tarefas simples (escolher pesquisas) usam primeiro o modelo leve, que tem mais pedidos gratuitos por dia.
-  for (const model of opts.light ? [...MODELS].reverse() : MODELS) {
+  // Limite por minuto ou servidor ocupado: espera o que o Gemini indica (no máximo 20 s) e tenta outra vez, até 3 vezes por modelo.
+  // O limite diário não se resolve a esperar: passa logo ao modelo seguinte.
+  let waited = 0;
+  for (const model of opts.light ? [...MODELS].reverse() : MODELS) for (let attempt = 0; attempt < 3; attempt++) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
@@ -42,11 +45,17 @@ async function call(prompt: string | Part[], opts: { system?: string; schema?: R
       const text = (j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
       if (text) return text;
       last = `O Gemini não devolveu resposta (${j.candidates?.[0]?.finishReason ?? "sem motivo"}).`;
-      continue;
+      break;
     }
     const t = await r.text().catch(() => "");
-    last = r.status === 429 ? "Limite diário gratuito do Gemini atingido. Tente mais tarde ou amanhã." : `Erro da API do Gemini (${r.status}). ${t.slice(0, 160)}`;
-    if (r.status !== 429 && r.status !== 404 && r.status < 500) break;
+    const daily = /PerDay/i.test(t);
+    last = r.status === 429 ? (daily ? "Limite diário do Gemini atingido. Tente mais tarde ou amanhã." : "O Gemini recebeu demasiados pedidos ao mesmo tempo.") : `Erro da API do Gemini (${r.status}). ${t.slice(0, 160)}`;
+    if (r.status !== 429 && r.status !== 404 && r.status < 500) throw new Error(last);
+    if (r.status === 404 || daily || waited >= 45 || attempt === 2) break;
+    const hint = Number(t.match(/"retryDelay":\s*"(\d+(?:\.\d+)?)s"/)?.[1] ?? 0);
+    const secs = Math.min(20, Math.max(hint, 4 * (attempt + 1)));
+    waited += secs;
+    await new Promise((ok) => setTimeout(ok, secs * 1000));
   }
   throw new Error(last || "Erro da API do Gemini.");
 }
