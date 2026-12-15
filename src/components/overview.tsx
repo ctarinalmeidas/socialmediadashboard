@@ -12,7 +12,7 @@ import { coverOf } from "@/lib/posts";
 import { emptyPost } from "@/lib/seed";
 import { stratOf } from "@/lib/strategy";
 import { fmt, pct } from "@/lib/metrics";
-import { brandWorks, diagnosis, isLate, sectorHeat, sectorStatus, situation, times } from "@/lib/overview";
+import { diagnosis, isLate, sectorHeat, sectorStatus, situation, times } from "@/lib/overview";
 import type { Brand, Insight, PanoramaItem, Post } from "@/lib/types";
 
 const FORMAT_LABEL: Record<string, string> = { Reel: "Reels", Carrossel: "Carrosséis", Imagem: "Imagem única", Vídeo: "Vídeos" };
@@ -121,7 +121,6 @@ export function WeekStrip({ posts, onCreate }: { posts: Post[]; onCreate: (d: st
 export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight }) {
   const { db, upsert, toast } = useStore();
   const t = today();
-  const w = useMemo(() => brandWorks(brand, db), [brand, db]);
   const d = useMemo(() => diagnosis(brand, db, t), [brand, db, t]);
   const st = stratOf(brand);
   const prop = latest?.data.proposal;
@@ -149,23 +148,24 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
         ))}
       </div>
 
-      {latest?.data.summary && w.posts >= 6 && <p className="ov-read">{latest.data.summary}</p>}
-
-      {w.posts < 6 ? (
-        <p className="ov-note">A comparação por formato, horário e tema precisa de pelo menos 6 publicações públicas da marca nos últimos 60 dias{w.posts ? ` (existem ${w.posts})` : ""}.</p>
+      {d.has ? (
+        <>
+          <p className="ov-read">{d.summary}</p>
+          <div className="ov-sw">
+            <div>
+              <span className="ov-cap">Pontos fortes</span>
+              {d.lines.well.length === 0 && <span className="ov-note">Sem subidas face ao período anterior.</span>}
+              <ul className="ov-list up">{d.lines.well.slice(0, 3).map((l) => <li key={l}>{l}</li>)}</ul>
+            </div>
+            <div>
+              <span className="ov-cap">Pontos a melhorar</span>
+              {d.lines.bad.length === 0 && <span className="ov-note">Sem descidas face ao período anterior.</span>}
+              <ul className="ov-list down">{d.lines.bad.slice(0, 3).map((l) => <li key={l}>{l}</li>)}</ul>
+            </div>
+          </div>
+        </>
       ) : (
-        <div className="ov-sw">
-          <div>
-            <span className="ov-cap">Pontos fortes</span>
-            {w.good.length === 0 && <span className="ov-note">Nenhum grupo acima de 1,2× a mediana.</span>}
-            {w.good.map((r) => <Row key={r.label} label={r.label} ratio={r.ratio} n={r.n} tone="up" />)}
-          </div>
-          <div>
-            <span className="ov-cap">Pontos a melhorar</span>
-            {w.bad.length === 0 && <span className="ov-note">Nenhum grupo abaixo de 0,8× a mediana.</span>}
-            {w.bad.map((r) => <Row key={r.label} label={r.label} ratio={r.ratio} n={r.n} tone="down" />)}
-          </div>
-        </div>
+        <p className="ov-note">Sem publicações com resultados nos últimos 30 dias. A leitura aparece quando a Analítica tiver dados.</p>
       )}
 
       <div className="ov-rec">
@@ -191,41 +191,29 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
   );
 }
 
-function Row({ label, ratio, n, tone }: { label: string; ratio: number; n: number; tone: "up" | "down" | "hot" | "" }) {
-  const w = Math.max(6, Math.min(100, (Math.min(ratio, 3) / 3) * 100));
-  return (
-    <div className="ov-row">
-      <span className="ov-row-l">{label}</span>
-      <span className="ov-row-bar" aria-hidden><i className={tone} style={{ width: `${w}%` }} /></span>
-      <b className={tone}>{times(ratio)}</b>
-      <span className="ov-row-n">{n} publ.</span>
-    </div>
-  );
-}
 
-/* ---------------- Destaques do setor (só outras marcas) ---------------- */
+/* ---------------- Em alta no setor: as 6 publicações de outras marcas com mais sucesso ---------------- */
 
 export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight }) {
   const { db } = useStore();
   const heat = useMemo(() => sectorHeat(db.competitors, db.competitor_posts, brand.id), [db.competitors, db.competitor_posts, brand.id]);
   const nameOf = (id: string) => db.competitors.find((c) => c.id === id)?.name ?? "";
-  const empty = !heat.formats.length && !heat.top.length;
+  const empty = !heat.top.length;
   const why = useMemo(() => {
     if (!empty) return "";
     const s = sectorStatus(db.competitors, db.competitor_posts, brand.id);
     if (!s.rivals) return "Ainda não há concorrentes acompanhados.";
     if (!s.withSocial) return `Os ${s.rivals} concorrentes acompanhados não têm Instagram, Facebook ou TikTok associados, por isso não há publicações para comparar. Associe as redes em Concorrentes.`;
     if (!s.recent) return `${s.withSocial} de ${s.rivals} concorrentes têm redes associadas, mas ainda não há publicações recolhidas dos últimos 30 dias.`;
-    return `Há ${s.recent} publicações recentes dos concorrentes; a comparação exige pelo menos 6 publicações por conta.`;
+    return `Há ${s.recent} publicações recentes de outras marcas, mas nenhuma ficou acima de 1,5× o habitual da própria conta.`;
   }, [empty, db.competitors, db.competitor_posts, brand.id]);
   return (
     <section className="ov-panel" aria-labelledby="ov-hot">
-      <div className="ov-h"><h2 id="ov-hot">Destaques do setor</h2><span className="ov-meta">{empty ? "Concorrentes" : `Concorrentes · ${heat.days} dias`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Concorrentes</Link></div>
+      <div className="ov-h"><h2 id="ov-hot">Em alta no setor</h2><span className="ov-meta">{empty ? "Outras marcas" : `Últimos ${heat.days} dias`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Concorrentes</Link></div>
       {empty ? (
         <p className="ov-note">{why}</p>
       ) : (
         <>
-          {heat.formats.slice(0, 3).map((f) => <Row key={f.name} label={FORMAT_LABEL[f.name] ?? f.name} ratio={f.ratio} n={f.n} tone={f.ratio >= 1.2 ? "hot" : ""} />)}
           {heat.top.length > 0 && (
             <div className="ov-hot">
               {heat.top.map((o) => {
@@ -235,16 +223,33 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
                     <span className="ov-hot-m"><Media url={o.post.media_url || undefined} kind="image" seed={o.post.id} className="ov-hot-img" /><b className="ov-badge">{times(o.ratio)}</b></span>
                     <span className="ov-hot-n"><PlatformIcon name={o.post.platform} size={11} /><b>{nameOf(o.post.competitor_id)}</b><ArrowUpRight size={11} aria-hidden /></span>
                     <span className="ov-hot-c">{why2?.title || FORMAT_LABEL[o.post.media_type] || o.post.media_type}</span>
+                    <span className="ov-hot-k">{fmt(Math.round((o.post.likes ?? 0) + (o.post.comments ?? 0)))} interações</span>
                   </a>
                 );
               })}
             </div>
           )}
-          <span className="ov-foot">Interações face à mediana de cada conta.</span>
+          {(latest?.data.sector || heat.formats.length > 0) && (
+            <div className="ov-why">
+              <span className="ov-cap">O que está a funcionar</span>
+              <p>{latest?.data.sector || sectorLine(heat.formats)}</p>
+            </div>
+          )}
+          <span className="ov-foot">Publicações de outras marcas com pelo menos 1,5× as interações habituais da própria conta.</span>
         </>
       )}
     </section>
   );
+}
+
+/** Sem leitura da manhã: uma frase só com os números por formato. */
+function sectorLine(f: { name: string; ratio: number; n: number }[]) {
+  const label = (x: { name: string }) => FORMAT_LABEL[x.name] ?? x.name;
+  const top = f[0], low = f[f.length - 1];
+  if (!top) return "";
+  return f.length > 1 && low.ratio < top.ratio
+    ? `${label(top)} rendem ${times(top.ratio)} o habitual de cada conta (${top.n} publicações); ${label(low).toLowerCase()} ficam em ${times(low.ratio)} (${low.n}).`
+    : `${label(top)} rendem ${times(top.ratio)} o habitual de cada conta (${top.n} publicações).`;
 }
 
 /* ---------------- Próximas publicações recomendadas ---------------- */

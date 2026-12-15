@@ -273,6 +273,8 @@ export interface PanoramaData {
   ideas: PanoramaItem[];
   /** Proposta de mudança para a marca, a partir do que funciona e do que não funciona. */
   proposal?: { title: string; detail: string; basis: string };
+  /** O que está a funcionar nas outras marcas (tipos de conteúdo e porquê), em 2 frases. */
+  sector?: string;
   period: { from: string; to: string };
 }
 export interface Insight {

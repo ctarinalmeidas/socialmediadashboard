@@ -21,10 +21,11 @@ const line = (p: CompetitorPost, name: string) =>
 const item = { type: "object", additionalProperties: false, required: ["title", "detail", "basis", "post_ids", "source"], properties: { title: { type: "string" }, detail: { type: "string" }, basis: { type: "string" }, post_ids: { type: "array", items: { type: "string" } }, source: { type: "string" } } };
 const schema = {
   type: "object", additionalProperties: false,
-  required: ["summary", "working", "not_working", "outliers", "trends", "ideas", "proposal"],
+  required: ["summary", "sector", "working", "not_working", "outliers", "trends", "ideas", "proposal"],
   properties: {
     summary: { type: "string" }, working: { type: "array", items: item }, not_working: { type: "array", items: item },
     outliers: { type: "array", items: item }, trends: { type: "array", items: item }, ideas: { type: "array", items: item },
+    sector: { type: "string" },
     proposal: { type: "object", additionalProperties: false, required: ["title", "detail", "basis"], properties: { title: { type: "string" }, detail: { type: "string" }, basis: { type: "string" } } },
   },
 };
@@ -70,14 +71,14 @@ export async function buildPanorama(brandId: string, opts: { sync?: boolean } = 
   const report = await research(
     `És a social media strategist sénior desta marca. Com os DADOS abaixo (públicos, recolhidos esta manhã) escreve a leitura do dia para a equipa.\n\nMARCA\n${brandContext(b)}\n\nDADOS\n${data}\n\n` +
     "Escreve em português de Portugal, registo profissional de relatório de agência, sem adjetivos vagos nem frases genéricas. Cada afirmação tem de citar o número que a sustenta (variação, multiplicador face à mediana e número de publicações). " +
-    "1) Diagnóstico em 2 ou 3 frases que cruze a ANALÍTICA (evolução das interações, taxa e frequência) com os GRUPOS (formato, horário, dia, tema): o que explica a evolução. Se a amostra de um grupo for pequena (menos de 4 publicações) ou o resultado vier de passatempos, diz que é indicativo. 2) O que está a funcionar NA MARCA (ids entre parênteses retos). 3) O que não está a funcionar na marca. " +
-    `4) Ao rubro no setor: publicações de OUTRAS marcas que estão muito acima do habitual delas e o que têm em comum. Nunca incluas publicações da marca ${b.name} neste ponto. ` +
-    "5) Tendências do nicho que fazem sentido (das tendências acima e da web, com fonte). 6) Uma recomendação concreta e acionável para as próximas 4 semanas (o quê, quanto e com que frequência), a partir dos grupos 'Funciona' e 'Não funciona' e da Analítica, com o resultado esperado medido pela mesma métrica. 7) Três publicações concretas recomendadas (formato e tema), cada uma baseada num dado acima. " +
+    "1) Diagnóstico em 2 ou 3 frases que cruze a ANALÍTICA (evolução das interações, taxa e frequência) com os GRUPOS (formato e tema): que tipos de conteúdo explicam a evolução e porquê (gancho, abordagem, utilidade, pessoas, produto). Nunca fales de horário nem de dia de publicação em nenhum ponto. Se a amostra de um grupo for pequena (menos de 4 publicações) ou o resultado vier de passatempos, diz que é indicativo. 2) O que está a funcionar NA MARCA (ids entre parênteses retos). 3) O que não está a funcionar na marca. " +
+    `4) Ao rubro no setor: publicações de OUTRAS marcas que estão muito acima do habitual delas e o que têm em comum no conteúdo (tipo, tema, gancho, abordagem) e porque resulta. Nunca incluas publicações da marca ${b.name} neste ponto. ` +
+    "5) Tendências do nicho que fazem sentido (das tendências acima e da web, com fonte). 6) Uma recomendação concreta e acionável para as próximas 4 semanas (o quê, quanto e com que frequência), a partir dos grupos 'Funciona' e 'Não funciona' e da Analítica, sobre o tipo de conteúdo (nunca horário nem dia), com o resultado esperado medido pela mesma métrica. 7) Três publicações concretas recomendadas (formato e tema), cada uma baseada num dado acima. " +
     "Usa só os números dos DADOS; não inventes métricas. Se faltarem dados, diz o que falta. Sê sucinta.",
     4,
   );
   const out = await structured<Omit<PanoramaData, "period">>(
-    "Passa esta leitura para o formato pedido. summary = o diagnóstico do ponto 1, até 3 frases, com os números. Cada item: title curto (até 8 palavras), detail com 1 frase, basis com o dado em que se baseia, com o número (ex.: \"Reels de receita 3,4× no setor\"; vazio se não houver), post_ids com os ids citados, source com o URL quando vem da web (senão string vazia). " +
+    "Passa esta leitura para o formato pedido. summary = o diagnóstico do ponto 1, até 3 frases, com os números. sector = o ponto 4 em até 2 frases: que tipos de conteúdo estão a funcionar nas outras marcas e porquê, com os números. Cada item: title curto (até 8 palavras), detail com 1 frase, basis com o dado em que se baseia, com o número (ex.: \"Reels de receita 3,4× no setor\"; vazio se não houver), post_ids com os ids citados, source com o URL quando vem da web (senão string vazia). " +
     "outliers = só publicações de outras marcas. proposal: title com a recomendação numa frase imperativa e concreta (ex.: Substituir 2 imagens únicas por semana por carrosséis de receita), detail com o porquê e o resultado esperado numa frase, basis com os números. Máximo 3 itens por lista, 3 ideias.\n\n" + report,
     schema,
   );

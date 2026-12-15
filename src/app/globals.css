@@ -2382,7 +2382,7 @@ details.fold[open] > summary::after { content: "Esconder"; }
 .ov-read { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
 .ov-sw { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 
-.ov-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px 40px 46px; align-items: center; gap: 8px; padding: 5px 0; font-size: 12.5px; }
+.ov-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px 38px 44px; align-items: center; gap: 8px; padding: 5px 0; font-size: 12.5px; }
 .ov-row + .ov-row { border-top: 1px solid var(--line); }
 .ov-row-l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ov-row-bar { height: 5px; border-radius: 9px; background: var(--track); overflow: hidden; }
@@ -2649,3 +2649,23 @@ span.ps-cap { max-height: 7.5em; overflow-y: auto; }
 @keyframes psFadeOnly { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .fmt-name, .tab-pane > * { animation: none !important; } .fmt-icons .fmt-thumb { transition: none; } }
 .ap-acts { top: auto; bottom: 6px; }
+
+/* Título da publicação com respiração (Cat, 15/12) */
+.ps-head { margin-bottom: 18px; }
+.ps-head .post-head { gap: 10px; }
+.ps-head .post-head > .row { margin-left: 0; gap: 4px !important; }
+.ps-head .status-select { margin-left: 0; margin-right: 6px; }
+.ps-head .title-input { line-height: 1.2; padding-top: 2px; }
+.ov-hot { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 14px; }
+.ov-hot-k { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+/* Em alta no setor: largura inteira, 6 publicações numa linha */
+.ov-panel[aria-labelledby="ov-hot"] .ov-hot { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 1100px) { .ov-panel[aria-labelledby="ov-hot"] .ov-hot { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .ov-panel[aria-labelledby="ov-hot"] .ov-hot { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ov-why { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: rgba(118,118,128,.06); }
+.ov-why p { margin: 0; font-size: 13px; line-height: 1.5; max-width: 90ch; }
+.ov-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; line-height: 1.45; }
+.ov-list li { position: relative; padding-left: 14px; }
+.ov-list li::before { content: ""; position: absolute; left: 0; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: #c9c6c0; }
+.ov-list.up li::before { background: #6fae86; }
+.ov-list.down li::before { background: #d98b97; }
