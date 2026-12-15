@@ -57,10 +57,10 @@ export default function Overview() {
           <div className="ov-two">
             <Diagnosis brand={brand} latest={latest} />
             <div className="ov-side">
-              <SectorHot brand={brand} latest={latest} />
               <NextIdeas brand={brand} latest={latest} busy={busy} />
             </div>
           </div>
+          <SectorHot brand={brand} latest={latest} />
         </>
       )}
     </div>

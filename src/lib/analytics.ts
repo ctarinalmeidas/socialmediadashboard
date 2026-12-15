@@ -179,9 +179,14 @@ export function insights(a: Analysis, brand?: Brand | null) {
   if (a.top[0]) well.push(`Melhor publicação: “${a.top[0].title}”.`);
 
   const cR = change(a.now.reach, a.before.reach);
+  const cI = change(a.now.interactions, a.before.interactions);
   const summary =
-    `${a.now.posts} ${a.now.posts === 1 ? "publicação chegou" : "publicações chegaram"} a ${a.now.reach.toLocaleString("pt-PT")} pessoas` +
-    (cR !== null && Math.abs(cR) >= 1 ? ` (${signed(cR)} face ao período anterior)` : cR !== null ? " (o mesmo que no período anterior)" : "") +
+    (a.now.reach
+      ? `${a.now.posts} ${a.now.posts === 1 ? "publicação chegou" : "publicações chegaram"} a ${a.now.reach.toLocaleString("pt-PT")} pessoas` +
+        (cR !== null && Math.abs(cR) >= 1 ? ` (${signed(cR)} face ao período anterior)` : cR !== null ? " (o mesmo que no período anterior)" : "")
+      : // sem acesso às contas não há alcance: fala-se das interações públicas
+        `${a.now.posts} ${a.now.posts === 1 ? "publicação somou" : "publicações somaram"} ${a.now.interactions.toLocaleString("pt-PT")} interações` +
+        (cI !== null && Math.abs(cI) >= 1 ? ` (${signed(cI)} face ao período anterior)` : "")) +
     (a.now.eng !== null ? `, com uma taxa de interação de ${p0(a.now.eng)}` : "") + "." +
     (a.followers.growth !== null ? ` A comunidade ${a.followers.growth >= 0 ? "cresceu" : "diminuiu"} ${Math.abs(a.followers.growth).toLocaleString("pt-PT")} seguidores.` : "");
   return { summary, well, bad, next };
