@@ -5,6 +5,7 @@
 import { addDays, dayMonth, parseDate, toISODate, weekStart } from "./format";
 import { engagement, followersAt, hasResults, num } from "./metrics";
 import type { Brand, Post, Stat } from "./types";
+import { compareGroups, emptyWeeks, trend, unusual, type GroupTest, type Verdict } from "./stats";
 
 export type MetricKey = "reach" | "views" | "likes" | "comments" | "saves" | "shares" | "clicks";
 export const INTERACTIONS: { key: MetricKey; label: string; color: string }[] = [
@@ -116,8 +117,27 @@ export function analyse(allPosts: Post[], allStats: Stat[], o: { brandId: string
     points: [...new Set(stats.filter((s) => s.platform === pf && s.date <= o.to && s.date >= addDays(o.from, -7)).map((s) => s.date))].sort().map((d) => ({ x: d, y: followersAt(stats.filter((s) => s.platform === pf), d) })),
   })).filter((s) => s.points.length > 0);
 
+  // Testes estatísticos (stats.ts). Cada publicação conta face à mediana da sua rede no período,
+  // para o Facebook e o Instagram não se misturarem em escalas diferentes.
+  const platMed = new Map<string, number>();
+  for (const pf of new Set(cur.map((p) => p.platforms[0]))) {
+    const v = cur.filter((p) => p.platforms[0] === pf).map(interactionsOf).sort((x, y) => x - y);
+    platMed.set(pf, v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : 0);
+  }
+  const rel = (p: Post) => { const m = platMed.get(p.platforms[0]) ?? 0; return m > 0 ? interactionsOf(p) / m : 0; };
+  const t0 = parseDate(o.from).getTime();
+  const tests = {
+    formats: compareGroups(cur.map((p) => ({ key: p.format || "Outro", value: rel(p) }))),
+    pillars: compareGroups(cur.filter((p) => p.pillar).map((p) => ({ key: p.pillar, value: rel(p) }))),
+    trend: trend(cur.map((p) => ({ day: Math.round((parseDate(p.date).getTime() - t0) / 86400000), value: interactionsOf(p) }))),
+    unusual: unusual(cur, rel).map((u) => ({ post: u.item, ratio: u.ratio, high: u.z > 0 })),
+    emptyWeeks: emptyWeeks(cur.map((p) => p.date), o.from, o.to),
+    excluded: allPosts.filter((p) => inBrand(p.brand_id) && p.status === "Publicado" && onPlat(p) && p.date >= o.from && p.date <= o.to && !hasResults(p)).length,
+  };
+
   const ranked = [...cur].sort((a, b) => score(b) - score(a));
   return {
+    tests,
     from: o.from, to: o.to, prevFrom: pFrom, prevTo: pTo, len,
     cur, prev, now, before, followers, buckets: bs, spark, newFollowers,
     byFormat: group((p) => p.format), byPillar: group((p) => p.pillar), byPlatform, heat, followerSeries,
@@ -132,6 +152,8 @@ export function change(a: number | null, b: number | null): number | null {
   return ((a - b) / Math.abs(b)) * 100;
 }
 
+const VERDICT_PHRASE: Record<Verdict, string> = { confirmado: "diferença confirmada", provavel: "diferença provável", acaso: "pode ser acaso" };
+const times = (r: number) => `${r.toFixed(1).replace(".", ",")}×`;
 const p0 = (n: number) => `${n.toLocaleString("pt-PT", { maximumFractionDigits: 1 })}%`;
 const signed = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toLocaleString("pt-PT", { maximumFractionDigits: 0 })}%`;
 
@@ -153,13 +175,30 @@ export function insights(a: Analysis, brand?: Brand | null) {
     const g = a.followers.growth;
     (g >= 0 ? well : bad).push(`${g >= 0 ? "Ganharam-se" : "Perderam-se"} ${Math.abs(g).toLocaleString("pt-PT")} seguidores${a.followers.prevGrowth ? ` (no período anterior: ${a.followers.prevGrowth >= 0 ? "+" : ""}${a.followers.prevGrowth.toLocaleString("pt-PT")})` : ""}.`);
   }
-  const f = a.byFormat.filter((x) => x.eng !== null);
-  if (f.length > 1) {
-    well.push(`${f[0].name} foi o formato com melhor interação (${p0(f[0].eng!)}, ${f[0].n} ${f[0].n === 1 ? "publicação" : "publicações"}).`);
-    bad.push(`${f[f.length - 1].name} ficou abaixo da média (${p0(f[f.length - 1].eng!)}).`);
-    next.push(`Reforçar ${f[0].name.toLowerCase()} no próximo período.`);
+  const t = a.tests;
+  if (t.trend && t.trend.verdict !== "acaso" && Math.abs(t.trend.weekly) >= 2) {
+    const up = t.trend.weekly > 0;
+    (up ? well : bad).push(`As interações por publicação estão a ${up ? "subir" : "descer"} ${Math.abs(t.trend.weekly).toLocaleString("pt-PT", { maximumFractionDigits: 0 })}% por semana (${t.trend.n} publicações, tendência ${t.trend.verdict === "confirmado" ? "confirmada" : "provável"}).`);
   }
-  const pl = a.byPillar.filter((x) => x.eng !== null && x.name !== "Sem pilar");
+  const groupLines = (tests: GroupTest[], what: (n: string) => string) => {
+    const hi = tests.filter((x) => x.ratio >= 1.2)[0], lo = [...tests].reverse().filter((x) => x.ratio <= 0.8)[0];
+    if (hi) well.push(`${what(hi.name)} rendeu ${times(hi.ratio)} a mediana (${hi.n} publicações, ${VERDICT_PHRASE[hi.verdict]}).`);
+    if (lo) bad.push(`${what(lo.name)} ficou em ${times(lo.ratio)} a mediana (${lo.n} publicações, ${VERDICT_PHRASE[lo.verdict]}).`);
+    return { hi, lo };
+  };
+  const fg = groupLines(t.formats, (n) => n);
+  if (fg.hi && fg.hi.verdict !== "acaso") next.push(`Reforçar ${fg.hi.name.toLowerCase()} no próximo período.`);
+  if (fg.lo && fg.lo.verdict !== "acaso") next.push(`Rever ou reduzir ${fg.lo.name.toLowerCase()}.`);
+  const pg = groupLines(t.pillars.filter((x) => x.name !== "Sem pilar"), (n) => `O pilar “${n}”`);
+  if (pg.lo && pg.lo.verdict !== "acaso") next.push(`Rever a abordagem do pilar “${pg.lo.name}”.`);
+  for (const u of t.unusual.slice(0, 2)) (u.high ? well : bad).push(`“${u.post.title}” ficou fora do habitual: ${times(u.ratio)} a mediana da rede.`);
+  if (t.emptyWeeks) { bad.push(`${t.emptyWeeks} ${t.emptyWeeks === 1 ? "semana" : "semanas"} sem publicações no período.`); next.push("Manter pelo menos uma publicação por semana."); }
+  const f = t.formats.length ? [] : a.byFormat.filter((x) => x.eng !== null);
+  if (f.length > 1) {
+    well.push(`${f[0].name} foi o formato com melhor interação (${p0(f[0].eng!)}, ${f[0].n} ${f[0].n === 1 ? "publicação" : "publicações"}; poucas publicações para confirmar).`);
+    bad.push(`${f[f.length - 1].name} ficou abaixo da média (${p0(f[f.length - 1].eng!)}; poucas publicações para confirmar).`);
+  }
+  const pl = t.pillars.length ? [] : a.byPillar.filter((x) => x.eng !== null && x.name !== "Sem pilar");
   if (pl.length > 1) {
     well.push(`O pilar “${pl[0].name}” foi o que mais envolveu.`);
     next.push(`Rever a abordagem do pilar “${pl[pl.length - 1].name}” (interação mais baixa).`);

@@ -5,11 +5,12 @@ import { interactionsOf } from "@/lib/analytics";
 import { fmt } from "@/lib/metrics";
 import { parseDate, dayMonth } from "@/lib/format";
 import type { Post } from "@/lib/types";
+import { VERDICT_LABEL, type GroupTest, type Trend, type Verdict } from "@/lib/stats";
 
 const med = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); if (!s.length) return 0; const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 /** Cada publicação é um ponto (data × interações); linha da mediana da conta e as datas de mudança de estratégia. */
-export function PostScatter({ posts, from, to, baseline, milestones }: { posts: Post[]; from: string; to: string; baseline: number; milestones: { date: string; label: string }[] }) {
+export function PostScatter({ posts, from, to, baseline, milestones, trend, unusual = [] }: { posts: Post[]; from: string; to: string; baseline: number; milestones: { date: string; label: string }[]; trend?: Trend | null; unusual?: string[] }) {
   const [hover, setHover] = useState<Post | null>(null);
   const W = 720, H = 240, P = 28;
   const t0 = parseDate(from).getTime(), t1 = parseDate(to).getTime() + 86400000;
@@ -24,11 +25,17 @@ export function PostScatter({ posts, from, to, baseline, milestones }: { posts: 
         <line x1={P} x2={W - P} y1={H - P} y2={H - P} stroke="#e5e5ea" />
         {baseline > 0 && <><line x1={P} x2={W - P} y1={ys(baseline)} y2={ys(baseline)} stroke="#c7c7cc" strokeDasharray="3 5" /><text x={P + 2} y={ys(baseline) - 6} fontSize="11" fill="#6e6e73">mediana da conta</text></>}
         {marks.map((m) => <g key={m.date + m.label}><line x1={xs(m.date)} x2={xs(m.date)} y1={P - 8} y2={H - P} stroke="#1d1d1f" strokeDasharray="4 4" /><text x={xs(m.date) + 5} y={P} fontSize="11" fill="#1d1d1f">{m.label.slice(0, 28)}</text></g>)}
+        {trend && trend.verdict !== "acaso" && (() => {
+          const span = Math.round((t1 - t0) / 86400000);
+          const pts = Array.from({ length: 25 }, (_, i) => (i / 24) * span).map((d) => `${P + (d / Math.max(1, span)) * (W - 2 * P)},${ys(Math.max(0, Math.expm1(trend.line[0] * d + trend.line[1])))}`);
+          return <polyline points={pts.join(" ")} fill="none" stroke="#2f6b47" strokeWidth="1.5" opacity="0.7" />;
+        })()}
         {posts.map((p) => {
           const v = interactionsOf(p);
           const good = baseline > 0 && v >= baseline;
+          const odd = unusual.includes(p.id);
           return (
-            <circle key={p.id} cx={xs(p.date)} cy={ys(v)} r={good ? 7 : 5.5} fill={good ? "#9db394" : "#d9c9bd"} stroke="#fff" strokeWidth="1.5"
+            <circle key={p.id} cx={xs(p.date)} cy={ys(v)} r={good ? 7 : 5.5} fill={good ? "#9db394" : "#d9c9bd"} stroke={odd ? "#1d1d1f" : "#fff"} strokeWidth={odd ? 2 : 1.5}
               tabIndex={0} onMouseEnter={() => setHover(p)} onFocus={() => setHover(p)} onMouseLeave={() => setHover(null)} onBlur={() => setHover(null)}>
               <title>{`${dayMonth(p.date)} · ${fmt(v)} interações · ${p.title}`}</title>
             </circle>
@@ -37,7 +44,7 @@ export function PostScatter({ posts, from, to, baseline, milestones }: { posts: 
         <text x={P} y={H - 8} fontSize="11" fill="#6e6e73">{dayMonth(from)}</text>
         <text x={W - P} y={H - 8} fontSize="11" fill="#6e6e73" textAnchor="end">{dayMonth(to)}</text>
       </svg>
-      <span className="tiny muted" aria-live="polite">{hover ? `${dayMonth(hover.date)} · ${fmt(interactionsOf(hover))} interações · ${hover.title}` : "Verde: acima da mediana da conta. Passe o rato num ponto para ver a publicação."}</span>
+      <span className="tiny muted" aria-live="polite">{hover ? `${dayMonth(hover.date)} · ${fmt(interactionsOf(hover))} interações · ${hover.title}` : `Verde: acima da mediana da conta.${unusual.length ? " Contorno escuro: fora do habitual." : ""}${trend && trend.verdict !== "acaso" ? " Linha verde: tendência." : ""} Passe o rato num ponto para ver a publicação.`}</span>
     </div>
   );
 }
@@ -76,3 +83,52 @@ export function PillarRing({ slices }: { slices: Slice[] }) {
 }
 
 export const medianOf = med;
+
+/** Pílula do grau de confiança de um teste estatístico. */
+export function VerdictPill({ v }: { v: Verdict }) {
+  return <span className={`av-verdict ${v}`}>{VERDICT_LABEL[v]}</span>;
+}
+
+const TAIL = /\s*\(([^()]*?),?\s*(diferença confirmada|diferença provável|pode ser acaso|tendência confirmada|tendência provável)\)\.$/;
+const TAIL_V: Record<string, Verdict> = { "diferença confirmada": "confirmado", "tendência confirmada": "confirmado", "diferença provável": "provavel", "tendência provável": "provavel", "pode ser acaso": "acaso" };
+
+/** Uma frase da leitura automática: o grau de confiança no fim passa a pílula. */
+export function ReadLine({ text }: { text: string }) {
+  const m = text.match(TAIL);
+  if (!m) return <>{text}</>;
+  return <>{text.slice(0, m.index)}. <span className="av-n">{m[1].replace(/,\s*$/, "")}</span> <VerdictPill v={TAIL_V[m[2]]} /></>;
+}
+
+const tm = (r: number) => `${r.toFixed(1).replace(".", ",")}×`;
+
+/** O que os números confirmam: tendência e diferenças por formato e pilar, com o grau de confiança de cada uma. */
+export function StatChecks({ trend, formats, pillars }: { trend: Trend | null; formats: GroupTest[]; pillars: GroupTest[] }) {
+  const rows = [
+    ...formats.map((g) => ({ kind: "Formato", ...g })),
+    ...pillars.filter((g) => g.name !== "Sem pilar").map((g) => ({ kind: "Pilar", ...g })),
+  ];
+  const max = Math.max(2, ...rows.map((r) => r.ratio));
+  return (
+    <div className="av-checks">
+      {trend && (
+        <div className="av-check">
+          <span className="av-k">Tendência</span>
+          <span className="av-name">Interações por publicação</span>
+          <b className={trend.verdict === "acaso" ? "flat" : trend.weekly >= 0 ? "up" : "down"}>{trend.weekly >= 0 ? "+" : "−"}{Math.abs(trend.weekly).toLocaleString("pt-PT", { maximumFractionDigits: 0 })}% por semana</b>
+          <span className="av-n">{trend.n} publicações</span>
+          <VerdictPill v={trend.verdict} />
+        </div>
+      )}
+      {rows.map((r) => (
+        <div key={r.kind + r.name} className="av-check">
+          <span className="av-k">{r.kind}</span>
+          <span className="av-name">{r.name}</span>
+          <span className="av-bar" aria-hidden><i className="av-mid" style={{ left: `${(1 / max) * 100}%` }} /><i className={r.ratio >= 1 ? "up" : "down"} style={{ width: `${Math.min(100, (r.ratio / max) * 100)}%` }} /></span>
+          <b>{tm(r.ratio)}</b>
+          <span className="av-n">{r.n} publicações</span>
+          <VerdictPill v={r.verdict} />
+        </div>
+      ))}
+    </div>
+  );
+}
