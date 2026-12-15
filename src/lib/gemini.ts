@@ -85,6 +85,7 @@ export async function geminiResearch(prompt: string, maxSearch = 6, log?: ReadLo
     const r = await readPage(u);
     log?.push(r.log);
     const ok = r.log.status === "lida" || r.log.status === "leitor";
+    if (r.log.status === "apify") return `## ${u}\nRede social: as publicações desta conta foram recolhidas pelo Apify e vêm nos dados do pedido.`;
     return `## ${u} (${STATUS_LABEL[r.log.status]})\n${ok ? r.text : "Sem conteúdo utilizável: não usar como fonte."}`;
   }));
   const q = await geminiStructured<{ queries: string[] }>(

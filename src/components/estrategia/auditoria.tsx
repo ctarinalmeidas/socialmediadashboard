@@ -452,20 +452,21 @@ function ChangesBoard({ audit, decisions, decide, go }: { audit: Audit; decision
 
 /* Páginas e pesquisas que a auditoria leu de facto (método do Agent Reach: um bloqueio ou uma página vazia não contam como fonte). */
 const READ_LABEL: Record<NonNullable<StrategyState["readLog"]>[number]["status"], string> = {
-  lida: "Lida", leitor: "Lida pelo leitor", bloqueada: "Bloqueada", vazia: "Página vazia", falhou: "Não abriu",
+  lida: "Lida", leitor: "Lida pelo leitor", bloqueada: "Bloqueada", vazia: "Página vazia", falhou: "Não abriu", apify: "Apify",
 };
 const READ_HELP: Record<string, string> = {
   leitor: "O site recusou a leitura direta; foi lido pelo Jina Reader, gratuito.",
   bloqueada: "Pediu verificação ou início de sessão. Não serviu de fonte.",
   vazia: "Só devolveu o esqueleto da página. Não serviu de fonte.",
   falhou: "Não respondeu. Não serviu de fonte.",
+  apify: "Publicações, números e comentários recolhidos pelo Apify, sem login.",
 };
 function ReadLogList({ log }: { log?: StrategyState["readLog"] }) {
   if (!log?.length) return null;
   const pages = log.filter((l) => l.kind === "pagina");
   const found = log.filter((l) => l.kind === "pesquisa");
   const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, "") + new URL(u).pathname.replace(/\/$/, ""); } catch { return u; } };
-  const used = log.filter((l) => l.status === "lida" || l.status === "leitor").length;
+  const used = log.filter((l) => l.status === "lida" || l.status === "leitor" || l.status === "apify").length;
   return (
     <div className="readlog">
       <div className="readlog-h"><b className="small">Fontes da última auditoria</b><span className="tiny muted">{used} de {log.length} serviram de fonte</span></div>

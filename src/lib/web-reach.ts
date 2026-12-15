@@ -7,7 +7,7 @@ import "server-only";
  * não há Apify, ou quando o Apify não devolve nada. Cada leitura fica registada com o estado real.
  */
 
-export type ReadStatus = "lida" | "leitor" | "bloqueada" | "vazia" | "falhou";
+export type ReadStatus = "lida" | "leitor" | "bloqueada" | "vazia" | "falhou" | "apify";
 export interface ReadLog { url: string; status: ReadStatus; chars: number; kind: "pagina" | "pesquisa"; query?: string }
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36";
@@ -48,7 +48,11 @@ async function jina(url: string): Promise<{ ok: boolean; text: string; blocked: 
 }
 
 /** Lê uma página e diz o que conseguiu: lida, lida pelo leitor, bloqueada, vazia ou falhou. */
+/** Redes sociais fecham as páginas a quem não tem sessão: as publicações vêm dos atores do Apify, nunca desta leitura. */
+export const isSocial = (url: string) => /(^|\.)(instagram\.com|facebook\.com|fb\.com|tiktok\.com|threads\.net)$/i.test((() => { try { return new URL(url).hostname; } catch { return ""; } })());
+
 export async function readPage(url: string, max = 12000): Promise<{ text: string; log: ReadLog }> {
+  if (isSocial(url)) return { text: "", log: { url, status: "apify", chars: 0, kind: "pagina" } };
   const a = await direct(url);
   if (a.ok && a.text.length >= MIN_TEXT) return { text: a.text.slice(0, max), log: { url, status: "lida", chars: Math.min(a.text.length, max), kind: "pagina" } };
   const b = await jina(url);
@@ -84,5 +88,5 @@ export async function exaSearch(query: string, n = 4): Promise<WebHit[]> {
 }
 
 export const STATUS_LABEL: Record<ReadStatus, string> = {
-  lida: "Lida", leitor: "Lida pelo leitor", bloqueada: "Bloqueada (verificação ou login)", vazia: "Só o esqueleto da página", falhou: "Não abriu",
+  lida: "Lida", leitor: "Lida pelo leitor", bloqueada: "Bloqueada (verificação ou login)", vazia: "Só o esqueleto da página", falhou: "Não abriu", apify: "Publicações pelo Apify",
 };

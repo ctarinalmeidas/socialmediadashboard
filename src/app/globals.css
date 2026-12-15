@@ -1412,7 +1412,7 @@ button.pill-field { font-family: inherit; color: inherit; }
 .readlog li { display: grid; grid-template-columns: 118px minmax(0, 220px) minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 7px 12px; font-size: 12px; }
 .readlog li + li { border-top: 1px solid var(--line); }
 .rl-pill { justify-self: start; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; background: rgba(0,0,0,.05); color: var(--ink-2); }
-.rl-lida .rl-pill, .rl-leitor .rl-pill { background: rgba(226,239,230,.95); color: var(--sage-ink); }
+.rl-lida .rl-pill, .rl-leitor .rl-pill, .rl-apify .rl-pill { background: rgba(226,239,230,.95); color: var(--sage-ink); }
 .rl-bloqueada .rl-pill, .rl-falhou .rl-pill { background: rgba(250,228,228,.95); color: #8a2f2f; }
 .rl-vazia .rl-pill { background: rgba(252,236,220,.95); color: #84501f; }
 .rl-url { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; font-weight: 550; }
