@@ -1,0 +1,47 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { useStore } from "./store";
+import { isLive, postApi } from "./api-client";
+import { uid } from "./format";
+import { newAds, radarTags, type RadarData } from "./radar-shared";
+import type { Brand } from "./types";
+import type { MetaAd } from "@/components/paid-media";
+
+/** Dias até as tendências se refazerem sozinhas. */
+export const RADAR_EVERY = 7;
+
+/**
+ * Tendências da marca: o último registo (insights kind = 'radar') e os anúncios novos dos concorrentes.
+ * Sem registo ou com mais de 7 dias, recolhe sozinho (uma vez por sessão). O cron das 7h00 também as refaz.
+ */
+export function useRadar(brand: Brand) {
+  const { db, upsert } = useStore();
+  const saved = useMemo(() => db.insights.filter((i) => i.brand_id === brand.id && i.kind === "radar").sort((a, b) => b.created_at.localeCompare(a.created_at))[0], [db.insights, brand.id]);
+  const data = saved?.data as unknown as RadarData | undefined;
+  const adsRow = useMemo(() => db.insights.filter((i) => i.brand_id === brand.id && i.kind === "ads").sort((a, b) => b.created_at.localeCompare(a.created_at))[0], [db.insights, brand.id]);
+  const ads = useMemo(() => newAds(((adsRow?.data as unknown as { ads?: MetaAd[] })?.ads ?? []), brand.name), [adsRow, brand.name]);
+  const trends = useMemo(() => db.insights.filter((i) => i.brand_id === brand.id && i.kind === "trends").sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.data as unknown as { terms?: string[]; trends?: { term: string; rising: { query: string; value: string }[] }[] } | undefined, [db.insights, brand.id]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const stale = !saved || Date.now() - new Date(saved.created_at).getTime() > RADAR_EVERY * 86400000;
+
+  useEffect(() => {
+    const flag = `smd-radar-${brand.id}`;
+    if (!stale || !isLive || busy || sessionStorage.getItem(flag)) return;
+    sessionStorage.setItem(flag, "1");
+    setBusy(true); setErr("");
+    const posts = db.competitor_posts.filter((p) => p.brand_id === brand.id);
+    postApi<RadarData>("/api/radar", {
+      brand,
+      tags: radarTags(posts, trends?.terms ?? []),
+      ads: ads.slice(0, 10).map((a) => ({ pageName: a.pageName, body: a.body, started: a.started })),
+      rising: (trends?.trends ?? []).flatMap((t) => t.rising.map((r) => r.query)).slice(0, 10),
+    })
+      .then((r) => upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "radar", data: r as never, sources: [], created_at: r.fetched_at }))
+      .catch((e) => setErr(e instanceof Error ? e.message : "Não foi possível recolher as tendências."))
+      .finally(() => setBusy(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stale, brand.id]);
+
+  return { data, ads, trends, busy, err, at: saved?.created_at };
+}
