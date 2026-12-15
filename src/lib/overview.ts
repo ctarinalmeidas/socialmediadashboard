@@ -90,8 +90,8 @@ export function diagnosis(brand: Brand, db: { posts: Post[]; competitor_posts: C
 
 export interface WorkRow { label: string; ratio: number; n: number }
 
-const slot = (iso: string) => { const h = new Date(iso).getHours(); return h < 12 ? "Publicações de manhã" : h < 18 ? "Publicações à tarde" : "Publicações à noite"; };
-const weekend = (iso: string) => ([0, 6].includes(new Date(iso).getDay()) ? "Publicações ao fim de semana" : "Publicações em dias úteis");
+const slot = (iso: string) => { const h = new Date(iso).getHours(); return h < 12 ? "De manhã" : h < 18 ? "À tarde" : "À noite"; };
+const weekend = (iso: string) => ([0, 6].includes(new Date(iso).getDay()) ? "Ao fim de semana" : "Em dias úteis");
 const FORMAT_LABEL: Record<string, string> = { Reel: "Reels", Carrossel: "Carrosséis", Imagem: "Imagem única", Vídeo: "Vídeos" };
 
 /** Publicações públicas da marca (60 dias) agrupadas por formato, hora, dia e tema; mediana de cada grupo face à da conta. */
