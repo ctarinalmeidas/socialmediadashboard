@@ -31,6 +31,7 @@ const ACTORS = {
   google: process.env.APIFY_GOOGLE_ACTOR || "apify/google-search-scraper",
   igSearch: process.env.APIFY_IG_SEARCH_ACTOR || "apify/instagram-search-scraper",
   gtrends: process.env.APIFY_GTRENDS_ACTOR || "apify/google-trends-scraper",
+  igHashtag: process.env.APIFY_IG_HASHTAG_ACTOR || "apify/instagram-hashtag-scraper",
 };
 
 type Item = Record<string, unknown>;
@@ -415,4 +416,57 @@ export async function instagramSearchUsers(terms: string[], limit = 15): Promise
   if (!list.length) return [];
   const items = await runActor(ACTORS.igSearch, { search: list.join(","), searchType: "user", searchLimit: limit }, 150);
   return items.map((it) => ({ handle: s(it.username).toLowerCase(), term: s(it.searchTerm) })).filter((x) => x.handle);
+}
+
+
+/* ---------- Tendências das redes (página Tendências) ---------- */
+
+export interface TkHashtag { name: string; views: number | null; videos: number | null; stage: string; momentum: number | null; url: string; curve: number[]; formal: boolean }
+export interface TkSound { name: string; author: string; cover: string; url: string; commercial: boolean | null; uses: number | null }
+export interface TkCreator { handle: string; name: string; followers: number | null; avatar: string; url: string; bio: string; category: string }
+
+/**
+ * Tendências do TikTok no país: hashtags (Creative Center; nos países fora da lista do Creative Center vêm do Explore),
+ * sons e criadores (TikTok Explore com localização no país). Ator automation-lab/tiktok-trends-scraper:
+ * 0,002 USD por hashtag, 0,05 USD por arranque + 0,0062 USD por som ou criador.
+ */
+export async function tiktokRadar(country: string): Promise<{ hashtags: TkHashtag[]; sounds: TkSound[]; creators: TkCreator[]; errors: string[] }> {
+  const cc = (country || "PT").toUpperCase();
+  const errors: string[] = [];
+  const run = (trendType: string, maxResults: number) =>
+    runActor(ACTORS.trends, { trendType, countryCode: cc, period: 7, maxResults }, 150, 2048).catch((e) => { errors.push(`TikTok (${trendType}): ${e instanceof Error ? e.message : "erro"}`); return [] as Item[]; });
+  const [h, so, cr] = await Promise.all([run("hashtag", 20), run("sound", 15), run("creator", 12)]);
+  const hashtags = h.map((it) => ({
+    name: s(it.name).replace(/^#?/, "#"), views: n(it.videoViews), videos: n(it.publishedVideoCount), stage: s(it.trendStage || it.trend), momentum: n(it.momentumPct),
+    url: s(it.hashtagUrl) || `https://www.tiktok.com/tag/${encodeURIComponent(s(it.name).replace(/^#/, ""))}`,
+    curve: (Array.isArray(it.popularityCurve) ? (it.popularityCurve as Item[]) : []).map((p) => Number(p.value) || 0).slice(-14),
+    formal: Boolean(it.isFormalRanking),
+  })).filter((x) => x.name.length > 1);
+  const sounds = so.map((it) => ({ name: s(it.name), author: s(it.soundAuthor), cover: s(it.soundCover), url: s(it.linkedVideoUrl || it.exampleVideoUrl), commercial: typeof it.isCommercial === "boolean" ? it.isCommercial : null, uses: n(it.videosInSample) })).filter((x) => x.name);
+  const creators = cr.map((it) => {
+    const handle = s(it.creatorHandle || it.name).replace(/^@?/, "@");
+    return { handle, name: s(it.name), followers: n(it.followerCount), avatar: s(it.creatorAvatarUrl), url: s(it.creatorUrl) || `https://www.tiktok.com/${handle}`, bio: s(it.creatorBio).slice(0, 140), category: s(it.category) };
+  }).filter((x) => x.handle.length > 1);
+  return { hashtags, sounds, creators, errors };
+}
+
+export interface IgTagPost { url: string; image: string; owner: string; caption: string; likes: number | null; comments: number | null; type: string; date: string; tags: string[] }
+
+/** Publicações de topo de hashtags do Instagram (apify/instagram-hashtag-scraper, 0,0026 USD por publicação; no plano gratuito só a primeira página). */
+export async function instagramHashtagPosts(tags: string[], perTag = 10): Promise<Record<string, IgTagPost[]>> {
+  const list = [...new Set(tags.map((t) => t.replace(/^#/, "").replace(/[^\p{L}\p{N}_]/gu, "").toLowerCase()).filter(Boolean))].slice(0, 5);
+  if (!list.length) return {};
+  const items = await runActor(ACTORS.igHashtag, { hashtags: list, resultsType: "posts", resultsLimit: perTag }, 180, 1024);
+  const out: Record<string, IgTagPost[]> = Object.fromEntries(list.map((t) => [t, [] as IgTagPost[]]));
+  for (const it of items) {
+    const caption = s(it.caption);
+    const own = (Array.isArray(it.hashtags) ? (it.hashtags as unknown[]).map((x) => s(x).toLowerCase()) : (caption.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((x) => x.slice(1).toLowerCase()));
+    const key = list.find((t) => s(it.inputUrl).toLowerCase().includes(t) || s(it.searchTerm ?? it.query).toLowerCase() === t) ?? list.find((t) => own.includes(t));
+    if (!key) continue;
+    out[key].push({
+      url: s(it.url) || (it.shortCode ? `https://www.instagram.com/p/${s(it.shortCode)}/` : ""), image: s(it.displayUrl), owner: s(it.ownerUsername),
+      caption: caption.slice(0, 300), likes: n(it.likesCount), comments: n(it.commentsCount), type: typeOf(s(it.type) || s(it.productType)), date: s(it.timestamp), tags: own.slice(0, 30),
+    });
+  }
+  return out;
 }

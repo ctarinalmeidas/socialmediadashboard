@@ -1,0 +1,100 @@
+import "server-only";
+/**
+ * Recolha semanal das tendências para a página Tendências, a Visão geral e a leitura da manhã:
+ * TikTok no país (hashtags, sons, criadores), Google "Em alta agora" (feed público e gratuito),
+ * publicações de topo das hashtags do setor no Instagram e os anúncios novos dos concorrentes (já recolhidos todas as manhãs).
+ * O modelo só liga à marca tendências que existem nos dados; nunca inventa números.
+ */
+import { apifyReady, instagramHashtagPosts, secondsLeft, tiktokRadar, type IgTagPost } from "./apify";
+import { brandContext } from "./brand-context";
+import { structured, aiReady } from "./claude-run";
+import { persistImage, needsCopy } from "./persist-media";
+import { summariseTag, type GoogleNow, type RadarData, type RadarIdea } from "./radar-shared";
+import type { Brand } from "./types";
+
+const tag = (xml: string, name: string) => (xml.match(new RegExp(`<${name}>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${name}>`)) ?? [])[1]?.trim() ?? "";
+const unescape = (t: string) => t.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+
+/** Google Trends, "Em alta agora" no país (feed RSS público, sem custo). */
+export async function googleNow(country: string): Promise<GoogleNow[]> {
+  const r = await fetch(`https://trends.google.com/trending/rss?geo=${(country || "PT").toUpperCase()}`, { signal: AbortSignal.timeout(10000), cache: "no-store", headers: { "User-Agent": "Mozilla/5.0" } });
+  if (!r.ok) throw new Error(`Google Trends respondeu ${r.status}`);
+  const xml = await r.text();
+  return (xml.match(/<item>[\s\S]*?<\/item>/g) ?? []).slice(0, 20).map((it) => ({
+    title: unescape(tag(it, "title")),
+    traffic: tag(it, "ht:approx_traffic"),
+    started: (() => { const d = new Date(tag(it, "pubDate")); return Number.isNaN(d.getTime()) ? "" : d.toISOString(); })(),
+    news: (it.match(/<ht:news_item>[\s\S]*?<\/ht:news_item>/g) ?? []).slice(0, 2).map((n) => ({ title: unescape(tag(n, "ht:news_item_title")), url: unescape(tag(n, "ht:news_item_url")), source: unescape(tag(n, "ht:news_item_source")) })),
+  })).filter((x) => x.title);
+}
+
+export interface RadarInput { brand: Partial<Brand>; tags: string[]; ads?: { pageName: string; body: string; started: string }[]; rising?: string[] }
+
+async function keepImages(brandId: string, tags: { tag: string; posts: IgTagPost[] }[]) {
+  const jobs: Promise<void>[] = [];
+  for (const t of tags) for (const p of t.posts.slice(0, 4)) {
+    if (!needsCopy(p.image)) continue;
+    const id = p.url.split("/").filter(Boolean).pop() ?? Math.random().toString(36).slice(2);
+    jobs.push(persistImage(p.image, `radar/${brandId}/${id}`).then((u) => { if (u) p.image = u; }));
+  }
+  await Promise.all(jobs);
+}
+
+export async function buildRadar({ brand, tags, ads = [], rising = [] }: RadarInput): Promise<RadarData> {
+  const country = (brand.country || "PT").toUpperCase();
+  const errors: string[] = [];
+  const [tk, now, ig] = await Promise.all([
+    apifyReady ? tiktokRadar(country) : Promise.resolve({ hashtags: [], sounds: [], creators: [], errors: ["Sem APIFY_TOKEN: TikTok por recolher."] }),
+    googleNow(country).catch((e) => { errors.push(`Google em alta: ${e instanceof Error ? e.message : "erro"}`); return [] as GoogleNow[]; }),
+    apifyReady && tags.length ? instagramHashtagPosts(tags).catch((e) => { errors.push(`Instagram: ${e instanceof Error ? e.message : "erro"}`); return {} as Record<string, IgTagPost[]>; }) : Promise.resolve({} as Record<string, IgTagPost[]>),
+  ]);
+  errors.push(...tk.errors);
+  const igTags = Object.entries(ig).map(([t, posts]) => summariseTag(t, posts)).filter((t) => t.posts.length);
+  if (brand.id && secondsLeft() > 40) await keepImages(brand.id, igTags).catch(() => undefined);
+
+  let ideas: RadarIdea[] = [];
+  const names = new Set<string>();
+  const lines: string[] = [];
+  const add = (src: RadarIdea["source"], name: string, extra = "") => { names.add(name.toLowerCase()); lines.push(`- [${src}] ${name}${extra}`); };
+  tk.hashtags.slice(0, 20).forEach((h) => add("TikTok", h.name, `${h.views != null ? ` · ${Math.round(h.views).toLocaleString("pt-PT")} visualizações` : ""}${h.stage ? ` · ${h.stage}` : ""}`));
+  tk.sounds.slice(0, 12).forEach((x) => add("TikTok", x.name, x.author ? ` (som de ${x.author})` : " (som)"));
+  now.slice(0, 15).forEach((g) => add("Google", g.title, g.traffic ? ` · ${g.traffic} pesquisas` : ""));
+  rising.slice(0, 10).forEach((q) => add("Google", q, " (pesquisa do setor a subir)"));
+  igTags.forEach((t) => add("Instagram", `#${t.tag}`, ` · ${t.posts.length} publicações de topo${t.related.length ? ` · usadas com ${t.related.slice(0, 4).map((r) => `#${r.tag}`).join(", ")}` : ""}`));
+  ads.slice(0, 10).forEach((a) => add("Anúncios", a.pageName, ` · anúncio novo de ${a.started}: "${a.body.slice(0, 120).replace(/\s+/g, " ")}"`));
+
+  if (aiReady() && lines.length) {
+    const schema = { type: "object", additionalProperties: false, required: ["ideas"], properties: { ideas: { type: "array", items: { type: "object", additionalProperties: false, required: ["source", "trend", "why", "idea", "format"], properties: { source: { type: "string", enum: ["TikTok", "Google", "Instagram", "Anúncios"] }, trend: { type: "string" }, why: { type: "string" }, idea: { type: "string" }, format: { type: "string" } } } } } };
+    const out = await structured<{ ideas: RadarIdea[] }>(
+      `${brandContext(brand)}\n\nTENDÊNCIAS RECOLHIDAS ESTA SEMANA (${country})\n${lines.join("\n")}\n\n` +
+      "Escolhe no máximo 6 tendências desta lista que fazem sentido para esta marca e para o público dela (ignora as que não têm ligação: desporto, política ou celebridades sem relação com o setor). " +
+      "Para cada uma: source e trend exatamente como na lista (o nome tal e qual), why numa frase com a ligação à marca (sem números que não estejam na lista), idea com a publicação concreta numa frase, na voz da marca e sem travessões, format (Reel, Carrossel, Imagem ou Stories). Se nenhuma fizer sentido, devolve a lista vazia.",
+      schema,
+    ).catch((e) => { errors.push(`Leitura: ${e instanceof Error ? e.message : "erro"}`); return { ideas: [] }; });
+    ideas = out.ideas.filter((i) => names.has(i.trend.toLowerCase())).slice(0, 6);
+  }
+  return { country, fetched_at: new Date().toISOString(), tiktok: { hashtags: tk.hashtags, sounds: tk.sounds, creators: tk.creators }, google: { now }, instagram: { tags: igTags }, ideas, errors };
+}
+
+/** Recolha no servidor (cron da manhã): lê as hashtags, os anúncios e as pesquisas a subir já guardados e grava insights kind = 'radar'. */
+export async function radarForBrand(brandId: string): Promise<void> {
+  const { admin } = await import("./server");
+  const { radarTags, newAds } = await import("./radar-shared");
+  const sb = admin();
+  const { data: brand } = await sb.from("brands").select("*").eq("id", brandId).maybeSingle();
+  if (!brand) return;
+  const [{ data: posts }, { data: ads }, { data: trends }] = await Promise.all([
+    sb.from("competitor_posts").select("caption, posted_at").eq("brand_id", brandId).order("posted_at", { ascending: false }).limit(600),
+    sb.from("insights").select("data").eq("brand_id", brandId).eq("kind", "ads").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    sb.from("insights").select("data").eq("brand_id", brandId).eq("kind", "trends").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  const t = (trends?.data ?? {}) as { terms?: string[]; trends?: { rising: { query: string }[] }[] };
+  const adList = ((ads?.data ?? {}) as { ads?: { started: string; pageName: string; account: string; body: string }[] }).ads ?? [];
+  const data = await buildRadar({
+    brand: brand as Brand,
+    tags: radarTags((posts ?? []) as { caption: string; posted_at: string }[], t.terms ?? []),
+    ads: newAds(adList, (brand as Brand).name),
+    rising: (t.trends ?? []).flatMap((x) => x.rising.map((r) => r.query)).slice(0, 10),
+  });
+  await sb.from("insights").insert({ id: crypto.randomUUID(), brand_id: brandId, kind: "radar", data, sources: [], created_at: data.fetched_at });
+}
