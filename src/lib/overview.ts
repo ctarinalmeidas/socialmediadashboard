@@ -89,7 +89,35 @@ export function diagnosis(brand: Brand, db: { posts: Post[]; competitor_posts: C
   const vals = a.cur.map(inter).sort((x, y) => x - y);
   const med = vals.length ? (vals.length % 2 ? vals[(vals.length - 1) / 2] : (vals[vals.length / 2 - 1] + vals[vals.length / 2]) / 2) : 0;
   const top = [...a.cur].sort((x, y) => inter(y) - inter(x)).slice(0, 4).map((p) => ({ post: p, interactions: inter(p), ratio: med > 0 ? inter(p) / med : null }));
-  return { kpis, has: a.cur.length > 0, summary: ins.summary, lines: { well: ins.well, bad: ins.bad, next: ins.next }, top };
+  // Recomendação e o que a justifica, só com números calculados aqui (mesmos testes da Analítica).
+  const t = a.tests;
+  const vp = (v: string) => (v === "confirmado" ? "diferença confirmada" : v === "provavel" ? "diferença provável" : "pode ser acaso");
+  const hiF = t.formats.find((x) => x.ratio >= 1.2), loF = [...t.formats].reverse().find((x) => x.ratio <= 0.8);
+  const hiP = t.pillars.find((x) => x.ratio >= 1.2 && x.name !== "Sem pilar"), loP = [...t.pillars].reverse().find((x) => x.ratio <= 0.8 && x.name !== "Sem pilar");
+  const basis: string[] = [];
+  if (hiF) basis.push(`${hiF.name}: ${times(hiF.ratio)} a mediana das restantes publicações (${hiF.n} publicações, ${vp(hiF.verdict)}).`);
+  if (loF) basis.push(`${loF.name}: ${times(loF.ratio)} a mediana das restantes publicações (${loF.n} publicações, ${vp(loF.verdict)}).`);
+  if (hiP) basis.push(`Pilar ${hiP.name}: ${times(hiP.ratio)} a mediana (${hiP.n} publicações, ${vp(hiP.verdict)}).`);
+  if (loP) basis.push(`Pilar ${loP.name}: ${times(loP.ratio)} a mediana (${loP.n} publicações, ${vp(loP.verdict)}).`);
+  if (top[0]?.ratio) basis.push(`Melhor publicação: “${top[0].post.title || top[0].post.format}”, ${fmtInt(top[0].interactions)} interações, ${times(top[0].ratio)} a mediana do período (${fmtInt(med)}).`);
+  if (t.trend && t.trend.verdict !== "acaso") basis.push(`Interações por publicação ${t.trend.weekly >= 0 ? "a subir" : "a descer"} ${Math.abs(Math.round(t.trend.weekly))}% por semana (${t.trend.n} publicações, ${vp(t.trend.verdict)}).`);
+  const PL: Record<string, string> = { Reel: "reels", Carrossel: "carrosséis", "Imagem única": "imagens únicas", Imagem: "imagens", Stories: "stories", Story: "stories", Vídeo: "vídeos" };
+  const lc = (x: string) => PL[x] ?? x.toLowerCase();
+  const recTitle = hiF && loF ? `Trocar parte de ${lc(loF.name)} por ${lc(hiF.name)}`
+    : hiF ? `Dar mais espaço a ${lc(hiF.name)}`
+    : hiP ? `Reforçar o pilar ${hiP.name}`
+    : loF ? `Rever a abordagem de ${lc(loF.name)}`
+    : ins.next[0]?.replace(/\.$/, "") ?? "";
+  return { kpis, has: a.cur.length > 0, summary: ins.summary, lines: { well: ins.well, bad: ins.bad, next: ins.next }, top, rec: recTitle ? { title: recTitle, basis } : null, facts: [basis.join(" "), kpis.map((k) => k.value ?? "").join(" "), String(a.cur.length)].join(" ") };
+}
+
+const fmtInt = (n: number) => Math.round(n).toLocaleString("pt-PT");
+
+/** Só deixa passar frases cujos números existem nos dados dados (para o texto do modelo nunca trazer números inventados). */
+export function verified(text: string, facts: string): string {
+  const nums = (x: string) => (x.replace(/(\d)[.\s\u00a0\u202f](\d{3})/g, "$1$2").match(/\d+(?:,\d+)?/g) ?? []);
+  const ok = new Set(nums(facts.replace(/(\d)\.(\d)/g, "$1,$2")));
+  return text.split(/(?<=[.!?])\s+/).filter((s) => nums(s).every((n) => ok.has(n))).join(" ").trim();
 }
 
 /* ---------------- Na marca: o que funciona e o que não ---------------- */

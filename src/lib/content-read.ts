@@ -46,8 +46,8 @@ export async function readContent(brand: Brand, own: { good: Scored[]; weak: Sco
     `Cada campo numa frase concreta, com os ids entre parênteses retos; post_ids com os ids citados. Sem grupo com publicações, string vazia. ` +
     `Descreve só o que se vê nas imagens e se lê nas legendas; quando não há imagem, não descrevas o visual dessa publicação. Nada de adjetivos vagos.\n` +
     `summary: 2 frases com a diferença principal entre as que resultam e as que ficam aquém, com ids.\n` +
-    `rivals: para cada publicação da CONCORRÊNCIA EM DESTAQUE, post_id, what (o que é, 1 frase), why (porque resultou, 1 frase com o dado), ` +
-    `adapt (como a ${brand.name} pode fazer a sua versão sem copiar, 1 frase concreta e executável), format (Imagem única, Carrossel, Reel ou Story) e pillar (um dos pilares da marca).\n\nPUBLICAÇÕES`;
+    `rivals: para cada publicação da CONCORRÊNCIA EM DESTAQUE, post_id, what (o que é, 1 frase), why (porque resultou, 1 frase: o que se vê na imagem ou na legenda que explica o resultado; usar só números que aparecem nos dados desta publicação, nunca inventar números nem médias), ` +
+    `adapt (a ideia de conteúdo para a ${brand.name} fazer a sua versão sem copiar: primeira frase curta com a ideia, sem o nome do formato nem datas; depois, se for útil, uma frase com o que mostrar), format (Imagem única, Carrossel, Reel ou Story) e pillar (um dos pilares da marca).\n\nPUBLICAÇÕES`;
   const out = await see<{ summary: string; dims: ContentDim[]; rivals: RivalRead[] }>(intro, items, schema, { maxTokens: 8000 });
   const ids = new Set(items.map((_, i) => [...own.good, ...own.weak, ...rivals][i].post.id));
   const rivalIds = new Set(rivals.map((r) => r.post.id));
