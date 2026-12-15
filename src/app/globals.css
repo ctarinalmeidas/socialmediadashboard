@@ -2779,3 +2779,7 @@ span.ps-cap { max-height: 7.5em; overflow-y: auto; }
 .ov-miss li + li { border-top: 1px solid var(--line); }
 .ov-miss b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ov-miss .input { height: 30px; font-size: 12.5px; }
+
+/* Provas de cada concorrente encontrado pela procura nas redes */
+.rv-proofs { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.rv-proofs li { padding: 1px 7px; border-radius: 999px; background: rgba(226,239,230,.95); color: var(--sage-ink); font-size: 11px; font-weight: 550; line-height: 1.5; }

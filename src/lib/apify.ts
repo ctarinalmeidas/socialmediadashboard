@@ -29,6 +29,7 @@ const ACTORS = {
   igComments: process.env.APIFY_IG_COMMENTS_ACTOR || "apify/instagram-comment-scraper",
   fbComments: process.env.APIFY_FB_COMMENTS_ACTOR || "apify/facebook-comments-scraper",
   google: process.env.APIFY_GOOGLE_ACTOR || "apify/google-search-scraper",
+  igSearch: process.env.APIFY_IG_SEARCH_ACTOR || "apify/instagram-search-scraper",
   gtrends: process.env.APIFY_GTRENDS_ACTOR || "apify/google-trends-scraper",
 };
 
@@ -371,4 +372,47 @@ export async function googleTrends(terms: string[], geo = "PT", timeRange = "tod
     const topics = [...arr(it, "relatedTopics_rising", "relatedTopics.rising"), ...arr(it, "relatedTopics_top", "relatedTopics.top")].map((t) => ({ title: s(get(t, "topic.title")), type: s(get(t, "topic.type")), value: s(t.formattedValue) || s(t.value) })).filter((t) => t.title).slice(0, 12);
     return { term: s(it.searchTerm) || s(it.inputUrlOrTerm), timeline, regions, top, rising, topics };
   }).filter((t) => t.term);
+}
+
+
+/* ---------- Procura de concorrentes no Instagram ---------- */
+
+export interface IgFull {
+  handle: string; name: string; bio: string; followers: number | null; posts: number | null;
+  category: string; website: string; picture: string; verified: boolean; private: boolean; business: boolean;
+  /** Contas que o próprio Instagram sugere como semelhantes. */
+  related: string[];
+  /** País de "Sobre esta conta" (só quando a conta o mostra e se pediu `about`). */
+  country: string;
+  city: string; fbPage: string; lastPostAt: string; captions: string[]; locations: string[];
+}
+
+/** Perfis completos: sugeridos pelo Instagram, morada, página de Facebook ligada e últimas publicações. `about` junta o país (0,007 USD por perfil). */
+export async function instagramFull(handles: string[], about = false): Promise<IgFull[]> {
+  const list = [...new Set(handles.filter(Boolean))].slice(0, 40);
+  if (!list.length) return [];
+  const items = await runActor(ACTORS.instagram, { usernames: list, includeAboutSection: about }, 200);
+  return items.filter((it) => s(it.username)).map((it) => {
+    const latest = Array.isArray(it.latestPosts) ? (it.latestPosts as Item[]) : [];
+    const dates = latest.map((p) => s(p.timestamp)).filter(Boolean).sort();
+    return {
+      handle: s(it.username).toLowerCase(), name: s(it.fullName), bio: s(it.biography), followers: n(it.followersCount), posts: n(it.postsCount),
+      category: s(it.businessCategoryName), website: s(it.externalUrl), picture: s(it.profilePicUrl), verified: Boolean(it.verified),
+      private: Boolean(it.private), business: Boolean(it.isBusinessAccount),
+      related: (Array.isArray(it.relatedProfiles) ? (it.relatedProfiles as Item[]) : []).map((r) => s(r.username).toLowerCase()).filter(Boolean),
+      country: s(get(it, "about.country") || get(it, "about.accountBasedIn") || get(it, "aboutSection.country") || it.accountBasedIn || it.country),
+      city: s(get(it, "businessAddress.city_name")), fbPage: s(it.facebookPage),
+      lastPostAt: dates[dates.length - 1] ?? "",
+      captions: latest.slice(0, 4).map((p) => s(p.caption).replace(/\s+/g, " ").slice(0, 160)).filter(Boolean),
+      locations: [...new Set(latest.map((p) => s(p.locationName)).filter(Boolean))].slice(0, 4),
+    };
+  });
+}
+
+/** Pesquisa de perfis do Instagram por termos (0,0027 USD por resultado). */
+export async function instagramSearchUsers(terms: string[], limit = 15): Promise<{ handle: string; term: string }[]> {
+  const list = [...new Set(terms.map((t) => t.replace(/[!?.,:;\-+=*&%$#@/\\~^|<>()[\]{}"'`]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean))].slice(0, 4);
+  if (!list.length) return [];
+  const items = await runActor(ACTORS.igSearch, { search: list.join(","), searchType: "user", searchLimit: limit }, 150);
+  return items.map((it) => ({ handle: s(it.username).toLowerCase(), term: s(it.searchTerm) })).filter((x) => x.handle);
 }

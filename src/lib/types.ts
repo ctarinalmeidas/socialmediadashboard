@@ -198,6 +198,10 @@ export interface StrategyState {
   voiceAt?: string;
   /** A marca já chegou com estratégia e a equipa dispensou a auditoria. */
   auditSkip?: boolean;
+  /** Última procura automática de concorrentes nas redes (repete-se de 30 em 30 dias). */
+  rivalsAt?: string;
+  /** Concorrentes retirados pela equipa (nome e @): a procura automática não os volta a propor. */
+  rivalsRemoved?: string[];
   /** O que a última auditoria conseguiu ler de facto: páginas e resultados de pesquisa, com o estado de cada uma. */
   readLog?: { url: string; status: "lida" | "leitor" | "bloqueada" | "vazia" | "falhou" | "apify"; chars: number; kind: "pagina" | "pesquisa"; query?: string }[];
   /** Decisão sobre cada mudança proposta na auditoria. */

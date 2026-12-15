@@ -11,6 +11,8 @@ import { isLive, LIVE_HINT, postApi } from "@/lib/api-client";
 import { fbUrl, igHandle, ttHandle } from "@/lib/handles";
 import { scorePosts } from "@/lib/outliers";
 import { emptyJourney } from "@/lib/seed";
+import { stratOf } from "@/lib/strategy";
+import { whyWithEvidence } from "@/lib/rivals-client";
 import type { Brand, Competitor, JourneyStage, Persona, PillarDetail, VoiceTrait } from "@/lib/types";
 
 type P = { brand: Brand; save: (b: Brand) => void };
@@ -206,7 +208,7 @@ export function JourneySection({ brand, save }: P) {
 }
 
 /* ---------------- Concorrentes ---------------- */
-type Proposed = { name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string; source: string; followers?: number | null; picture?: string };
+type Proposed = { name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string; source: string; followers?: number | null; picture?: string; evidence?: string[] };
 
 export function CompetitorsSection({ brand }: { brand: Brand }) {
   const { db, upsert, remove, toast } = useStore();
@@ -242,7 +244,7 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
     const c: Competitor = {
       id: uid("c_"), brand_id: brand.id, kind: "concorrente", name: x.name.trim() || igHandle(x.instagram) || ttHandle(x.tiktok),
       instagram: igHandle(x.instagram), tiktok: ttHandle(x.tiktok), facebook: x.facebook ? fbUrl(x.facebook) : "", website: x.website ?? "",
-      notes: "", why: x.why ?? "", followers: null, tiktok_followers: null, media_count: null, synced_at: "", sync_error: "", created_at: new Date().toISOString(),
+      notes: "", why: "evidence" in x ? whyWithEvidence(x as Proposed) : x.why ?? "", followers: null, tiktok_followers: null, media_count: null, synced_at: "", sync_error: "", created_at: new Date().toISOString(),
     };
     upsert("competitors", c);
   };
@@ -283,6 +285,7 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
               <div className="col" style={{ gap: 2, flex: 1 }}>
                 <b>{x.name}{typeof x.followers === "number" && <span className="small muted" style={{ fontWeight: 400 }}> · {fmt(x.followers)} seguidores</span>}</b>
                 <span className="small muted">{x.why}</span>
+                {x.evidence?.length ? <span className="tiny muted">{x.evidence.join(" · ")}</span> : null}
                 <span className="tiny muted row wrap" style={{ gap: 10 }}>
                   {x.instagram && <span className="row" style={{ gap: 3 }}><PlatformIcon name="Instagram" size={11} />@{x.instagram}</span>}
                   {x.tiktok && <span className="row" style={{ gap: 3 }}><PlatformIcon name="TikTok" size={11} />@{x.tiktok}</span>}
@@ -315,11 +318,19 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
                   </span>
                 </div>
               </div>
-              {c.why && <span className="tiny muted">{c.why}</span>}
+              {c.why && (() => {
+                const [text, proofs] = c.why.split(" Provas: ");
+                return (
+                  <>
+                    <span className="tiny muted">{text}</span>
+                    {proofs && <ul className="rv-proofs" aria-label="Porque foi escolhido">{proofs.replace(/\.$/, "").split("; ").map((p) => <li key={p}>{p}</li>)}</ul>}
+                  </>
+                );
+              })()}
               {c.sync_error && <span className="tiny" style={{ color: "var(--rose-ink)" }}>{c.sync_error}</span>}
               <div className="row" style={{ justifyContent: "space-between" }}>
                 <span className="tiny muted">{db.competitor_posts.filter((p) => p.competitor_id === c.id).length} publicações</span>
-                <span onClick={(e) => e.stopPropagation()}><ConfirmButton className="btn ghost sm icon-btn" label="Remover" confirmLabel="Remover?" onConfirm={() => { db.competitor_posts.filter((p) => p.competitor_id === c.id).forEach((p) => remove("competitor_posts", p.id)); remove("competitors", c.id); }}><Trash2 /></ConfirmButton></span>
+                <span onClick={(e) => e.stopPropagation()}><ConfirmButton className="btn ghost sm icon-btn" label="Remover" confirmLabel="Remover?" onConfirm={() => { db.competitor_posts.filter((p) => p.competitor_id === c.id).forEach((p) => remove("competitor_posts", p.id)); remove("competitors", c.id); const st = stratOf(brand); upsert("brands", { ...brand, strat: { ...st, rivalsRemoved: [...(st.rivalsRemoved ?? []), c.name, c.instagram].filter(Boolean) } }); }}><Trash2 /></ConfirmButton></span>
               </div>
             </div>
           ))}

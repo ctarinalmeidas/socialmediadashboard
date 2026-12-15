@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowUpRight, Bookmark, BookmarkCheck, Lightbulb, Plus, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
+import { findAndTrackRivals, RIVALS_EVERY, RIVALS_TARGET } from "@/lib/rivals-client";
 import { ConfirmButton, Media } from "./ui";
 import { FormatIcon, PlatformIcon } from "./platform-icon";
 import { addDays, parseDate, today, uid, weekStart, weekday } from "@/lib/format";
@@ -218,23 +219,35 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
   const heat = useMemo(() => sectorHeat(db.competitors, db.competitor_posts, brand.id), [db.competitors, db.competitor_posts, brand.id]);
   const nameOf = (id: string) => db.competitors.find((c) => c.id === id)?.name ?? "";
   const empty = !heat.top.length;
-  // Concorrentes sem redes: o painel procura-as sozinho (uma vez por sessão) e recolhe as publicações.
+  // Concorrentes nas redes: com menos de 6 acompanhados com redes, ou de 30 em 30 dias, o painel procura-os sozinho
+  // (uma vez por sessão), completa as redes dos que só têm nome e recolhe as publicações.
   const [finding, setFinding] = useState(false);
   const status = useMemo(() => sectorStatus(db.competitors, db.competitor_posts, brand.id), [db.competitors, db.competitor_posts, brand.id]);
   useEffect(() => {
-    if (!isLive || finding || !status.rivals || status.withSocial === status.rivals) return;
-    const key = `find-socials-${brand.id}`;
+    if (!isLive || finding) return;
+    const st = stratOf(brand);
+    const stale = !st.rivalsAt || Date.now() - Date.parse(st.rivalsAt) > RIVALS_EVERY * 864e5;
+    const short = status.withSocial < RIVALS_TARGET;
+    const bare = status.withSocial < status.rivals;
+    if (!(stale && short) && !bare && !(stale && status.withSocial === 0)) return;
+    const key = `rivals-${brand.id}`;
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");
     setFinding(true);
-    postApi("/api/competitors/sync", { brand_id: brand.id }).catch(() => undefined).finally(() => setFinding(false));
-  }, [brand.id, status, finding]);
+    (async () => {
+      if (stale && short) {
+        await findAndTrackRivals(brand, db.competitors, upsert, st.rivalsRemoved ?? []).catch(() => 0);
+        upsert("brands", { ...brand, strat: { ...st, rivalsAt: new Date().toISOString() } });
+      }
+      await postApi("/api/competitors/sync", { brand_id: brand.id }).catch(() => undefined);
+    })().finally(() => setFinding(false));
+  }, [brand, status, finding, db.competitors, upsert]);
   const missing = db.competitors.filter((c) => c.brand_id === brand.id && c.kind !== "marca" && !c.instagram && !c.facebook && !c.tiktok);
   const why = useMemo(() => {
     if (!empty) return "";
     const s = sectorStatus(db.competitors, db.competitor_posts, brand.id);
-    if (!s.rivals) return "Ainda não há concorrentes acompanhados.";
-    if (!s.withSocial) return finding ? `A procurar o Instagram, o Facebook e o TikTok dos ${s.rivals} concorrentes acompanhados e a recolher as publicações.` : "Não foi possível encontrar as redes destes concorrentes pelo nome nem no site.";
+    if (!s.rivals) return finding ? "A procurar concorrentes nas redes: contas que o Instagram sugere como semelhantes, pesquisa do Instagram e do Google e anunciantes do setor. Demora alguns minutos." : "Ainda não há concorrentes acompanhados.";
+    if (!s.withSocial) return finding ? `A procurar concorrentes nas redes e a recolher as publicações. Demora alguns minutos.` : "Não foi possível encontrar as redes destes concorrentes pelo nome nem no site.";
     if (!s.recent) return `${s.withSocial} de ${s.rivals} concorrentes têm redes associadas, mas ainda não há publicações recolhidas dos últimos 30 dias.`;
     return `Há ${s.recent} publicações recentes de outras marcas, mas nenhuma ficou acima de 1,5× o habitual da própria conta.`;
   }, [empty, db.competitors, db.competitor_posts, brand.id, finding]);
