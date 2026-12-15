@@ -156,7 +156,7 @@ export const TOOLS: Record<string, Tool> = {
     needs: (b) => (/Resultados das publicações|O que o cliente respondeu|Publicações recentes/.test(String(b.evidence)) ? null : "Ainda não há resultados, respostas do cliente nem publicações públicas recolhidas. Publica, regista resultados ou sincroniza as contas e volta aqui."),
   },
 
-  /** skills batch-content-plan, content-calendar, seasonal-and-moment-marketing, content-strategy */
+  /** skills batch-content-plan, content-calendar, seasonal-and-moment-marketing, content-strategy, social-media-analyzer */
   plano: {
     effort: "medium",
     system: HONEST,
@@ -169,10 +169,11 @@ export const TOOLS: Record<string, Tool> = {
       `Planeia as publicações de ${str(b.from, 10)} a ${str(b.to, 10)} para esta marca (método de batch-content-plan):\n` +
       `- Quantidade: cerca de ${Number(b.perWeek) || 4} por semana, segundo o ritmo semanal da marca quando existe. Não planeies dias que já têm publicação na mesma rede.\n` +
       "- Mistura: a maior parte valor e ligação; promover no máximo 1 em cada 5 e nunca duas seguidas. Roda formatos. Respeita as percentagens dos pilares (são a decisão da página Estratégia).\n" +
+      "- Lê o desempenho na evidência (vezes a mediana da própria conta, por formato e por tema): 1,5× ou mais repete-se e escala-se; 1× a 1,5× mantém-se com afinações; 0,8× a 1× entra com uma melhoria a testar; abaixo de 0,8× reduz-se ou muda-se. Sem publicações suficientes, segue a estratégia.\n" +
       "- Dá prioridade aos temas a atacar, nunca planeies os temas a evitar, e usa os padrões dos ganchos que funcionaram (sem copiar). O tom segue as réguas de voz.\n" +
       `- Deixa cerca de ${Number(b.reactive) || 20}% como lugares reativos (reactive = true, title 'Reativo: …' com o tipo de momento a apanhar, sem gancho fechado).\n` +
       "- Usa as datas-chave que encaixam na marca (não todas) e as ideias por usar do banco (idea = id da ideia usada, ou vazio).\n" +
-      "- Cada item é um brief que a equipa executa sem mais conversa: title curto, hook (a primeira linha da legenda, que prende sem saudação), concept (o que mostrar, 1 a 3 frases), cta (uma só ação), why (pilar e objetivo que serve).\n" +
+      "- Cada item é um brief que a equipa executa sem mais conversa: title curto, hook (a primeira linha da legenda, que prende sem saudação), concept (o que mostrar, 1 a 3 frases), cta (uma só ação), why (pilar e objetivo que serve e, quando vem dos dados, o número em que se baseia com o n de publicações: verificado com 4 ou mais, indicativo com menos).\n" +
       `- date no formato AAAA-MM-DD, dentro do período; time HH:MM ou vazio; platform uma das redes da marca; format exatamente um de: ${FORMATS.join(", ")}; pillar exatamente um dos pilares (${(b.brand?.pillars ?? []).join(", ")}).\n\n` +
       `Ritmo semanal (dia 0 = segunda): ${str(b.rhythm, 3000) || "(sem ritmo definido)"}\n` +
       `Já no calendário neste período:\n${str(b.existing, 4000) || "(nada)"}\n` +
