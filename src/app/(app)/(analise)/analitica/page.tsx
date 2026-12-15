@@ -7,7 +7,7 @@ import { publicAsPosts } from "@/lib/public-posts";
 import { Modal, Seg } from "@/components/ui";
 import { Lines } from "@/components/charts";
 import { Breakdown, Change, Columns, GroupBars, Heatmap, Help, KPI_HELP, PlatformTable, Placeholder, PostTiles, Spark } from "@/components/analytics";
-import { PillarRing, PostScatter, medianOf, type Slice } from "@/components/analytics-visual";
+import { PillarRing, PostScatter, ReadLine, StatChecks, medianOf, type Slice } from "@/components/analytics-visual";
 import { stratOf } from "@/lib/strategy";
 import { PlatformIcon } from "@/components/platform-icon";
 import { InstagramDiagnosis, ProfileAudit } from "@/components/audit";
@@ -138,7 +138,15 @@ export default function PerformancePage() {
 
       <div className="card pad">
         <div className="section-title"><h2>Cada publicação do período</h2><span className="tiny muted">interações; a tracejado, as mudanças de estratégia</span></div>
-        {a.cur.length ? <PostScatter posts={a.cur} from={from} to={to} baseline={baseline} milestones={milestones} /> : <Placeholder kind="line" />}
+        {a.cur.length ? <PostScatter posts={a.cur} from={from} to={to} baseline={baseline} milestones={milestones} trend={a.tests.trend} unusual={a.tests.unusual.map((u) => u.post.id)} /> : <Placeholder kind="line" />}
+      </div>
+
+      <div className="card pad">
+        <div className="section-title"><h2>O que os números confirmam</h2><span className="tiny muted">cada formato e pilar face à mediana das restantes publicações da mesma rede</span></div>
+        {a.tests.trend || a.tests.formats.length || a.tests.pillars.length
+          ? <StatChecks trend={a.tests.trend} formats={a.tests.formats} pillars={a.tests.pillars} />
+          : <Placeholder kind="table" note="Aparece com pelo menos 6 publicações no período e 3 por grupo" />}
+        {a.tests.excluded > 0 && <p className="tiny muted" style={{ marginTop: 8 }}>{a.tests.excluded} {a.tests.excluded === 1 ? "publicação sem números ficou" : "publicações sem números ficaram"} de fora das contas.</p>}
       </div>
 
       <div className="grid g2">
@@ -148,7 +156,7 @@ export default function PerformancePage() {
         </div>
         <div className="card pad">
           <div className="section-title"><h2>Em três frases</h2></div>
-          {lines.length ? <ol className="av-three">{lines.map((x) => <li key={x}>{x}</li>)}</ol> : <Placeholder kind="text" />}
+          {lines.length ? <ol className="av-three">{lines.map((x) => <li key={x}><ReadLine text={x} /></li>)}</ol> : <Placeholder kind="text" />}
         </div>
       </div>
 

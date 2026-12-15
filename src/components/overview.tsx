@@ -12,6 +12,7 @@ import { coverOf } from "@/lib/posts";
 import { emptyPost } from "@/lib/seed";
 import { stratOf } from "@/lib/strategy";
 import { fmt, pct } from "@/lib/metrics";
+import { ReadLine } from "./analytics-visual";
 import { diagnosis, isLate, sectorHeat, sectorStatus, situation, times } from "@/lib/overview";
 import type { Brand, Insight, PanoramaItem, Post } from "@/lib/types";
 
@@ -155,12 +156,12 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
             <div>
               <span className="ov-cap">Pontos fortes</span>
               {d.lines.well.length === 0 && <span className="ov-note">Sem subidas face ao período anterior.</span>}
-              <ul className="ov-list up">{d.lines.well.slice(0, 3).map((l) => <li key={l}>{l}</li>)}</ul>
+              <ul className="ov-list up">{d.lines.well.slice(0, 3).map((l) => <li key={l}><ReadLine text={l} /></li>)}</ul>
             </div>
             <div>
               <span className="ov-cap">Pontos a melhorar</span>
               {d.lines.bad.length === 0 && <span className="ov-note">Sem descidas face ao período anterior.</span>}
-              <ul className="ov-list down">{d.lines.bad.slice(0, 3).map((l) => <li key={l}>{l}</li>)}</ul>
+              <ul className="ov-list down">{d.lines.bad.slice(0, 3).map((l) => <li key={l}><ReadLine text={l} /></li>)}</ul>
             </div>
           </div>
         </>
