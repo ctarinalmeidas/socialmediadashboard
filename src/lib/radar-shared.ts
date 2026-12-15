@@ -1,0 +1,54 @@
+/**
+ * Tendências (página própria, a seguir a Concorrentes): tipos partilhados entre o servidor e o painel.
+ * Guardado em insights com kind = 'radar' e refeito todas as semanas.
+ */
+import type { TkCreator, TkHashtag, TkSound, IgTagPost } from "./apify";
+import type { CompetitorPost } from "./types";
+
+export type { TkCreator, TkHashtag, TkSound, IgTagPost };
+
+export interface GoogleNow { title: string; traffic: string; started: string; news: { title: string; url: string; source: string }[] }
+export interface IgTag { tag: string; posts: IgTagPost[]; median: number | null; related: { tag: string; n: number }[] }
+export interface RadarIdea { source: "TikTok" | "Google" | "Instagram" | "Anúncios"; trend: string; why: string; idea: string; format: string }
+export interface RadarData {
+  country: string;
+  fetched_at: string;
+  tiktok: { hashtags: TkHashtag[]; sounds: TkSound[]; creators: TkCreator[] };
+  google: { now: GoogleNow[] };
+  instagram: { tags: IgTag[] };
+  /** Ideias só para tendências que tocam a marca; cada uma cita a tendência tal como foi recolhida. */
+  ideas: RadarIdea[];
+  errors: string[];
+}
+
+const median = (v: number[]) => { if (!v.length) return null; const a = [...v].sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+
+/** As hashtags do setor: as mais usadas pela marca e pelos concorrentes nos últimos 90 dias; se forem poucas, os termos do Google sem espaços. */
+export function radarTags(posts: Pick<CompetitorPost, "caption" | "posted_at">[], terms: string[] = [], max = 5): string[] {
+  const since = new Date(Date.now() - 90 * 86400000).toISOString();
+  const count = new Map<string, number>();
+  for (const p of posts) {
+    if (p.posted_at < since) continue;
+    for (const t of new Set((p.caption.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((x) => x.slice(1).toLowerCase()))) count.set(t, (count.get(t) ?? 0) + 1);
+  }
+  const top = [...count.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).map(([t]) => t);
+  const fromTerms = terms.map((t) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")).filter((t) => t.length > 2);
+  return [...new Set([...top, ...fromTerms])].slice(0, max);
+}
+
+/** Interações de uma publicação de hashtag (gostos + comentários). */
+export const tagInteractions = (p: IgTagPost) => (p.likes ?? 0) + (p.comments ?? 0);
+
+export function summariseTag(tag: string, posts: IgTagPost[]): IgTag {
+  const rel = new Map<string, number>();
+  for (const p of posts) for (const t of new Set(p.tags)) if (t !== tag) rel.set(t, (rel.get(t) ?? 0) + 1);
+  const sorted = [...posts].sort((a, b) => tagInteractions(b) - tagInteractions(a));
+  return { tag, posts: sorted, median: median(posts.filter((p) => p.likes != null).map(tagInteractions)), related: [...rel.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([t, n]) => ({ tag: t, n })) };
+}
+
+/** Anúncios da Meta Ad Library que começaram nos últimos `days` dias, só de outras marcas. */
+export function newAds<A extends { started: string; pageName: string; account: string }>(ads: A[], brandName: string, days = 7): A[] {
+  const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+  const own = brandName.toLowerCase();
+  return ads.filter((a) => a.started >= since && a.account.toLowerCase() !== own && a.pageName.toLowerCase() !== own);
+}

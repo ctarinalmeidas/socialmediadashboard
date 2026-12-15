@@ -12,6 +12,8 @@ import { interactions, scorePosts } from "./outliers";
 import { readContent } from "./content-read";
 import { summarise } from "./panorama-data";
 import { syncBrand } from "./social-sync";
+import { radarForBrand } from "./radar";
+import type { RadarData } from "./radar-shared";
 import { brandWorks, diagnosis, sectorHeat, times } from "./overview";
 import type { Brand, Competitor, CompetitorPost, PanoramaData, Post, Stat } from "./types";
 
@@ -42,12 +44,14 @@ export async function buildPanorama(brandId: string, opts: { sync?: boolean } = 
     if (r.errors.length) notes.push(...r.errors);
   } else if (!apifyReady) notes.push("Sem APIFY_TOKEN: só foram usados os dados já guardados.");
 
+  const { data: radarRow } = await sb.from("insights").select("data, created_at").eq("brand_id", brandId).eq("kind", "radar").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const radar = radarRow && Date.now() - new Date(radarRow.created_at).getTime() < 9 * 86400000 ? (radarRow.data as RadarData) : null;
   const [{ data: comps }, { data: posts }, { data: cal }, { data: stats }, trends] = await Promise.all([
     sb.from("competitors").select("*").eq("brand_id", brandId),
     sb.from("competitor_posts").select("*").eq("brand_id", brandId).order("posted_at", { ascending: false }).limit(800),
     sb.from("posts").select("*").eq("brand_id", brandId),
     sb.from("stats").select("*").eq("brand_id", brandId),
-    apifyReady && secondsLeft() > 150 ? tiktokTrends(b.country || "PT").catch(() => []) : Promise.resolve([]),
+    !radar && apifyReady && secondsLeft() > 150 ? tiktokTrends(b.country || "PT").catch(() => []) : Promise.resolve([]),
   ]);
   const accounts = (comps ?? []) as Competitor[];
   const all = (posts ?? []) as CompetitorPost[];
@@ -67,7 +71,9 @@ export async function buildPanorama(brandId: string, opts: { sync?: boolean } = 
     `\n\nPUBLICAÇÕES DA MARCA (da melhor para a pior)\n${own.map((p) => line(p, b.name)).join("\n") || "Sem publicações recolhidas da marca."}` +
     `\n\nSETOR, SÓ OUTRAS MARCAS (${heat.days} dias, face ao habitual de cada conta)\nPor formato: ${heat.formats.map((f) => `${f.name} ${times(f.ratio)} (${f.n})`).join("; ") || "sem dados"}\nAcima do habitual:\n${heat.top.map((o) => `${line(o.post, nameOf(o.post.competitor_id))} · ${times(o.ratio)} o habitual`).join("\n") || "Nenhuma."}` +
     `\n\nÚLTIMAS DOS CONCORRENTES\n${recent.filter((p) => !p.competitor_id.startsWith("self-")).slice(0, 40).map((p) => line(p, nameOf(p.competitor_id))).join("\n") || "Sem dados de concorrentes."}` +
-    `\n\nTENDÊNCIAS TIKTOK (${b.country || "PT"}, 7 dias)\n${trends.map((t) => `- ${t.kind} ${t.name}${t.views != null ? ` · ${fmtN(t.views)} visualizações` : ""}`).join("\n") || "Sem dados."}`;
+    (radar
+      ? `\n\nTENDÊNCIAS DA SEMANA (${radar.country}, recolhidas a ${radar.fetched_at.slice(0, 10)})\nTikTok hashtags: ${radar.tiktok.hashtags.slice(0, 10).map((h) => `${h.name}${h.views != null ? ` (${fmtN(h.views)} visualizações)` : ""}`).join(", ") || "sem dados"}\nTikTok sons: ${radar.tiktok.sounds.slice(0, 6).map((x) => x.name).join(", ") || "sem dados"}\nGoogle em alta agora: ${radar.google.now.slice(0, 8).map((g) => g.title).join(", ") || "sem dados"}\nInstagram, hashtags do setor: ${radar.instagram.tags.map((t) => `#${t.tag}${t.median != null ? ` (mediana ${fmtN(t.median)} interações nas de topo)` : ""}`).join(", ") || "sem dados"}\nTendências ligadas à marca: ${radar.ideas.map((i) => `${i.trend} (${i.source}): ${i.idea}`).join("; ") || "nenhuma"}`
+      : `\n\nTENDÊNCIAS TIKTOK (${b.country || "PT"}, 7 dias)\n${trends.map((t) => `- ${t.kind} ${t.name}${t.views != null ? ` · ${fmtN(t.views)} visualizações` : ""}`).join("\n") || "Sem dados."}`);
 
   // Análise de conteúdo (imagens e legendas): as da marca acima e abaixo do habitual e as 6 da concorrência em destaque.
   const ownScored = scorePosts(all.filter((p) => p.competitor_id === `self-${brandId}` && p.posted_at >= new Date(Date.now() - 60 * 86400000).toISOString())).filter((x) => x.ratio > 0);
@@ -111,6 +117,18 @@ export async function panoramaAll() {
   for (const id of order) {
     if (secondsLeft() < 90) { out[id] = "fica para amanhã"; continue; }
     try { await buildPanorama(id); out[id] = "ok"; } catch (e) { out[id] = e instanceof Error ? e.message : "erro"; }
+  }
+  // Tendências da semana: com o tempo que sobra, as marcas sem recolha há mais de 6 dias.
+  if (apifyReady) {
+    const { data: radars } = await sb.from("insights").select("brand_id, created_at").eq("kind", "radar").order("created_at", { ascending: false }).limit(200);
+    const lastRadar = new Map<string, string>();
+    for (const r of radars ?? []) if (!lastRadar.has(r.brand_id)) lastRadar.set(r.brand_id, r.created_at);
+    for (const id of order) {
+      const at = lastRadar.get(id);
+      if (at && Date.now() - new Date(at).getTime() < 6 * 86400000) continue;
+      if (secondsLeft() < 170) break;
+      try { await radarForBrand(id); out[`${id}:tendencias`] = "ok"; } catch (e) { out[`${id}:tendencias`] = e instanceof Error ? e.message : "erro"; }
+    }
   }
   return out;
 }

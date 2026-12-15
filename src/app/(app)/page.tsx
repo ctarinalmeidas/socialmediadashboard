@@ -1,4 +1,5 @@
 "use client";
+import { RadarBrief } from "@/components/trends-radar";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { longDate, today, uid } from "@/lib/format";
@@ -61,6 +62,7 @@ export default function Overview() {
             </div>
           </div>
           <SectorHot brand={brand} latest={latest} />
+          <RadarBrief brand={brand} />
         </>
       )}
     </div>

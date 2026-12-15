@@ -258,7 +258,7 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
   };
   return (
     <section className="ov-panel" aria-labelledby="ov-hot">
-      <div className="ov-h"><h2 id="ov-hot">Benchmark da concorrência</h2><span className="ov-meta">{empty ? "Outras marcas" : `as 6 publicações recentes que mais superaram o habitual da própria conta, últimos ${heat.days} dias`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Concorrentes</Link></div>
+      <div className="ov-h"><h2 id="ov-hot">Benchmark da concorrência</h2><span className="ov-meta">{empty ? "Outras marcas" : `as 6 publicações recentes que mais superaram o habitual da própria conta, últimos ${heat.days} dias`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Ver todas as publicações nos Concorrentes</Link></div>
       {empty ? (
         <>
           <p className="ov-note">{why}</p>
@@ -298,13 +298,13 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
               return (
                 <article key={o.post.id} className="ov-bm-i">
                   <div className="ov-bm-src">
-                    <a href={o.post.url || undefined} target="_blank" rel="noreferrer" className="ov-bm-th" aria-label={`Abrir a publicação de ${rival} no ${o.post.platform}`}>
+                    <Link href={`/concorrentes?conta=${encodeURIComponent(o.post.competitor_id)}&publicacao=${encodeURIComponent(o.post.id)}`} className="ov-bm-th" aria-label={`Ver a publicação de ${rival} em detalhe nos Concorrentes`}>
                       <Media url={o.post.media_url || undefined} kind="image" seed={o.post.id} className="ov-bm-img" />
                       <b className="ov-bm-x">{times(o.ratio)}</b>
-                    </a>
+                    </Link>
                     <div className="ov-bm-meta">
                       <div className="ov-bm-who">
-                        <b>{rival}</b>
+                        <Link href={`/concorrentes?conta=${encodeURIComponent(o.post.competitor_id)}`} className="ov-bm-name"><b>{rival}</b></Link>
                         <span><PlatformIcon name={o.post.platform} size={10} /> {BRAND_FORMAT[o.post.media_type] ?? o.post.media_type} · {new Date(o.post.posted_at).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })}</span>
                       </div>
                       <span className="ov-bm-data">{fmt(total)} interações · {times(o.ratio)} o habitual da conta ({fmt(Math.round(o.median))})</span>
