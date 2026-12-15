@@ -108,7 +108,9 @@ export function diagnosis(brand: Brand, db: { posts: Post[]; competitor_posts: C
     : hiP ? `Reforçar o pilar ${hiP.name}`
     : loF ? `Rever a abordagem de ${lc(loF.name)}`
     : ins.next[0]?.replace(/\.$/, "") ?? "";
-  return { kpis, has: a.cur.length > 0, summary: ins.summary, lines: { well: ins.well, bad: ins.bad, next: ins.next }, top, rec: recTitle ? { title: recTitle, basis } : null, facts: [basis.join(" "), kpis.map((k) => k.value ?? "").join(" "), String(a.cur.length)].join(" ") };
+  const formatCount: Record<string, number> = {};
+  for (const p of a.cur) formatCount[p.format] = (formatCount[p.format] ?? 0) + 1;
+  return { tests: a.tests, formatCount, posts: a.cur.length, kpis, has: a.cur.length > 0, summary: ins.summary, lines: { well: ins.well, bad: ins.bad, next: ins.next }, top, rec: recTitle ? { title: recTitle, basis } : null, facts: [basis.join(" "), kpis.map((k) => k.value ?? "").join(" "), String(a.cur.length)].join(" ") };
 }
 
 const fmtInt = (n: number) => Math.round(n).toLocaleString("pt-PT");
@@ -145,3 +147,7 @@ export function brandWorks(brand: Brand, db: { competitors: Competitor[]; compet
 }
 
 export const times = (r: number) => `${r.toFixed(1).replace(".", ",")}×`;
+
+
+/** O formato de uma publicação recolhida no nome usado nas publicações da marca. */
+export const BRAND_FORMAT: Record<string, string> = { Imagem: "Imagem única", "Imagem única": "Imagem única", Carrossel: "Carrossel", Reel: "Reel", Vídeo: "Reel", Story: "Stories", Stories: "Stories" };
