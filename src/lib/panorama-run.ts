@@ -11,8 +11,8 @@ import { research, structured, urlsIn } from "./claude-run";
 import { interactions } from "./outliers";
 import { summarise } from "./panorama-data";
 import { syncBrand } from "./social-sync";
-import { brandWorks, sectorHeat, times } from "./overview";
-import type { Brand, Competitor, CompetitorPost, PanoramaData, Post } from "./types";
+import { brandWorks, diagnosis, sectorHeat, times } from "./overview";
+import type { Brand, Competitor, CompetitorPost, PanoramaData, Post, Stat } from "./types";
 
 const fmtN = (v: number | null) => (v == null ? "sem dado" : Math.round(v).toLocaleString("pt-PT"));
 const line = (p: CompetitorPost, name: string) =>
@@ -40,10 +40,11 @@ export async function buildPanorama(brandId: string, opts: { sync?: boolean } = 
     if (r.errors.length) notes.push(...r.errors);
   } else if (!apifyReady) notes.push("Sem APIFY_TOKEN: só foram usados os dados já guardados.");
 
-  const [{ data: comps }, { data: posts }, { data: cal }, trends] = await Promise.all([
+  const [{ data: comps }, { data: posts }, { data: cal }, { data: stats }, trends] = await Promise.all([
     sb.from("competitors").select("*").eq("brand_id", brandId),
     sb.from("competitor_posts").select("*").eq("brand_id", brandId).order("posted_at", { ascending: false }).limit(800),
     sb.from("posts").select("*").eq("brand_id", brandId),
+    sb.from("stats").select("*").eq("brand_id", brandId),
     apifyReady && secondsLeft() > 150 ? tiktokTrends(b.country || "PT").catch(() => []) : Promise.resolve([]),
   ]);
   const accounts = (comps ?? []) as Competitor[];
@@ -53,10 +54,13 @@ export async function buildPanorama(brandId: string, opts: { sync?: boolean } = 
   const own = recent.filter((p) => p.competitor_id === `self-${brandId}`).sort((x, y) => interactions(y) - interactions(x));
   const heat = sectorHeat(accounts, all, brandId);
   const works = brandWorks(b, { competitors: accounts, competitor_posts: all, posts: (cal ?? []) as Post[] });
+  const diag = diagnosis(b, { posts: (cal ?? []) as Post[], competitor_posts: all, stats: (stats ?? []) as Stat[] }, new Date().toISOString().slice(0, 10));
+  const pctS = (v: number | null) => (v === null || !isFinite(v) ? "sem comparação" : `${v > 0 ? "+" : ""}${Math.round(v)}%`);
 
   const data =
     `CONTAS (últimos 30 dias, dados públicos)\n` +
     (rows.map((r) => `- ${r.kind === "marca" ? "[MARCA] " : ""}${r.name} · ${r.platform} · ${fmtN(r.followers)} seguidores · ${r.posts} publicações · média ${fmtN(r.avgInteractions)} interações${r.rate != null ? ` · ${r.rate.toFixed(2)}% por seguidor` : ""}`).join("\n") || "Sem dados de contas.") +
+    `\n\nANALÍTICA DA MARCA (30 dias face aos 30 anteriores)\n${diag.kpis.map((k) => `- ${k.label}: ${k.value === null ? "sem dado" : k.pct ? `${k.value.toFixed(2)}%` : fmtN(k.value)} (${pctS(k.chg)})`).join("\n")}\nLeituras da Analítica: ${[...diag.lines.well, ...diag.lines.bad].join(" ") || "sem leituras"}` +
     `\n\nNA MARCA: GRUPOS FACE À MEDIANA DA CONTA (60 dias, ${works.posts} publicações)\nFunciona: ${works.good.map((g) => `${g.label} ${times(g.ratio)} (${g.n})`).join("; ") || "nada acima de 1,2×"}\nNão funciona: ${works.bad.map((g) => `${g.label} ${times(g.ratio)} (${g.n})`).join("; ") || "nada abaixo de 0,8×"}` +
     `\n\nPUBLICAÇÕES DA MARCA (da melhor para a pior)\n${own.map((p) => line(p, b.name)).join("\n") || "Sem publicações recolhidas da marca."}` +
     `\n\nSETOR, SÓ OUTRAS MARCAS (${heat.days} dias, face ao habitual de cada conta)\nPor formato: ${heat.formats.map((f) => `${f.name} ${times(f.ratio)} (${f.n})`).join("; ") || "sem dados"}\nAcima do habitual:\n${heat.top.map((o) => `${line(o.post, nameOf(o.post.competitor_id))} · ${times(o.ratio)} o habitual`).join("\n") || "Nenhuma."}` +
@@ -65,15 +69,16 @@ export async function buildPanorama(brandId: string, opts: { sync?: boolean } = 
 
   const report = await research(
     `És a social media strategist sénior desta marca. Com os DADOS abaixo (públicos, recolhidos esta manhã) escreve a leitura do dia para a equipa.\n\nMARCA\n${brandContext(b)}\n\nDADOS\n${data}\n\n` +
-    "Escreve: 1) Resumo em 2 frases. 2) O que está a funcionar NA MARCA (ids entre parênteses retos). 3) O que não está a funcionar na marca. " +
+    "Escreve em português de Portugal, registo profissional de relatório de agência, sem adjetivos vagos nem frases genéricas. Cada afirmação tem de citar o número que a sustenta (variação, multiplicador face à mediana e número de publicações). " +
+    "1) Diagnóstico em 2 ou 3 frases que cruze a ANALÍTICA (evolução das interações, taxa e frequência) com os GRUPOS (formato, horário, dia, tema): o que explica a evolução. Se a amostra de um grupo for pequena (menos de 4 publicações) ou o resultado vier de passatempos, diz que é indicativo. 2) O que está a funcionar NA MARCA (ids entre parênteses retos). 3) O que não está a funcionar na marca. " +
     `4) Ao rubro no setor: publicações de OUTRAS marcas que estão muito acima do habitual delas e o que têm em comum. Nunca incluas publicações da marca ${b.name} neste ponto. ` +
-    "5) Tendências do nicho que fazem sentido (das tendências acima e da web, com fonte). 6) Uma proposta concreta de mudança para a marca, a partir dos grupos 'Funciona' e 'Não funciona'. 7) Três ideias concretas para as próximas publicações, cada uma baseada num dado acima. " +
+    "5) Tendências do nicho que fazem sentido (das tendências acima e da web, com fonte). 6) Uma recomendação concreta e acionável para as próximas 4 semanas (o quê, quanto e com que frequência), a partir dos grupos 'Funciona' e 'Não funciona' e da Analítica, com o resultado esperado medido pela mesma métrica. 7) Três publicações concretas recomendadas (formato e tema), cada uma baseada num dado acima. " +
     "Usa só os números dos DADOS; não inventes métricas. Se faltarem dados, diz o que falta. Sê sucinta.",
     4,
   );
   const out = await structured<Omit<PanoramaData, "period">>(
-    "Passa esta leitura para o formato pedido. Cada item: title curto (até 8 palavras), detail com 1 frase, basis com o dado em que se baseia, com o número (ex.: \"Reels de receita 3,4× no setor\"; vazio se não houver), post_ids com os ids citados, source com o URL quando vem da web (senão string vazia). " +
-    "outliers = só publicações de outras marcas. proposal: title com a mudança numa frase, detail com o porquê numa frase, basis com os números. Máximo 3 itens por lista, 3 ideias.\n\n" + report,
+    "Passa esta leitura para o formato pedido. summary = o diagnóstico do ponto 1, até 3 frases, com os números. Cada item: title curto (até 8 palavras), detail com 1 frase, basis com o dado em que se baseia, com o número (ex.: \"Reels de receita 3,4× no setor\"; vazio se não houver), post_ids com os ids citados, source com o URL quando vem da web (senão string vazia). " +
+    "outliers = só publicações de outras marcas. proposal: title com a recomendação numa frase imperativa e concreta (ex.: Substituir 2 imagens únicas por semana por carrosséis de receita), detail com o porquê e o resultado esperado numa frase, basis com os números. Máximo 3 itens por lista, 3 ideias.\n\n" + report,
     schema,
   );
   // Garantia: o setor nunca mostra a própria marca.

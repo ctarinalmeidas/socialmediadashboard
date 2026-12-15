@@ -6,6 +6,9 @@
 import type { Brand, Competitor, CompetitorPost, Post } from "./types";
 import { scorePosts, type Scored } from "./outliers";
 import { median, themePoints } from "./strategy";
+import { analyse, change, insights } from "./analytics";
+import { publicAsPosts } from "./public-posts";
+import type { Stat } from "./types";
 
 const DAY = 86400000;
 const since = (days: number) => new Date(Date.now() - days * DAY).toISOString();
@@ -55,6 +58,32 @@ export function sectorHeat(competitors: Competitor[], posts: CompetitorPost[], b
     return { days, formats, top, accounts };
   }
   return { days: 30, formats: [], top: [], accounts: 0 };
+}
+
+/** Porque é que o setor ainda não tem leitura: concorrentes, quantos têm redes e quantas publicações há. */
+export function sectorStatus(competitors: Competitor[], posts: CompetitorPost[], brandId: string) {
+  const rivals = competitors.filter((c) => c.brand_id === brandId && c.kind !== "marca");
+  const withSocial = rivals.filter((c) => c.instagram || c.facebook || c.tiktok);
+  const ids = new Set(rivals.map((c) => c.id));
+  const recent = posts.filter((p) => ids.has(p.competitor_id) && p.posted_at >= since(30)).length;
+  return { rivals: rivals.length, withSocial: withSocial.length, recent };
+}
+
+/* ---------------- Diagnóstico: os mesmos números da Analítica (30 dias face aos 30 anteriores) ---------------- */
+
+export function diagnosis(brand: Brand, db: { posts: Post[]; competitor_posts: CompetitorPost[]; stats: Stat[] }, todayIso: string) {
+  const all = [...db.posts, ...publicAsPosts(db.competitor_posts, brand.id, db.posts)];
+  const from = new Date(Date.parse(`${todayIso}T12:00:00Z`) - 29 * DAY).toISOString().slice(0, 10);
+  const a = analyse(all, db.stats, { brandId: brand.id, from, to: todayIso });
+  const ins = insights(a, brand);
+  const fPrev = a.followers.growth !== null ? a.followers.now - a.followers.growth : null;
+  const kpis = [
+    { label: "Interações", value: a.cur.length ? a.now.interactions : null, chg: change(a.now.interactions, a.before.interactions) },
+    { label: "Taxa de interação", value: a.now.eng, pct: true, chg: change(a.now.eng, a.before.eng) },
+    { label: "Publicações", value: a.cur.length ? a.now.posts : null, chg: change(a.now.posts, a.before.posts) },
+    { label: "Seguidores", value: a.followers.now || null, chg: fPrev ? ((a.followers.growth ?? 0) / fPrev) * 100 : null },
+  ];
+  return { kpis, has: a.cur.length > 0, lines: { well: ins.well, bad: ins.bad, next: ins.next } };
 }
 
 /* ---------------- Na marca: o que funciona e o que não ---------------- */
