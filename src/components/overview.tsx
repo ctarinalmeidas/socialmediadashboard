@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Lightbulb, Plus, Trash2 } from "lucide-react";
+import { ArrowUpRight, CalendarDays, Lightbulb, Plus, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
 import { ConfirmButton, Media } from "./ui";
-import { PlatformIcon } from "./platform-icon";
+import { FormatIcon, PlatformIcon } from "./platform-icon";
 import { addDays, parseDate, today, uid, weekStart, weekday } from "@/lib/format";
 import { coverOf } from "@/lib/posts";
 import { emptyPost } from "@/lib/seed";
@@ -232,8 +232,15 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
     if (!s.recent) return `${s.withSocial} de ${s.rivals} concorrentes têm redes associadas, mas ainda não há publicações recolhidas dos últimos 30 dias.`;
     return `Há ${s.recent} publicações recentes de outras marcas, mas nenhuma ficou acima de 1,5× o habitual da própria conta.`;
   }, [empty, db.competitors, db.competitor_posts, brand.id]);
-  const toPost = (title: string, concept: string, format: string, pillar: string) => {
-    const p = { ...emptyPost(uid("p_"), brand.id, ""), title, concept, format: format || "Carrossel", pillar: (brand.pillars ?? []).includes(pillar) ? pillar : "", status: "Ideia" as const };
+  // Dias sem publicações da marca nas próximas duas semanas, um por sugestão.
+  const freeDays = useMemo(() => {
+    const busy = new Set(db.posts.filter((p) => p.brand_id === brand.id && p.date).map((p) => p.date));
+    const out: string[] = [];
+    for (let i = 1; i <= 21 && out.length < 6; i++) { const d = addDays(today(), i); if (!busy.has(d)) out.push(d); }
+    return out;
+  }, [db.posts, brand.id]);
+  const toPost = (title: string, concept: string, format: string, pillar: string, date = "") => {
+    const p = { ...emptyPost(uid("p_"), brand.id, date), title, concept, format: format || "Carrossel", pillar: (brand.pillars ?? []).includes(pillar) ? pillar : "", status: "Ideia" as const };
     upsert("posts", p);
     router.push(`/publicacao/${p.id}`);
   };
@@ -248,36 +255,61 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
         <p className="ov-note">{why}</p>
       ) : (
         <>
-          <div className="ov-ref">
-            {heat.top.map((o) => {
+          <div className="ov-bm">
+            {heat.top.map((o, k) => {
               const r = latest?.data.rivals?.find((x) => x.post_id === o.post.id);
-              const title = r ? r.adapt.split(/[.:]/)[0].slice(0, 70) : "";
+              const [hook, ...rest] = r ? r.adapt.split(/(?<=[.:])\s+/) : [""];
+              const title = hook.replace(/[.:]$/, "").slice(0, 90);
+              const detail = rest.join(" ");
+              const fmtName = r ? (r.format === "Story" ? "Stories" : r.format) : "";
+              const day = freeDays[k];
               const saved = !!r && db.ideas.some((x) => x.brand_id === brand.id && x.title === title);
+              const rival = nameOf(o.post.competitor_id);
               return (
-                <article key={o.post.id} className="ov-ref-i">
-                  <a href={o.post.url || undefined} target="_blank" rel="noreferrer" className="ov-hot-m" aria-label={`Abrir a publicação de ${nameOf(o.post.competitor_id)}`}>
-                    <Media url={o.post.media_url || undefined} kind="image" seed={o.post.id} className="ov-ref-img" />
-                    <b className="ov-badge">{times(o.ratio)} o habitual</b>
-                  </a>
-                  <div className="ov-ref-b">
-                    <span className="ov-hot-n"><PlatformIcon name={o.post.platform} size={11} /><b>{nameOf(o.post.competitor_id)}</b><span className="ov-ref-k">{FORMAT_LABEL[o.post.media_type] ?? o.post.media_type} · {fmt(Math.round((o.post.likes ?? 0) + (o.post.comments ?? 0)))} interações</span></span>
-                    {r ? (
-                      <>
-                        <p className="ov-ref-t"><b>O que é.</b> {r.what}</p>
-                        <p className="ov-ref-t"><b>Porque resultou.</b> {r.why}</p>
-                        <div className="ov-ref-a">
-                          <span className="ov-cap">Como adaptar</span>
-                          <p>{r.adapt}</p>
-                          <div className="row wrap" style={{ gap: 6 }}>
-                            <button className="btn sm primary" onClick={() => toPost(title, `${r.adapt}\n\nReferência: ${o.post.url}`, r.format === "Story" ? "Stories" : r.format, r.pillar)}>Criar briefing</button>
-                            <button className="btn sm" disabled={saved} onClick={() => save(title, `${r.adapt} · Referência: ${nameOf(o.post.competitor_id)}, ${times(o.ratio)} o habitual`, r.format, r.pillar, o.post.url)}>{saved ? "Guardada" : "Guardar ideia"}</button>
+                <article key={o.post.id} className="ov-bm-i">
+                  <div className="ov-bm-src">
+                    <a href={o.post.url || undefined} target="_blank" rel="noreferrer" className="ov-bm-th" aria-label={`Abrir a publicação de ${rival}`}>
+                      <Media url={o.post.media_url || undefined} kind="image" seed={o.post.id} className="ov-bm-img" />
+                    </a>
+                    <div className="ov-bm-meta">
+                      <span className="ov-bm-who"><PlatformIcon name={o.post.platform} size={11} /><b>{rival}</b></span>
+                      <span className="ov-bm-k"><b className="ov-bm-x">{times(o.ratio)} o habitual</b>{FORMAT_LABEL[o.post.media_type] ?? o.post.media_type} · {fmt(Math.round((o.post.likes ?? 0) + (o.post.comments ?? 0)))} interações</span>
+                      {r ? (
+                        <>
+                          <p className="ov-bm-t">{r.what}</p>
+                          <p className="ov-bm-t ov-bm-why"><span>Porque resultou</span> {r.why}</p>
+                        </>
+                      ) : (
+                        <p className="ov-bm-t muted">{o.post.caption.slice(0, 140) || "Sem legenda."}</p>
+                      )}
+                    </div>
+                  </div>
+                  {r ? (
+                    <div className="ov-bm-sug">
+                      <span className="ov-bm-lab">Como adaptar</span>
+                      <div className="ov-bm-card">
+                        <span className="ov-bm-cover" aria-hidden="true">
+                          <Media kind="image" seed={`sug-${o.post.id}`} className="ov-bm-cimg" />
+                          <span className="ov-bm-fi"><FormatIcon format={fmtName} /></span>
+                        </span>
+                        <div className="ov-bm-body">
+                          <h3>{title}</h3>
+                          {detail && <p>{detail}</p>}
+                          <div className="ov-bm-chips">
+                            <span className="ov-bm-chip"><FormatIcon format={fmtName} />{fmtName}</span>
+                            {r.pillar && <span className="ov-bm-chip"><i className="ov-bm-dot" />{r.pillar}</span>}
+                            {day && <span className="ov-bm-chip" title="Primeiro dia sem publicações no calendário"><CalendarDays />{weekday(day).slice(0, 3)} {parseDate(day).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })}</span>}
                           </div>
                         </div>
-                      </>
-                    ) : (
-                      <p className="ov-ref-t muted">{o.post.caption.slice(0, 140) || "Sem legenda."} A análise e a adaptação aparecem na próxima auditoria diária.</p>
-                    )}
-                  </div>
+                      </div>
+                      <div className="ov-bm-act">
+                        <button className="btn sm primary" onClick={() => toPost(title, `${r.adapt}\n\nReferência: ${o.post.url}`, fmtName, r.pillar, day)}>Criar briefing{day ? ` para ${weekday(day).slice(0, 3).toLowerCase()} ${parseDate(day).getDate()}` : ""}</button>
+                        <button className="btn sm" disabled={saved} onClick={() => save(title, `${r.adapt} · Referência: ${rival}, ${times(o.ratio)} o habitual`, r.format, r.pillar, o.post.url)}>{saved ? "Guardada" : "Guardar ideia"}</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="ov-bm-wait">A adaptação para a marca aparece na próxima auditoria diária.</p>
+                  )}
                 </article>
               );
             })}
