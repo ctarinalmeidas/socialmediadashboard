@@ -323,7 +323,7 @@ function sectorLine(f: { name: string; ratio: number; n: number }[]) {
     : `${label(top)} rendem ${times(top.ratio)} o habitual de cada conta (${top.n} publicações).`;
 }
 
-/* ---------------- Próximas publicações recomendadas ---------------- */
+/* ---------------- Publicações recomendadas ---------------- */
 
 export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insight; busy: boolean }) {
   const { db, upsert, toast } = useStore();
@@ -340,7 +340,7 @@ export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insi
   };
   return (
     <section className="ov-panel" aria-labelledby="ov-ideas">
-      <div className="ov-h"><h2 id="ov-ideas">Próximas publicações recomendadas</h2></div>
+      <div className="ov-h"><h2 id="ov-ideas">Publicações recomendadas</h2></div>
       {!ideas.length && <p className="ov-note">{busy ? "A preparar a primeira análise com os dados recolhidos." : "Disponível após a próxima auditoria diária."}</p>}
       {ideas.slice(0, 3).map((it, i) => {
         const saved = db.ideas.some((x) => x.brand_id === brand.id && x.title === it.title);
