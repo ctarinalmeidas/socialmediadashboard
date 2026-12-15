@@ -84,7 +84,12 @@ export function diagnosis(brand: Brand, db: { posts: Post[]; competitor_posts: C
     { label: "Seguidores", value: a.followers.now || null, chg: fPrev ? ((a.followers.growth ?? 0) / fPrev) * 100 : null },
   ];
   // A leitura é a mesma da Analítica (insights), para os dois ecrãs dizerem o mesmo.
-  return { kpis, has: a.cur.length > 0, summary: ins.summary, lines: { well: ins.well, bad: ins.bad, next: ins.next } };
+  // As melhores publicações do período, face à mediana de interações do mesmo período.
+  const inter = (p: Post) => (p.likes ?? 0) + (p.comments ?? 0) + (p.saves ?? 0) + (p.shares ?? 0);
+  const vals = a.cur.map(inter).sort((x, y) => x - y);
+  const med = vals.length ? (vals.length % 2 ? vals[(vals.length - 1) / 2] : (vals[vals.length / 2 - 1] + vals[vals.length / 2]) / 2) : 0;
+  const top = [...a.cur].sort((x, y) => inter(y) - inter(x)).slice(0, 4).map((p) => ({ post: p, interactions: inter(p), ratio: med > 0 ? inter(p) / med : null }));
+  return { kpis, has: a.cur.length > 0, summary: ins.summary, lines: { well: ins.well, bad: ins.bad, next: ins.next }, top };
 }
 
 /* ---------------- Na marca: o que funciona e o que não ---------------- */

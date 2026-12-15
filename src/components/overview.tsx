@@ -149,6 +149,29 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
         ))}
       </div>
 
+      {d.top.length > 0 && (
+        <div className="ov-top-p">
+          <span className="ov-cap">Melhores publicações dos últimos 30 dias</span>
+          <div className="ov-tp">
+            {d.top.map((t, i) => {
+              const c = coverOf(t.post, db.versions);
+              return (
+                <Link key={t.post.id} href={!db.posts.some((x) => x.id === t.post.id) && t.post.url ? t.post.url : `/publicacao/${t.post.id}`} className="ov-tp-i" aria-label={`${i + 1}.º ${t.post.title}: ${fmt(t.interactions)} interações`}>
+                  <span className="ov-tp-m">
+                    <Media url={c?.url} kind={c?.kind ?? "image"} seed={t.post.id} className="ov-tp-img" />
+                    <span className="ov-tp-rank">{i + 1}</span>
+                    {t.ratio !== null && <b className="ov-badge ov-tp-x">{times(t.ratio)} a mediana</b>}
+                    <span className="ov-tp-o"><b>{fmt(t.interactions)}</b> interações</span>
+                  </span>
+                  <span className="ov-tp-t">{t.post.title || t.post.format}</span>
+                  <span className="ov-tp-s"><PlatformIcon name={t.post.platforms[0]} size={11} /> {t.post.format} · {new Date(`${t.post.date}T12:00:00`).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {d.has ? (
         <>
           <p className="ov-read">{d.summary}</p>
@@ -192,60 +215,6 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
   );
 }
 
-
-/* ---------------- Análise de conteúdo: o que as publicações têm em comum ---------------- */
-
-export function ContentRead({ brand, latest, busy }: { brand: Brand; latest?: Insight; busy: boolean }) {
-  const { db } = useStore();
-  const c = latest?.data.content;
-  const postOf = (id: string) => db.competitor_posts.find((p) => p.id === id);
-  return (
-    <section className="ov-panel" aria-labelledby="ov-content">
-      <div className="ov-h"><h2 id="ov-content">Análise de conteúdo</h2><span className="ov-meta">imagens e legendas das publicações dos últimos 60 dias</span></div>
-      {!c ? (
-        <p className="ov-note">{busy ? "A ler as imagens e as legendas das publicações." : "Aparece na próxima auditoria diária, com as publicações da marca e da concorrência já recolhidas."}</p>
-      ) : (
-        <>
-          {c.summary && <p className="ov-read"><ReadIds text={c.summary} /></p>}
-          <div className="ov-ct" role="table" aria-label="O que se repete em cada dimensão">
-            <div className="ov-ct-r ov-ct-h" role="row">
-              <span role="columnheader" />
-              <span role="columnheader">Nas da {brand.name} que resultam</span>
-              <span role="columnheader">Nas da {brand.name} que ficam aquém</span>
-              <span role="columnheader">Nas da concorrência em destaque</span>
-            </div>
-            {c.dims.map((d) => (
-              <div key={d.dim} className="ov-ct-r" role="row">
-                <b role="rowheader">{d.dim}</b>
-                <span role="cell" className="up"><ReadIds text={d.works} /></span>
-                <span role="cell" className="down"><ReadIds text={d.weak} /></span>
-                <span role="cell"><ReadIds text={d.sector} /></span>
-              </div>
-            ))}
-          </div>
-          <div className="ov-ct-ev">
-            {[...new Set(c.dims.flatMap((d) => d.post_ids))].slice(0, 12).map((id) => {
-              const p = postOf(id);
-              if (!p) return null;
-              return (
-                <a key={id} href={p.url || undefined} target="_blank" rel="noreferrer" className="ov-ct-th" title={p.caption.slice(0, 120)}>
-                  <Media url={p.media_url || undefined} kind="image" seed={p.id} className="ov-ct-img" />
-                  <span>{p.competitor_id === `self-${brand.id}` ? brand.name : db.competitors.find((x) => x.id === p.competitor_id)?.name ?? ""}</span>
-                </a>
-              );
-            })}
-          </div>
-        </>
-      )}
-    </section>
-  );
-}
-
-/** Tira os ids entre parênteses retos do texto do modelo (servem para ligar às miniaturas, não para ler). */
-function ReadIds({ text }: { text: string }) {
-  const clean = (text || "").replace(/\s*\[[^\]]{3,}\]/g, "").replace(/\(\s*[,;]?\s*\)/g, "").replace(/\s+([.,;])/g, "$1").trim();
-  return <>{clean || "Sem publicações neste grupo."}</>;
-}
 
 /* ---------------- Referências da concorrência: 6 publicações recentes acima do habitual, com análise e adaptação ---------------- */
 
