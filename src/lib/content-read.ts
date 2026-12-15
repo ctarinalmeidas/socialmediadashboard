@@ -1,0 +1,58 @@
+import "server-only";
+/**
+ * Análise de conteúdo da auditoria da manhã: o modelo vê as imagens e lê as legendas das publicações reais
+ * (as da marca acima e abaixo do habitual e as da concorrência em destaque) e diz o que têm em comum
+ * em cada dimensão. Método das skills social-media-audit, content-audit e viral-reverse-engineering.
+ */
+import { see } from "./claude-run";
+import { brandContext } from "./brand-context";
+import { interactions, type Scored } from "./outliers";
+import type { Brand, ContentDim, RivalRead } from "./types";
+
+export const DIMS = ["Visual", "Copy", "Tipo de conteúdo", "Informação", "Pilar", "Tom"];
+
+const S = { type: "string" };
+const schema = {
+  type: "object", additionalProperties: false, required: ["summary", "dims", "rivals"],
+  properties: {
+    summary: S,
+    dims: { type: "array", items: { type: "object", additionalProperties: false, required: ["dim", "works", "weak", "sector", "post_ids"], properties: { dim: { type: "string", enum: DIMS }, works: S, weak: S, sector: S, post_ids: { type: "array", items: S } } } },
+    rivals: { type: "array", items: { type: "object", additionalProperties: false, required: ["post_id", "what", "why", "adapt", "format", "pillar"], properties: { post_id: S, what: S, why: S, adapt: S, format: S, pillar: S } } },
+  },
+};
+
+const n = (v: number) => Math.round(v).toLocaleString("pt-PT");
+const label = (tag: string, s: Scored, name: string) =>
+  `[${s.post.id}] ${tag} · ${name} · ${s.post.platform} · ${s.post.posted_at.slice(0, 10)} · ${s.post.media_type} · ${n(interactions(s.post))} interações` +
+  `${s.ratio > 0 ? ` · ${s.ratio.toFixed(1).replace(".", ",")}× o habitual da conta` : ""}\nLegenda: "${s.post.caption.slice(0, 700).replace(/\s+/g, " ")}"`;
+
+export async function readContent(brand: Brand, own: { good: Scored[]; weak: Scored[] }, rivals: Scored[], nameOf: (id: string) => string): Promise<{ content: { summary: string; dims: ContentDim[] }; rivals: RivalRead[] } | null> {
+  if (own.good.length + own.weak.length + rivals.length < 3) return null;
+  const items = [
+    ...own.good.map((s) => ({ label: label("MARCA, ACIMA DO HABITUAL", s, brand.name), image: s.post.media_url || undefined })),
+    ...own.weak.map((s) => ({ label: label("MARCA, ABAIXO DO HABITUAL", s, brand.name), image: s.post.media_url || undefined })),
+    ...rivals.map((s) => ({ label: label("CONCORRÊNCIA, EM DESTAQUE", s, nameOf(s.post.competitor_id)), image: s.post.media_url || undefined })),
+  ];
+  const intro =
+    `Analisa o CONTEÚDO destas publicações reais (imagem e legenda de cada uma) para a equipa da marca ${brand.name}.\n\nMARCA\n${brandContext(brand)}\n\n` +
+    `Em cada uma destas dimensões, diz o que se repete:\n` +
+    `- Visual: fotografia ou grafismo, composição, enquadramento, cores, luz, pessoas, produto, texto sobre a imagem.\n` +
+    `- Copy: primeira linha (gancho), comprimento, estrutura, pergunta ou chamada à ação, emojis, hashtags.\n` +
+    `- Tipo de conteúdo: receita, bastidores, produto, promoção, educativo, comunidade, sazonal, etc.\n` +
+    `- Informação: o que a publicação dá a quem a vê (um passo a passo, um preço, uma história, uma dica).\n` +
+    `- Pilar: a que pilar da marca corresponde (${(brand.pillars ?? []).join(", ") || "sem pilares definidos"}).\n` +
+    `- Tom: próximo ou institucional, humor, emoção, autoridade.\n` +
+    `works = o que têm em comum as da MARCA ACIMA DO HABITUAL; weak = o que têm em comum as da MARCA ABAIXO DO HABITUAL; sector = o que têm em comum as da CONCORRÊNCIA EM DESTAQUE. ` +
+    `Cada campo numa frase concreta, com os ids entre parênteses retos; post_ids com os ids citados. Sem grupo com publicações, string vazia. ` +
+    `Descreve só o que se vê nas imagens e se lê nas legendas; quando não há imagem, não descrevas o visual dessa publicação. Nada de adjetivos vagos.\n` +
+    `summary: 2 frases com a diferença principal entre as que resultam e as que ficam aquém, com ids.\n` +
+    `rivals: para cada publicação da CONCORRÊNCIA EM DESTAQUE, post_id, what (o que é, 1 frase), why (porque resultou, 1 frase com o dado), ` +
+    `adapt (como a ${brand.name} pode fazer a sua versão sem copiar, 1 frase concreta e executável), format (Imagem única, Carrossel, Reel ou Story) e pillar (um dos pilares da marca).\n\nPUBLICAÇÕES`;
+  const out = await see<{ summary: string; dims: ContentDim[]; rivals: RivalRead[] }>(intro, items, schema, { maxTokens: 8000 });
+  const ids = new Set(items.map((_, i) => [...own.good, ...own.weak, ...rivals][i].post.id));
+  const rivalIds = new Set(rivals.map((r) => r.post.id));
+  return {
+    content: { summary: out.summary, dims: out.dims.map((d) => ({ ...d, post_ids: (d.post_ids ?? []).filter((id) => ids.has(id)) })) },
+    rivals: out.rivals.filter((r) => rivalIds.has(r.post_id)),
+  };
+}

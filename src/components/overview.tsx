@@ -35,8 +35,8 @@ export function useFirstMorning(brand: Brand | null, latest?: Insight) {
   const id = brand?.id ?? "";
   const hasData = !!id && db.competitor_posts.some((p) => p.brand_id === id);
   useEffect(() => {
-    if (!isLive || !id || latest || !hasData || busy) return;
-    const k = `morning-${id}`;
+    if (!isLive || !id || (latest && latest.data.content) || !hasData || busy) return;
+    const k = `morning-${latest ? "content-" : ""}${id}`;
     if (sessionStorage.getItem(k)) return;
     sessionStorage.setItem(k, "1");
     setBusy(true);
@@ -193,10 +193,65 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
 }
 
 
-/* ---------------- Em alta no setor: as 6 publicações de outras marcas com mais sucesso ---------------- */
+/* ---------------- Análise de conteúdo: o que as publicações têm em comum ---------------- */
+
+export function ContentRead({ brand, latest, busy }: { brand: Brand; latest?: Insight; busy: boolean }) {
+  const { db } = useStore();
+  const c = latest?.data.content;
+  const postOf = (id: string) => db.competitor_posts.find((p) => p.id === id);
+  return (
+    <section className="ov-panel" aria-labelledby="ov-content">
+      <div className="ov-h"><h2 id="ov-content">Análise de conteúdo</h2><span className="ov-meta">imagens e legendas das publicações dos últimos 60 dias</span></div>
+      {!c ? (
+        <p className="ov-note">{busy ? "A ler as imagens e as legendas das publicações." : "Aparece na próxima auditoria diária, com as publicações da marca e da concorrência já recolhidas."}</p>
+      ) : (
+        <>
+          {c.summary && <p className="ov-read"><ReadIds text={c.summary} /></p>}
+          <div className="ov-ct" role="table" aria-label="O que se repete em cada dimensão">
+            <div className="ov-ct-r ov-ct-h" role="row">
+              <span role="columnheader" />
+              <span role="columnheader">Nas da {brand.name} que resultam</span>
+              <span role="columnheader">Nas da {brand.name} que ficam aquém</span>
+              <span role="columnheader">Nas da concorrência em destaque</span>
+            </div>
+            {c.dims.map((d) => (
+              <div key={d.dim} className="ov-ct-r" role="row">
+                <b role="rowheader">{d.dim}</b>
+                <span role="cell" className="up"><ReadIds text={d.works} /></span>
+                <span role="cell" className="down"><ReadIds text={d.weak} /></span>
+                <span role="cell"><ReadIds text={d.sector} /></span>
+              </div>
+            ))}
+          </div>
+          <div className="ov-ct-ev">
+            {[...new Set(c.dims.flatMap((d) => d.post_ids))].slice(0, 12).map((id) => {
+              const p = postOf(id);
+              if (!p) return null;
+              return (
+                <a key={id} href={p.url || undefined} target="_blank" rel="noreferrer" className="ov-ct-th" title={p.caption.slice(0, 120)}>
+                  <Media url={p.media_url || undefined} kind="image" seed={p.id} className="ov-ct-img" />
+                  <span>{p.competitor_id === `self-${brand.id}` ? brand.name : db.competitors.find((x) => x.id === p.competitor_id)?.name ?? ""}</span>
+                </a>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Tira os ids entre parênteses retos do texto do modelo (servem para ligar às miniaturas, não para ler). */
+function ReadIds({ text }: { text: string }) {
+  const clean = (text || "").replace(/\s*\[[^\]]{3,}\]/g, "").replace(/\(\s*[,;]?\s*\)/g, "").replace(/\s+([.,;])/g, "$1").trim();
+  return <>{clean || "Sem publicações neste grupo."}</>;
+}
+
+/* ---------------- Referências da concorrência: 6 publicações recentes acima do habitual, com análise e adaptação ---------------- */
 
 export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight }) {
-  const { db } = useStore();
+  const { db, upsert, toast } = useStore();
+  const router = useRouter();
   const heat = useMemo(() => sectorHeat(db.competitors, db.competitor_posts, brand.id), [db.competitors, db.competitor_posts, brand.id]);
   const nameOf = (id: string) => db.competitors.find((c) => c.id === id)?.name ?? "";
   const empty = !heat.top.length;
@@ -208,35 +263,62 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
     if (!s.recent) return `${s.withSocial} de ${s.rivals} concorrentes têm redes associadas, mas ainda não há publicações recolhidas dos últimos 30 dias.`;
     return `Há ${s.recent} publicações recentes de outras marcas, mas nenhuma ficou acima de 1,5× o habitual da própria conta.`;
   }, [empty, db.competitors, db.competitor_posts, brand.id]);
+  const toPost = (title: string, concept: string, format: string, pillar: string) => {
+    const p = { ...emptyPost(uid("p_"), brand.id, ""), title, concept, format: format || "Carrossel", pillar: (brand.pillars ?? []).includes(pillar) ? pillar : "", status: "Ideia" as const };
+    upsert("posts", p);
+    router.push(`/publicacao/${p.id}`);
+  };
+  const save = (title: string, notes: string, format: string, pillar: string, link: string) => {
+    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title, source: "Concorrência", pillar, format, link, notes, used: false, created_at: new Date().toISOString() });
+    toast("Guardada no banco de ideias do calendário.");
+  };
   return (
     <section className="ov-panel" aria-labelledby="ov-hot">
-      <div className="ov-h"><h2 id="ov-hot">Em alta no setor</h2><span className="ov-meta">{empty ? "Outras marcas" : `Últimos ${heat.days} dias`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Concorrentes</Link></div>
+      <div className="ov-h"><h2 id="ov-hot">Referências da concorrência</h2><span className="ov-meta">{empty ? "Outras marcas" : `as 6 publicações recentes que mais superaram o habitual da própria conta, últimos ${heat.days} dias`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Concorrentes</Link></div>
       {empty ? (
         <p className="ov-note">{why}</p>
       ) : (
         <>
-          {heat.top.length > 0 && (
-            <div className="ov-hot">
-              {heat.top.map((o) => {
-                const why2 = latest?.data.outliers.find((x) => x.post_ids?.includes(o.post.id));
-                return (
-                  <a key={o.post.id} href={o.post.url || undefined} target="_blank" rel="noreferrer" className="ov-hot-i">
-                    <span className="ov-hot-m"><Media url={o.post.media_url || undefined} kind="image" seed={o.post.id} className="ov-hot-img" /><b className="ov-badge">{times(o.ratio)}</b></span>
-                    <span className="ov-hot-n"><PlatformIcon name={o.post.platform} size={11} /><b>{nameOf(o.post.competitor_id)}</b><ArrowUpRight size={11} aria-hidden /></span>
-                    <span className="ov-hot-c">{why2?.title || FORMAT_LABEL[o.post.media_type] || o.post.media_type}</span>
-                    <span className="ov-hot-k">{fmt(Math.round((o.post.likes ?? 0) + (o.post.comments ?? 0)))} interações</span>
+          <div className="ov-ref">
+            {heat.top.map((o) => {
+              const r = latest?.data.rivals?.find((x) => x.post_id === o.post.id);
+              const title = r ? r.adapt.split(/[.:]/)[0].slice(0, 70) : "";
+              const saved = !!r && db.ideas.some((x) => x.brand_id === brand.id && x.title === title);
+              return (
+                <article key={o.post.id} className="ov-ref-i">
+                  <a href={o.post.url || undefined} target="_blank" rel="noreferrer" className="ov-hot-m" aria-label={`Abrir a publicação de ${nameOf(o.post.competitor_id)}`}>
+                    <Media url={o.post.media_url || undefined} kind="image" seed={o.post.id} className="ov-ref-img" />
+                    <b className="ov-badge">{times(o.ratio)} o habitual</b>
                   </a>
-                );
-              })}
-            </div>
-          )}
+                  <div className="ov-ref-b">
+                    <span className="ov-hot-n"><PlatformIcon name={o.post.platform} size={11} /><b>{nameOf(o.post.competitor_id)}</b><span className="ov-ref-k">{FORMAT_LABEL[o.post.media_type] ?? o.post.media_type} · {fmt(Math.round((o.post.likes ?? 0) + (o.post.comments ?? 0)))} interações</span></span>
+                    {r ? (
+                      <>
+                        <p className="ov-ref-t"><b>O que é.</b> {r.what}</p>
+                        <p className="ov-ref-t"><b>Porque resultou.</b> {r.why}</p>
+                        <div className="ov-ref-a">
+                          <span className="ov-cap">Para o nosso calendário</span>
+                          <p>{r.adapt}</p>
+                          <div className="row wrap" style={{ gap: 6 }}>
+                            <button className="btn sm primary" onClick={() => toPost(title, `${r.adapt}\n\nReferência: ${o.post.url}`, r.format === "Story" ? "Stories" : r.format, r.pillar)}>Criar briefing</button>
+                            <button className="btn sm" disabled={saved} onClick={() => save(title, `${r.adapt} · Referência: ${nameOf(o.post.competitor_id)}, ${times(o.ratio)} o habitual`, r.format, r.pillar, o.post.url)}>{saved ? "Guardada" : "Guardar ideia"}</button>
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <p className="ov-ref-t muted">{o.post.caption.slice(0, 140) || "Sem legenda."} A análise e a adaptação aparecem na próxima auditoria diária.</p>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
           {(latest?.data.sector || heat.formats.length > 0) && (
             <div className="ov-why">
-              <span className="ov-cap">O que está a funcionar</span>
+              <span className="ov-cap">Em comum</span>
               <p>{latest?.data.sector || sectorLine(heat.formats)}</p>
             </div>
           )}
-          <span className="ov-foot">Publicações de outras marcas com pelo menos 1,5× as interações habituais da própria conta.</span>
         </>
       )}
     </section>

@@ -4,7 +4,7 @@ import { useStore } from "@/lib/store";
 import { longDate, today, uid } from "@/lib/format";
 import { emptyPost } from "@/lib/seed";
 import { useLastRefresh } from "@/components/freshness";
-import { Diagnosis, NextIdeas, SectorHot, Situation, WeekStrip, useFirstMorning, useMorning } from "@/components/overview";
+import { ContentRead, Diagnosis, NextIdeas, SectorHot, Situation, WeekStrip, useFirstMorning, useMorning } from "@/components/overview";
 
 function greeting() {
   const h = new Date().getHours();
@@ -60,6 +60,7 @@ export default function Overview() {
               <NextIdeas brand={brand} latest={latest} busy={busy} />
             </div>
           </div>
+          <ContentRead brand={brand} latest={latest} busy={busy} />
           <SectorHot brand={brand} latest={latest} />
         </>
       )}

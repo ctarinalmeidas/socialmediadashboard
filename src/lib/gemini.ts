@@ -17,7 +17,9 @@ function clean(s: unknown): unknown {
   return s;
 }
 
-async function call(prompt: string, opts: { system?: string; schema?: Record<string, unknown>; maxTokens?: number; light?: boolean }): Promise<string> {
+export type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
+
+async function call(prompt: string | Part[], opts: { system?: string; schema?: Record<string, unknown>; maxTokens?: number; light?: boolean }): Promise<string> {
   let last = "";
   // Tarefas simples (escolher pesquisas) usam primeiro o modelo leve, que tem mais pedidos gratuitos por dia.
   for (const model of opts.light ? [...MODELS].reverse() : MODELS) {
@@ -26,7 +28,7 @@ async function call(prompt: string, opts: { system?: string; schema?: Record<str
       headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: PT_STYLE + (opts.system ? " " + opts.system : "") }] },
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        contents: [{ role: "user", parts: typeof prompt === "string" ? [{ text: prompt }] : prompt }],
         generationConfig: {
           maxOutputTokens: opts.maxTokens ?? 8192,
           ...(opts.schema ? { responseMimeType: "application/json", responseJsonSchema: clean(opts.schema) } : {}),
@@ -50,6 +52,13 @@ async function call(prompt: string, opts: { system?: string; schema?: Record<str
 
 export async function geminiStructured<T>(prompt: string, schema: Record<string, unknown>, opts: { system?: string; maxTokens?: number; light?: boolean } = {}): Promise<T> {
   const text = await call(prompt, { ...opts, schema });
+  const a = text.indexOf("{"), b = text.lastIndexOf("}");
+  return JSON.parse(text.slice(a, b + 1)) as T;
+}
+
+/** Pedido com imagens (o Gemini lê-as diretamente): texto e imagens intercalados, resposta pelo esquema. */
+export async function geminiSee<T>(parts: Part[], schema: Record<string, unknown>, opts: { system?: string; maxTokens?: number } = {}): Promise<T> {
+  const text = await call(parts, { ...opts, schema });
   const a = text.indexOf("{"), b = text.lastIndexOf("}");
   return JSON.parse(text.slice(a, b + 1)) as T;
 }
