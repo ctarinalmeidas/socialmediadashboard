@@ -198,6 +198,8 @@ export interface StrategyState {
   voiceAt?: string;
   /** A marca já chegou com estratégia e a equipa dispensou a auditoria. */
   auditSkip?: boolean;
+  /** O que a última auditoria conseguiu ler de facto: páginas e resultados de pesquisa, com o estado de cada uma. */
+  readLog?: { url: string; status: "lida" | "leitor" | "bloqueada" | "vazia" | "falhou"; chars: number; kind: "pagina" | "pesquisa"; query?: string }[];
   /** Decisão sobre cada mudança proposta na auditoria. */
   changes?: Record<string, "aceite" | "depois" | "feito">;
   reach?: Record<string, Reach>;

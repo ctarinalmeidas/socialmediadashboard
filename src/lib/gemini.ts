@@ -6,6 +6,7 @@ import "server-only";
  */
 import { PT_STYLE } from "./brand-context";
 import { apifyReady, runActor } from "./apify";
+import { exaSearch, readPage, STATUS_LABEL, type ReadLog } from "./web-reach";
 
 export const geminiReady = () => Boolean(process.env.GEMINI_API_KEY);
 const MODELS = [process.env.GEMINI_MODEL || "gemini-3.8-flash", process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite"];
@@ -63,21 +64,6 @@ export async function geminiSee<T>(parts: Part[], schema: Record<string, unknown
   return JSON.parse(text.slice(a, b + 1)) as T;
 }
 
-const strip = (html: string) => html
-  .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>/gi, " ")
-  .replace(/<meta[^>]+(?:name|property)="(?:description|og:description|og:title)"[^>]*content="([^"]*)"[^>]*>/gi, " $1 ")
-  .replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"')
-  .replace(/\s+/g, " ").trim();
-
-/** Lê uma página diretamente (sites; Instagram e TikTok costumam bloquear). */
-async function readUrl(url: string): Promise<string> {
-  try {
-    const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (painel de social media)", "Accept-Language": "pt-PT,pt;q=0.9" }, signal: AbortSignal.timeout(15000), cache: "no-store" });
-    if (!r.ok) return `(${url}: não abriu, ${r.status})`;
-    return strip(await r.text()).slice(0, 12000);
-  } catch { return `(${url}: não abriu)`; }
-}
-
 /** Pesquisa no Google e lê os primeiros resultados com o Apify (plano gratuito). */
 async function webSearch(query: string): Promise<string> {
   const items = await runActor("apify/rag-web-browser", { query, maxResults: 3, outputFormats: ["markdown"] }, 120).catch(() => []);
@@ -90,23 +76,37 @@ async function webSearch(query: string): Promise<string> {
   }).join("\n\n");
 }
 
-/** Equivalente gratuito do research() do Claude: recolhe material e escreve o relatório pedido. */
-export async function geminiResearch(prompt: string, maxSearch = 6): Promise<string> {
+/** Equivalente gratuito do research() do Claude: recolhe material e escreve o relatório pedido.
+ *  Método do Agent Reach: lê direto, recorre ao Jina Reader, reconhece bloqueios, pesquisa no Exa sem chave.
+ *  `log` recebe o que foi realmente lido (e o que ficou bloqueado), para mostrar no painel. */
+export async function geminiResearch(prompt: string, maxSearch = 6, log?: ReadLog[]): Promise<string> {
   const urls = [...new Set(prompt.match(/https?:\/\/[^\s)\]>"']+/g) ?? [])].slice(0, 8);
-  const pages = await Promise.all(urls.map(async (u) => `## ${u}\n${await readUrl(u)}`));
-  let searched = "";
-  if (apifyReady) {
-    const q = await geminiStructured<{ queries: string[] }>(
-      `Para responder ao pedido abaixo, que pesquisas no Google farias? Dá até ${Math.min(maxSearch, 5)} pesquisas curtas, em português quando o mercado é Portugal.\n\nPedido:\n${prompt.slice(0, 6000)}`,
-      { type: "object", properties: { queries: { type: "array", items: { type: "string" } } }, required: ["queries"] }, { light: true },
-    ).catch(() => ({ queries: [] }));
-    const res = await Promise.all(q.queries.slice(0, 5).map(async (x) => `## Pesquisa: ${x}\n${await webSearch(x)}`));
-    searched = res.join("\n\n");
-  }
+  const pages = await Promise.all(urls.map(async (u) => {
+    const r = await readPage(u);
+    log?.push(r.log);
+    const ok = r.log.status === "lida" || r.log.status === "leitor";
+    return `## ${u} (${STATUS_LABEL[r.log.status]})\n${ok ? r.text : "Sem conteúdo utilizável: não usar como fonte."}`;
+  }));
+  const q = await geminiStructured<{ queries: string[] }>(
+    `Para responder ao pedido abaixo, que pesquisas na web farias? Dá até ${Math.min(maxSearch, 5)} pesquisas curtas, em português quando o mercado é Portugal.\n\nPedido:\n${prompt.slice(0, 6000)}`,
+    { type: "object", properties: { queries: { type: "array", items: { type: "string" } } }, required: ["queries"] }, { light: true },
+  ).catch(() => ({ queries: [] as string[] }));
+  const res = await Promise.all(q.queries.slice(0, 5).map(async (x) => {
+    let body = apifyReady ? await webSearch(x) : "";
+    if (!body.trim()) {
+      const hits = await exaSearch(x, 4);
+      body = hits.map((h) => `### ${h.title}\nURL: ${h.url}\n${h.text}`).join("\n\n");
+      hits.forEach((h) => log?.push({ url: h.url, status: "lida", chars: h.text.length, kind: "pesquisa", query: x }));
+    } else {
+      for (const m of body.matchAll(/^URL: (https?:\S+)/gm)) log?.push({ url: m[1], status: "lida", chars: 0, kind: "pesquisa", query: x });
+    }
+    return `## Pesquisa: ${x}\n${body || "Sem resultados."}`;
+  }));
+  const searched = res.join("\n\n");
   const material = [pages.join("\n\n"), searched].filter(Boolean).join("\n\n").slice(0, 90000);
   return call(
-    `${prompt}\n\nMATERIAL RECOLHIDO AGORA (páginas lidas${apifyReady ? " e resultados de pesquisa" : "; sem APIFY_TOKEN não houve pesquisa no Google"}):\n${material || "Nenhum material recolhido."}\n\n` +
-    "Responde só com base neste material. Cita os URLs de onde vem cada informação. Se uma fonte não abriu ou não tinha dados, diz isso. Não inventes números nem citações.",
+    `${prompt}\n\nMATERIAL RECOLHIDO AGORA (páginas lidas e resultados de pesquisa):\n${material || "Nenhum material recolhido."}\n\n` +
+    "Responde só com base neste material. Cita os URLs de onde vem cada informação. Uma página bloqueada, vazia ou que não abriu não é fonte: diz que não foi possível lê-la. Não inventes números nem citações.",
     { maxTokens: 8192 },
   );
 }

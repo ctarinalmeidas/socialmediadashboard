@@ -175,21 +175,7 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
       )}
 
       {d.has ? (
-        <>
-          <p className="ov-read">{d.summary}</p>
-          <div className="ov-sw">
-            <div>
-              <span className="ov-cap">Pontos fortes</span>
-              {d.lines.well.length === 0 && <span className="ov-note">Sem subidas face ao período anterior.</span>}
-              <ul className="ov-list up">{d.lines.well.slice(0, 3).map((l) => <li key={l}><ReadLine text={l} /></li>)}</ul>
-            </div>
-            <div>
-              <span className="ov-cap">Pontos a melhorar</span>
-              {d.lines.bad.length === 0 && <span className="ov-note">Sem descidas face ao período anterior.</span>}
-              <ul className="ov-list down">{d.lines.bad.slice(0, 3).map((l) => <li key={l}><ReadLine text={l} /></li>)}</ul>
-            </div>
-          </div>
-        </>
+        <p className="ov-read">{d.summary}</p>
       ) : (
         <p className="ov-note">Sem publicações com resultados nos últimos 30 dias. A leitura aparece quando a Analítica tiver dados.</p>
       )}
@@ -197,22 +183,25 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
       {recs.length > 0 && (
         <div className="ov-recs">
           <span className="ov-cap">Recomendações</span>
-          {recs.map((r) => {
-            const line = r.caption.split("\n")[0].trim();
-            return (
-              <div key={r.key} className="ov-rc">
-                <div className="ov-rc-b">
-                  {r.rec ? <b className="ov-rc-r">{r.rec}</b> : null}
-                  <blockquote className="ov-rc-q">{line.length > 160 ? `${line.slice(0, 158).replace(/\s+\S*$/, "")}…` : line}</blockquote>
-                  <span className="ov-rc-m">
-                    {r.aspect && <i className="ov-rc-a">{r.aspect}</i>}
-                    {r.seen && <span>{r.seen}</span>}
-                    {!r.rec && <span>Publicação com {fmt(r.n)} interações{d.median > 0 ? `, ${times(r.n / d.median)} a mediana` : ""}. A recomendação aparece na próxima leitura da manhã.</span>}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
+          <ul className="ov-rcl">
+            {recs.map((r) => {
+              const line = r.caption.split("\n")[0].trim();
+              const hook = line.length > 110 ? `${line.slice(0, 108).replace(/\s+\S*$/, "")}…` : line;
+              return (
+                <li key={r.key} className="ov-rc">
+                  <i className="ov-rc-a">{r.aspect || "Publicação"}</i>
+                  <div className="ov-rc-b">
+                    <b className="ov-rc-r">{r.rec || `Publicação com ${fmt(r.n)} interações${d.median > 0 ? `, ${times(r.n / d.median)} a mediana` : ""}`}</b>
+                    <span className="ov-rc-m">
+                      {hook && <q>{hook}</q>}
+                      {r.rec && r.seen ? <span> · {r.seen}</span> : null}
+                      {!r.rec && <span> · A recomendação aparece na próxima leitura da manhã.</span>}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
     </section>

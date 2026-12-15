@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { anthropic, BETAS, MODEL, PT_STYLE, textOf } from "./claude";
+import type { ReadLog } from "./web-reach";
 import { geminiReady, geminiResearch, geminiSee, geminiStructured, type Part } from "./gemini";
 
 /** Há um modelo configurado: Claude (pago) ou Gemini (nível gratuito). */
@@ -9,8 +10,8 @@ export const NO_AI = "Falta ligar um modelo: a chave gratuita do Gemini (GEMINI_
 const useClaude = () => Boolean(process.env.ANTHROPIC_API_KEY);
 
 /** Pesquisa com web_search/web_fetch (texto livre, com fontes), retomando pause_turn. */
-export async function research(prompt: string, maxSearch = 6): Promise<string> {
-  if (!useClaude()) return geminiResearch(prompt, maxSearch);
+export async function research(prompt: string, maxSearch = 6, log?: ReadLog[]): Promise<string> {
+  if (!useClaude()) return geminiResearch(prompt, maxSearch, log);
   const client = anthropic();
   const tools: Anthropic.Beta.BetaToolUnion[] = [
     { type: "web_search_20260318", name: "web_search", max_uses: maxSearch },

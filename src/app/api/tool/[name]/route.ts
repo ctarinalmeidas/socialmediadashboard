@@ -1,6 +1,7 @@
 import { withBudget } from "@/lib/apify";
 import { NextResponse } from "next/server";
 import { requireTeam } from "@/lib/server";
+import type { ReadLog } from "@/lib/web-reach";
 import { apiError, research, structured, aiReady, NO_AI } from "@/lib/claude-run";
 import { TOOLS } from "@/lib/tools";
 
@@ -20,10 +21,11 @@ async function handlePOST(req: Request, ctx: { params: Promise<{ name: string }>
   if (missing) return NextResponse.json({ error: missing }, { status: 400 });
   try {
     // Ferramentas que precisam de abrir links (auditoria): primeiro lê o site e as redes, depois responde no esquema.
-    const site = tool.research ? await research(tool.research(body), tool.searches ?? 8).catch(() => "") : "";
+    const sources: ReadLog[] = [];
+    const site = tool.research ? await research(tool.research(body), tool.searches ?? 8, sources).catch(() => "") : "";
     if (site) body.site = site;
     const out = await structured<Record<string, unknown>>(tool.prompt(body), tool.schema, { effort: tool.effort, system: tool.system, maxTokens: tool.maxTokens });
-    return NextResponse.json(site ? { ...out, _site: site } : out);
+    return NextResponse.json(site ? { ...out, _site: site, _sources: sources } : out);
   } catch (e) {
     const { error, status } = apiError(e);
     console.error(e);
