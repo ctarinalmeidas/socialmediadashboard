@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { CalendarDays, Clock, X as Close } from "lucide-react";
+import { CalendarDays, CircleFadingPlus, Clapperboard, Clock, GalleryHorizontalEnd, Image as ImageIcon, Type, X as Close } from "lucide-react";
 import { AutoText } from "./brief";
 import { NetLogo, NET_COLOR, PlatformIcon } from "./platform-icon";
 import { CAPTION_RULES, checkCaption, type BrandCheck } from "@/lib/caption-check";
@@ -10,12 +10,12 @@ import type { Post, Variant } from "@/lib/types";
 
 /* ---------- Formato ---------- */
 
-const MAIN_FORMATS: { v: string; label: string }[] = [
-  { v: "Imagem única", label: "Imagem" },
-  { v: "Carrossel", label: "Carrossel" },
-  { v: "Reel", label: "Reel" },
-  { v: "Stories", label: "Story" },
-  { v: "Texto / LinkedIn", label: "Texto" },
+const MAIN_FORMATS: { v: string; label: string; icon: React.ReactNode }[] = [
+  { v: "Imagem única", label: "Imagem", icon: <ImageIcon size={16} /> },
+  { v: "Carrossel", label: "Carrossel", icon: <GalleryHorizontalEnd size={16} /> },
+  { v: "Reel", label: "Reel ou vídeo", icon: <Clapperboard size={16} /> },
+  { v: "Stories", label: "Story", icon: <CircleFadingPlus size={16} /> },
+  { v: "Texto / LinkedIn", label: "Texto", icon: <Type size={16} /> },
 ];
 
 /** Formatos antigos que hoje se escolhem como Reel (vídeo). */
@@ -31,14 +31,25 @@ export function allowedFor(format: string): string[] | null {
 /** Seletor de formato em segmentos, com o fundo branco a deslizar. */
 export function FormatPicker({ value, onChange }: { value: string; onChange: (f: string) => void }) {
   const idx = MAIN_FORMATS.findIndex((f) => f.v === (AS_REEL.includes(value) ? "Reel" : value));
+  const go = (k: number, el: HTMLElement) => {
+    const n = (k + MAIN_FORMATS.length) % MAIN_FORMATS.length;
+    onChange(MAIN_FORMATS[n].v);
+    (el.parentElement?.querySelectorAll("button")[n] as HTMLButtonElement | undefined)?.focus();
+  };
   return (
-    <div className="fmt-pick">
-      <div className="fmt-seg" role="radiogroup" aria-label="Formato">
-        <span className="fmt-thumb" aria-hidden style={{ transform: `translateX(${Math.max(idx, 0) * 100}%)`, opacity: idx < 0 ? 0 : 1 }} />
-        {MAIN_FORMATS.map((f, k) => (
-          <button key={f.v} role="radio" aria-checked={k === idx} className={k === idx ? "on" : ""} title={f.v === "Reel" ? "Reel ou vídeo" : undefined} onClick={() => onChange(f.v)}>{f.label}</button>
-        ))}
-      </div>
+    <div className="fmt-icons" role="radiogroup" aria-label="Formato">
+      <span className="fmt-thumb" aria-hidden style={{ transform: `translateX(${Math.max(idx, 0) * 100}%)`, opacity: idx < 0 ? 0 : 1 }} />
+      {MAIN_FORMATS.map((f, k) => (
+        <button key={f.v} role="radio" aria-checked={k === idx} aria-label={f.label} title={f.label} tabIndex={k === Math.max(idx, 0) ? 0 : -1}
+          className={k === idx ? "on" : ""} onClick={() => onChange(f.v)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); go(k + 1, e.currentTarget); }
+            if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); go(k - 1, e.currentTarget); }
+          }}>
+          {f.icon}
+        </button>
+      ))}
+      <span className="fmt-name" aria-hidden key={idx}>{MAIN_FORMATS[Math.max(idx, 0)].label}</span>
     </div>
   );
 }
