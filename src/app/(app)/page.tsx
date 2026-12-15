@@ -4,7 +4,7 @@ import { useStore } from "@/lib/store";
 import { longDate, today, uid } from "@/lib/format";
 import { emptyPost } from "@/lib/seed";
 import { useLastRefresh } from "@/components/freshness";
-import { BrandWorks, NextIdeas, SectorHot, Situation, WeekStrip, useFirstMorning, useMorning } from "@/components/overview";
+import { Diagnosis, NextIdeas, SectorHot, Situation, WeekStrip, useFirstMorning, useMorning } from "@/components/overview";
 
 function greeting() {
   const h = new Date().getHours();
@@ -22,7 +22,7 @@ export default function Overview() {
   const router = useRouter();
   const latest = useMorning(brandId);
   const last = useLastRefresh(brandId);
-  const busy = useFirstMorning(brand ?? ({ id: "" } as never), latest);
+  const busy = useFirstMorning(brand ?? null, latest);
 
   const createOn = (date: string) => {
     if (!brandId || brandId === "all") return;
@@ -31,8 +31,8 @@ export default function Overview() {
     router.push(`/publicacao/${p.id}?editar=1`);
   };
 
-  const audit = latest?.created_at ?? last;
-  const fresh = audit && Date.now() - Date.parse(audit) < 30 * 3600000;
+  const audit = [latest?.created_at ?? "", last].sort().at(-1) ?? "";
+  const isToday = audit && new Date(audit).toDateString() === new Date().toDateString();
 
   return (
     <div className="ov">
@@ -42,9 +42,9 @@ export default function Overview() {
           <h1>{brand?.name ?? "Todas as marcas"}</h1>
         </div>
         {brand && (
-          <span className={`ov-chip ${fresh ? "" : "old"}`} role="status">
+          <span className={`ov-chip ${isToday ? "" : "old"}`} role="status">
             <i aria-hidden />
-            {audit ? (fresh ? `Auditoria desta manhã · ${hhmm(audit)}` : `Última auditoria ${new Date(audit).toLocaleDateString("pt-PT")}`) : "A primeira auditoria corre amanhã às 7h00"}
+            {audit ? (isToday ? `Dados atualizados hoje às ${hhmm(audit)}` : `Dados atualizados a ${new Date(audit).toLocaleDateString("pt-PT")}`) : "Primeira auditoria amanhã às 7h00"}
           </span>
         )}
       </div>
@@ -55,11 +55,12 @@ export default function Overview() {
       {brand && (
         <>
           <div className="ov-two">
-            <SectorHot brand={brand} latest={latest} />
-            <NextIdeas brand={brand} latest={latest} busy={busy} />
+            <Diagnosis brand={brand} latest={latest} />
+            <div className="ov-side">
+              <SectorHot brand={brand} latest={latest} />
+              <NextIdeas brand={brand} latest={latest} busy={busy} />
+            </div>
           </div>
-          <BrandWorks brand={brand} latest={latest} />
-          <p className="tiny muted" style={{ margin: 0 }}>Tudo nesta página vem do calendário e da auditoria feita todas as manhãs com os dados públicos das redes.</p>
         </>
       )}
     </div>
