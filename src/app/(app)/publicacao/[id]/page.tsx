@@ -13,7 +13,7 @@ import { useCopy } from "@/components/ui";
 import { STATUSES, STATUS_TONE } from "@/lib/constants";
 import { uid } from "@/lib/format";
 import { baseNet, briefText, creativeKind, isTextPost, frameName, versionsOf } from "@/lib/posts";
-import { useSendForApproval, useRemindClient, useTeamDecide } from "@/lib/send-approval";
+import { useSendForApproval, useRemindClient } from "@/lib/send-approval";
 import { ClientState, Chat, DesignSlots, designPool } from "@/components/approval-panel";
 import { ShareButton } from "@/components/share-button";
 import type { Post } from "@/lib/types";
@@ -82,7 +82,6 @@ export default function PostPage() {
   const copy = useCopy();
   const send = useSendForApproval();
   const remind = useRemindClient();
-  const decide = useTeamDecide();
   const [tab, setTab] = useState<Tab>("briefing");
   const [netPick, setNet] = useState("");
   const [sel, setSel] = useState(0);
@@ -157,7 +156,7 @@ export default function PostPage() {
     setSel(0);
   };
   const preview = (
-    <div className="ps-phone" key={net + post.format}>
+    <div className="ps-phone">
       <Phone platform={net} dark={isDarkPreview(post, net)}>
         <NetworkPreview post={post} brand={brand} platform={net} versions={versions} sel={sel} onSel={setSel} />
       </Phone>
@@ -206,8 +205,8 @@ export default function PostPage() {
         </div>
         <div className="page-tabs" role="tablist" aria-label="Secção">
           <span className="pt-thumb" aria-hidden style={{ transform: `translateX(${tab === "briefing" ? 0 : 100}%)` }} />
-          <button role="tab" aria-selected={tab === "briefing"} className={tab === "briefing" ? "on" : ""} onClick={() => setTab("briefing")}>Briefing</button>
-          <button role="tab" aria-selected={tab === "aprovacao"} className={tab === "aprovacao" ? "on" : ""} onClick={() => setTab("aprovacao")}>Aprovação do cliente{talk ? ` (${talk})` : ""}</button>
+          <button role="tab" data-tab="briefing" tabIndex={tab === "briefing" ? 0 : -1} aria-selected={tab === "briefing"} className={tab === "briefing" ? "on" : ""} onClick={() => setTab("briefing")} onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const t = tab === "briefing" ? "aprovacao" : "briefing"; setTab(t); (e.currentTarget.parentElement?.querySelector(`[data-tab="${t}"]`) as HTMLElement | null)?.focus(); } }}>Briefing</button>
+          <button role="tab" data-tab="aprovacao" tabIndex={tab === "aprovacao" ? 0 : -1} aria-selected={tab === "aprovacao"} className={tab === "aprovacao" ? "on" : ""} onClick={() => setTab("aprovacao")} onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const t = tab === "briefing" ? "aprovacao" : "briefing"; setTab(t); (e.currentTarget.parentElement?.querySelector(`[data-tab="${t}"]`) as HTMLElement | null)?.focus(); } }}>Aprovação do cliente{talk ? ` (${talk})` : ""}</button>
         </div>
       </div>
 
@@ -236,8 +235,7 @@ export default function PostPage() {
             <div className="ps-stage">{preview}</div>
             <div className="ps-insp">
               {!textOnly && <DesignSlots post={post} versions={versions} net={net} sel={sel} onSel={setSel} onUpload={uploadDesign} onRemove={(v) => remove("versions", v.id)} />}
-              <ClientState post={post} ready={!!versions.length || !!post.caption.trim()} onSend={sendToClient} onRemind={() => remind([post])}
-                onDecide={(v, t) => decide(post, v, t)} onPatch={patch} />
+              <ClientState post={post} ready={!!versions.length || !!post.caption.trim()} onSend={sendToClient} onRemind={() => remind([post])} onPatch={patch} />
               <Chat comments={comments} me="equipa" allowInternal
                 about={kind === "carousel" || kind === "story" || kind === "video" ? `${frameName(post.format)} ${sel + 1}` : ""}
                 onSend={(text, internal) => upsert("comments", { id: uid("c_"), post_id: post.id, author: me, role: "equipa", text, ...(internal ? { internal: true } : {}), created_at: new Date().toISOString() })} />

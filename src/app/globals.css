@@ -2630,3 +2630,22 @@ span.ps-cap { max-height: 7.5em; overflow-y: auto; }
 .client-decision .dec-opts { display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 6px; }
 .client-decision .dec-opt { justify-content: center; white-space: nowrap; font-size: 13px; padding-left: 8px; padding-right: 8px; }
 @media (max-width: 520px) { .client-decision .dec-opts { grid-template-columns: 1fr; } }
+
+/* Publicação: formato em ícones, palco sem gradiente, foco visível e animações mais calmas */
+.fmt-icons { position: relative; display: inline-flex; align-items: center; padding: 2px; border-radius: 9px; background: rgba(118,118,128,.1); }
+.fmt-icons .fmt-thumb { position: absolute; top: 2px; bottom: 2px; left: 2px; width: 34px; border-radius: 7px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.04); transition: transform .3s var(--ease); }
+.fmt-icons button { position: relative; z-index: 1; width: 34px; height: 28px; border: 0; padding: 0; display: grid; place-items: center; background: none; color: var(--muted); border-radius: 7px; cursor: pointer; transition: color .2s; }
+.fmt-icons button:hover { color: var(--ink); }
+.fmt-icons button.on { color: var(--ink); }
+.fmt-icons button:focus-visible, .ps-ch:focus-visible, .ps-chip:focus-within, .page-tabs button:focus-visible, .ps-link:focus-visible, .ap-empty:focus-visible { outline: 2px solid #0071e3; outline-offset: 2px; }
+.fmt-name { position: relative; z-index: 1; padding: 0 10px 0 8px; font-size: 12.5px; font-weight: 600; color: var(--ink); white-space: nowrap; animation: psFade .25s var(--ease); }
+.ps-tools { gap: 6px 10px; }
+.ps-chip { padding: 0 9px; }
+.ps-stage { background: none; box-shadow: none; padding: 8px 0; min-height: 0; place-items: start center; }
+.ps-stage .phone { box-shadow: 0 0 0 1px rgba(0,0,0,.08), 0 24px 48px -28px rgba(0,0,0,.28); }
+.ps-phone { animation: none; }
+.tab-pane > * { animation: psFadeOnly .2s ease backwards; }
+.ps-blk, .ap-slot, .ps-var, .stk-fields { animation-name: psFadeOnly; animation-duration: .2s; }
+@keyframes psFadeOnly { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .fmt-name, .tab-pane > * { animation: none !important; } .fmt-icons .fmt-thumb { transition: none; } }
+.ap-acts { top: auto; bottom: 6px; }

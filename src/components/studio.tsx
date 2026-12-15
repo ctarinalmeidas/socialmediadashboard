@@ -19,16 +19,17 @@ const LIMIT: Record<string, number> = { Instagram: 2200, Facebook: 63206, TikTok
 
 /** Dia e hora em duas pílulas compactas, com os seletores nativos por baixo. */
 export function WhenChips({ date, time, onChange }: { date: string; time: string; onChange: (p: { date?: string; time?: string }) => void }) {
+  const d = date ? dayMonth(date).replace(/ de (\p{L}{3})\p{L}*/u, " $1") : "";
   return (
     <div className="ps-when">
-      <label className="ps-chip">
+      <label className="ps-chip" title="Dia da publicação">
         <CalendarDays size={15} aria-hidden />
-        <span>{date ? `${weekday(date).slice(0, 3)}, ${dayMonth(date)}` : "Dia"}</span>
+        {d && <span>{weekday(date).slice(0, 3)}, {d}</span>}
         <input type="date" value={date} onChange={(e) => onChange({ date: e.target.value })} aria-label="Dia da publicação" />
       </label>
-      <label className="ps-chip">
+      <label className="ps-chip" title="Hora da publicação">
         <Clock size={15} aria-hidden />
-        <span>{time || "Hora"}</span>
+        {time && <span>{time}</span>}
         <input type="time" value={time} onChange={(e) => onChange({ time: e.target.value })} aria-label="Hora da publicação" />
       </label>
     </div>
@@ -190,8 +191,7 @@ export function GoalGroup({ post, onPatch }: { post: Post; onPatch: (p: Partial<
     <section className="ps-blk">
       <h2 className="ps-sec">Objetivo</h2>
       <div className="ps-grp">
-        <div className="ps-row"><span className="ps-rl">Para que serve</span><AutoText value={post.objective} editable placeholder="Para que serve esta publicação" label="Objetivo" className="ps-rv" onCommit={(objective) => onPatch({ objective })} /></div>
-        <div className="ps-row"><span className="ps-rl">Como medimos</span><AutoText value={post.kpi} editable placeholder="Guardados, partilhas, cliques…" label="Como medimos" className="ps-rv" onCommit={(kpi) => onPatch({ kpi })} /></div>
+        <div className="ps-row"><AutoText value={post.objective} editable placeholder="Para que serve esta publicação" label="Objetivo" className="ps-rv" onCommit={(objective) => onPatch({ objective })} /></div>
       </div>
     </section>
   );

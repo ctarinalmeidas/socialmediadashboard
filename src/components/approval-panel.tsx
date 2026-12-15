@@ -3,10 +3,9 @@ import { useRef, useState } from "react";
 import { ArrowUp, BellRing, Lock, Plus, RefreshCw, Send, X } from "lucide-react";
 import { Media } from "./ui";
 import { MsgText } from "./brief";
-import { DecisionBox } from "./decision";
 import { baseNet, creativeKind, frameName, variantOf } from "@/lib/posts";
 import { dayMonth, daysUntil, relTime } from "@/lib/format";
-import type { Approval, Comment, Post, Version } from "@/lib/types";
+import type { Comment, Post, Version } from "@/lib/types";
 
 /** Ficheiros finais da rede aberta, por ordem de slide (o mesmo critério da pré-visualização). */
 export function designPool(post: Post, versions: Version[], net: string) {
@@ -99,12 +98,10 @@ export function DesignSlots({ post, versions, net, sel, onSel, onUpload, onRemov
 
 const NOT_SENT = ["Ideia", "Briefing", "Em produção", "Revisão interna"];
 
-/** Estado do cliente numa linha, com a ação seguinte e, quando a resposta chega por outro lado, o registo. */
-export function ClientState({ post, ready, onSend, onRemind, onDecide, onPatch }: {
-  post: Post; ready: boolean; onSend: () => void; onRemind: () => void;
-  onDecide: (v: Approval, t: string) => void | Promise<void>; onPatch: (p: Partial<Post>) => void;
+/** Estado do cliente numa linha, com a ação seguinte. A resposta (aprovar, pedir alterações, rejeitar) é dada pelo cliente no link. */
+export function ClientState({ post, ready, onSend, onRemind, onPatch }: {
+  post: Post; ready: boolean; onSend: () => void; onRemind: () => void; onPatch: (p: Partial<Post>) => void;
 }) {
-  const [log, setLog] = useState(false);
   const sent = !NOT_SENT.includes(post.status);
   const waiting = post.status === "Para aprovação";
   const late = waiting && post.approve_by && daysUntil(post.approve_by) < 0;
@@ -137,13 +134,6 @@ export function ClientState({ post, ready, onSend, onRemind, onDecide, onPatch }
           {waiting && <button className="btn sm" onClick={onRemind}><BellRing /> Lembrar</button>}
           {again && <button className="btn primary sm" onClick={onSend}><Send /> Reenviar</button>}
         </div>
-        {sent && post.status !== "Publicado" && (
-          <div className="ps-row">
-            {log
-              ? <DecisionBox post={post} who="equipa" compact onDecide={async (v, t) => { await onDecide(v, t); setLog(false); }} />
-              : <button className="ps-link" onClick={() => setLog(true)}>{waiting ? "Registar resposta recebida por email ou reunião" : "Mudar a resposta"}</button>}
-          </div>
-        )}
       </div>
     </section>
   );
