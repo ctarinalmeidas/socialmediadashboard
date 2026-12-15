@@ -216,7 +216,7 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
 }
 
 
-/* ---------------- Referências da concorrência: 6 publicações recentes acima do habitual, com análise e adaptação ---------------- */
+/* ---------------- Benchmark da concorrência: 6 publicações recentes acima do habitual, com análise e adaptação ---------------- */
 
 export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight }) {
   const { db, upsert, toast } = useStore();
@@ -243,7 +243,7 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
   };
   return (
     <section className="ov-panel" aria-labelledby="ov-hot">
-      <div className="ov-h"><h2 id="ov-hot">Referências da concorrência</h2><span className="ov-meta">{empty ? "Outras marcas" : `as 6 publicações recentes que mais superaram o habitual da própria conta, últimos ${heat.days} dias`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Concorrentes</Link></div>
+      <div className="ov-h"><h2 id="ov-hot">Benchmark da concorrência</h2><span className="ov-meta">{empty ? "Outras marcas" : `as 6 publicações recentes que mais superaram o habitual da própria conta, últimos ${heat.days} dias`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Concorrentes</Link></div>
       {empty ? (
         <p className="ov-note">{why}</p>
       ) : (
@@ -266,7 +266,7 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
                         <p className="ov-ref-t"><b>O que é.</b> {r.what}</p>
                         <p className="ov-ref-t"><b>Porque resultou.</b> {r.why}</p>
                         <div className="ov-ref-a">
-                          <span className="ov-cap">Para o nosso calendário</span>
+                          <span className="ov-cap">Como adaptar</span>
                           <p>{r.adapt}</p>
                           <div className="row wrap" style={{ gap: 6 }}>
                             <button className="btn sm primary" onClick={() => toPost(title, `${r.adapt}\n\nReferência: ${o.post.url}`, r.format === "Story" ? "Stories" : r.format, r.pillar)}>Criar briefing</button>
