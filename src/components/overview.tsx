@@ -201,9 +201,6 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
             const line = r.caption.split("\n")[0].trim();
             return (
               <div key={r.key} className="ov-rc">
-                <a href={r.url || undefined} target="_blank" rel="noreferrer" className="ov-rc-th" aria-label="Abrir a publicação">
-                  <Media url={r.img || undefined} kind="image" seed={r.key} className="ov-rc-img" />
-                </a>
                 <div className="ov-rc-b">
                   {r.rec ? <b className="ov-rc-r">{r.rec}</b> : null}
                   <blockquote className="ov-rc-q">{line.length > 160 ? `${line.slice(0, 158).replace(/\s+\S*$/, "")}…` : line}</blockquote>
@@ -277,21 +274,21 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
               const saved = !!r && db.ideas.some((x) => x.brand_id === brand.id && x.title === title);
               return (
                 <article key={o.post.id} className="ov-bm-i">
-                  <header className="ov-bm-top">
-                    <a href={o.post.url || undefined} target="_blank" rel="noreferrer" className="ov-bm-th" aria-label={`Abrir a publicação de ${rival}`}>
+                  <div className="ov-bm-src">
+                    <a href={o.post.url || undefined} target="_blank" rel="noreferrer" className="ov-bm-th" aria-label={`Abrir a publicação de ${rival} no ${o.post.platform}`}>
                       <Media url={o.post.media_url || undefined} kind="image" seed={o.post.id} className="ov-bm-img" />
+                      <b className="ov-bm-x">{times(o.ratio)}</b>
                     </a>
-                    <div className="ov-bm-who">
-                      <b>{rival}</b>
-                      <span><PlatformIcon name={o.post.platform} size={10} /> {BRAND_FORMAT[o.post.media_type] ?? o.post.media_type} · {new Date(o.post.posted_at).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })}</span>
+                    <div className="ov-bm-meta">
+                      <div className="ov-bm-who">
+                        <b>{rival}</b>
+                        <span><PlatformIcon name={o.post.platform} size={10} /> {BRAND_FORMAT[o.post.media_type] ?? o.post.media_type} · {new Date(o.post.posted_at).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })}</span>
+                      </div>
+                      <span className="ov-bm-data">{fmt(total)} interações · {times(o.ratio)} o habitual da conta ({fmt(Math.round(o.median))})</span>
+                      {hook && <blockquote className="ov-bm-q">{hook}</blockquote>}
+                      {why && <p className="ov-bm-t">{why}</p>}
                     </div>
-                    <div className="ov-bm-num" title={`${fmt(total)} interações; mediana da conta ${fmt(Math.round(o.median))}`}>
-                      <b>{times(o.ratio)}</b>
-                      <span>{fmt(total)} vs {fmt(Math.round(o.median))}</span>
-                    </div>
-                  </header>
-                  {hook && <blockquote className="ov-bm-q">{hook}</blockquote>}
-                  {why && <p className="ov-bm-t">{why}</p>}
+                  </div>
                   {showIdea ? (
                     <div className="ov-bm-sug">
                       <span className="ov-bm-lab">Ideia para a {brand.name}</span>
