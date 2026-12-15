@@ -1,7 +1,7 @@
 import "server-only";
 import { admin } from "./server";
 import { facebook, facebookPages, instagram, instagramDeep, tiktok } from "./apify";
-import { fbUrl, igHandle, ttHandle } from "./handles";
+import { fbKey, fbUrl, igHandle, ttHandle } from "./handles";
 import type { Brand, Competitor, CompetitorPost } from "./types";
 import { persistPostMedia } from "./persist-media";
 import { findSocials } from "./find-socials";
@@ -59,7 +59,6 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
 
   const byIg = new Map(list.filter((c) => c.instagram).map((c) => [igHandle(c.instagram), c]));
   const byTt = new Map(list.filter((c) => c.tiktok).map((c) => [ttHandle(c.tiktok), c]));
-  const fbKey = (u: string) => fbUrl(u).toLowerCase().replace(/^https?:\/\/(www\.|m\.)?/, "").replace(/[?#].*$/, "").replace(/\/$/, "");
   const fbList = list.filter((c) => c.facebook && (opts.deep || opts.fbRivals !== false || c.kind === "marca"));
   const byFb = new Map(fbList.map((c) => [fbKey(c.facebook), c]));
   const fbSend = (c: Competitor) => fbUrl(c.facebook);
@@ -96,7 +95,7 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
   if (fb.status === "fulfilled") {
     for (const p of fb.value.posts) {
       const h = fbKey(p.handle);
-      const key = byFb.has(h) ? h : [...byFb.keys()].find((k) => h.startsWith(k) || k.startsWith(h)) ?? (byFb.size === 1 ? [...byFb.keys()][0] : "");
+      const key = byFb.has(h) ? h : [...byFb.keys()].find((k) => !k.includes("profile.php") && !h.includes("profile.php") && (h.startsWith(k + "/") || k.startsWith(h + "/"))) ?? (byFb.size === 1 ? [...byFb.keys()][0] : "");
       const c = byFb.get(key);
       if (c) rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now });
     }

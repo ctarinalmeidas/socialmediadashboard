@@ -11,3 +11,11 @@ export function fbUrl(v = ""): string {
   if (/^https?:\/\//i.test(t)) return t;
   return `https://www.facebook.com/${t.replace(/^@/, "")}`;
 }
+
+/** Chave estável de uma página de Facebook: mantém o id das páginas sem nome (profile.php?id=…), que de outro modo ficavam todas iguais. */
+export function fbKey(v = ""): string {
+  const u = fbUrl(v).toLowerCase().replace(/^https?:\/\/(www\.|m\.|web\.)?/, "");
+  const id = u.match(/^facebook\.com\/(?:profile\.php\?(?:.*&)?id=|people\/[^/]+\/)(\d+)/);
+  if (id) return `facebook.com/profile.php?id=${id[1]}`;
+  return u.replace(/[?#].*$/, "").replace(/\/$/, "");
+}

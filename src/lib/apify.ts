@@ -321,6 +321,7 @@ export function igHandlesIn(text: string): string[] {
 const FB_SKIP = new Set(["groups", "events", "watch", "marketplace", "photo", "photo.php", "permalink.php", "story.php", "sharer", "share", "login", "help", "policies", "reel", "hashtag", "people", "profile.php", "pages", "ads", "business", "gaming"]);
 export function fbPagesIn(text: string): string[] {
   const out = new Set<string>();
+  for (const m of text.matchAll(/facebook\.com\/(?:profile\.php\?(?:[^"'\s<>]*?&(?:amp;)?)?id=|people\/[^/"'\s<>]+\/)(\d{5,})/g)) out.add(`https://www.facebook.com/profile.php?id=${m[1]}`);
   for (const m of text.matchAll(/facebook\.com\/([A-Za-z0-9.\-]{2,60})/g)) {
     const h = m[1].replace(/\.+$/, "");
     if (!FB_SKIP.has(h.toLowerCase())) out.add(`https://www.facebook.com/${h}`);
