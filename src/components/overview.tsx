@@ -2,18 +2,18 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Lightbulb, Plus, Trash2 } from "lucide-react";
+import { ArrowUpRight, Bookmark, BookmarkCheck, Lightbulb, Plus, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
 import { ConfirmButton, Media } from "./ui";
-import { PlatformIcon } from "./platform-icon";
+import { FormatIcon, PlatformIcon } from "./platform-icon";
 import { addDays, parseDate, today, uid, weekStart, weekday } from "@/lib/format";
 import { coverOf } from "@/lib/posts";
 import { emptyPost } from "@/lib/seed";
 import { stratOf } from "@/lib/strategy";
 import { fmt, pct } from "@/lib/metrics";
 import { ReadLine } from "./analytics-visual";
-import { diagnosis, isLate, sectorHeat, sectorStatus, situation, times } from "@/lib/overview";
+import { BRAND_FORMAT, diagnosis, isLate, verified, sectorHeat, sectorStatus, situation, times } from "@/lib/overview";
 import type { Brand, Insight, PanoramaItem, Post } from "@/lib/types";
 
 const FORMAT_LABEL: Record<string, string> = { Reel: "Reels", Carrossel: "Carrosséis", Imagem: "Imagem única", Vídeo: "Vídeos" };
@@ -35,8 +35,8 @@ export function useFirstMorning(brand: Brand | null, latest?: Insight) {
   const id = brand?.id ?? "";
   const hasData = !!id && db.competitor_posts.some((p) => p.brand_id === id);
   useEffect(() => {
-    if (!isLive || !id || latest || !hasData || busy) return;
-    const k = `morning-${id}`;
+    if (!isLive || !id || (latest && latest.data.recs) || !hasData || busy) return;
+    const k = `morning-${latest ? "recs-" : ""}${id}`;
     if (sessionStorage.getItem(k)) return;
     sessionStorage.setItem(k, "1");
     setBusy(true);
@@ -120,20 +120,22 @@ export function WeekStrip({ posts, onCreate }: { posts: Post[]; onCreate: (d: st
 /* ---------------- Diagnóstico de desempenho ---------------- */
 
 export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight }) {
-  const { db, upsert, toast } = useStore();
+  const { db } = useStore();
   const t = today();
   const d = useMemo(() => diagnosis(brand, db, t), [brand, db, t]);
-  const st = stratOf(brand);
-  const prop = latest?.data.proposal;
-  const decided = prop ? st.proposals?.[prop.title] : undefined;
-  const decide = (v: "aplicada" | "continuar") => {
-    if (!prop) return;
-    const strat = { ...st, proposals: { ...(st.proposals ?? {}), [prop.title]: v } };
-    if (v === "aplicada") strat.milestones = [...(st.milestones ?? []), { id: uid("m_"), date: today(), label: prop.title }];
-    upsert("brands", { ...brand, strat });
-    toast(v === "aplicada" ? "Registado. A Analítica passa a comparar o antes e o depois a partir de hoje." : "Mantém-se a abordagem atual.");
-  };
-  const fallback = d.lines.next[0];
+  // As 3 recomendações da leitura da manhã, cada uma a partir de uma publicação da marca que resultou.
+  const recs = useMemo(() => {
+    const find = (id: string) => db.competitor_posts.find((p) => p.id === id);
+    const inter = (p: { likes: number | null; comments: number | null; shares?: number | null }) => (p.likes ?? 0) + (p.comments ?? 0) + (p.shares ?? 0);
+    const fromModel = (latest?.data.recs ?? []).map((r) => {
+      const p = find(r.post_id);
+      if (!p) return null;
+      const facts = `${p.caption} ${inter(p)} ${fmt(inter(p))}`;
+      return { key: `${r.post_id}-${r.aspect}`, img: p.media_url || "", url: p.url, caption: p.caption, n: inter(p), aspect: r.aspect, seen: verified(r.seen, facts), rec: verified(r.rec, facts) };
+    }).filter((x): x is NonNullable<typeof x> => !!x && !!x.rec);
+    if (fromModel.length) return fromModel.slice(0, 3);
+    return d.top.slice(0, 3).map((t) => ({ key: t.post.id, img: t.post.refs[0]?.url ?? coverOf(t.post, db.versions)?.url ?? "", url: t.post.url, caption: t.post.caption || t.post.title, n: t.interactions, aspect: "", seen: "", rec: "" }));
+  }, [latest, db.competitor_posts, db.versions, d.top]);
 
   return (
     <section className="ov-panel" aria-labelledby="ov-diag">
@@ -149,54 +151,69 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
         ))}
       </div>
 
-      {d.has ? (
-        <>
-          <p className="ov-read">{d.summary}</p>
-          <div className="ov-sw">
-            <div>
-              <span className="ov-cap">Pontos fortes</span>
-              {d.lines.well.length === 0 && <span className="ov-note">Sem subidas face ao período anterior.</span>}
-              <ul className="ov-list up">{d.lines.well.slice(0, 3).map((l) => <li key={l}><ReadLine text={l} /></li>)}</ul>
-            </div>
-            <div>
-              <span className="ov-cap">Pontos a melhorar</span>
-              {d.lines.bad.length === 0 && <span className="ov-note">Sem descidas face ao período anterior.</span>}
-              <ul className="ov-list down">{d.lines.bad.slice(0, 3).map((l) => <li key={l}><ReadLine text={l} /></li>)}</ul>
-            </div>
+      {d.top.length > 0 && (
+        <div className="ov-top-p">
+          <span className="ov-cap">Melhores publicações dos últimos 30 dias</span>
+          <div className="ov-tp">
+            {d.top.map((t, i) => {
+              const c = coverOf(t.post, db.versions);
+              return (
+                <Link key={t.post.id} href={!db.posts.some((x) => x.id === t.post.id) && t.post.url ? t.post.url : `/publicacao/${t.post.id}`} className="ov-tp-i" aria-label={`${i + 1}.º ${t.post.title}: ${fmt(t.interactions)} interações`}>
+                  <span className="ov-tp-m">
+                    <Media url={c?.url} kind={c?.kind ?? "image"} seed={t.post.id} className="ov-tp-img" />
+                    <span className="ov-tp-rank">{i + 1}</span>
+                    {t.ratio !== null && <b className="ov-badge ov-tp-x">{times(t.ratio)} a mediana</b>}
+                    <span className="ov-tp-o"><b>{fmt(t.interactions)}</b> interações</span>
+                  </span>
+                  <span className="ov-tp-t">{t.post.title || t.post.format}</span>
+                  <span className="ov-tp-s"><PlatformIcon name={t.post.platforms[0]} size={11} /> {t.post.format} · {new Date(`${t.post.date}T12:00:00`).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })}</span>
+                </Link>
+              );
+            })}
           </div>
-        </>
+        </div>
+      )}
+
+      {d.has ? (
+        <p className="ov-read">{d.summary}</p>
       ) : (
         <p className="ov-note">Sem publicações com resultados nos últimos 30 dias. A leitura aparece quando a Analítica tiver dados.</p>
       )}
 
-      <div className="ov-rec">
-        <span className="ov-cap">Recomendação</span>
-        {prop ? (
-          <>
-            <b>{prop.title}</b>
-            <span className="ov-note">{[prop.detail, prop.basis].filter(Boolean).join(" ")}</span>
-            {decided
-              ? <span className="ov-note">{decided === "aplicada" ? "Aplicada ao plano." : "Abordagem atual mantida."}</span>
-              : <div className="row wrap" style={{ gap: 6 }}>
-                  <button className="btn sm primary" onClick={() => decide("aplicada")}>Aplicar ao plano</button>
-                  <button className="btn sm" onClick={() => decide("continuar")}>Manter abordagem atual</button>
-                </div>}
-          </>
-        ) : fallback && d.has ? (
-          <span className="ov-note">{fallback}</span>
-        ) : (
-          <span className="ov-note">Disponível após a próxima auditoria diária.</span>
-        )}
-      </div>
+      {recs.length > 0 && (
+        <div className="ov-recs">
+          <span className="ov-cap">Recomendações</span>
+          <ul className="ov-rcl">
+            {recs.map((r) => {
+              const line = r.caption.split("\n")[0].trim();
+              const hook = line.length > 110 ? `${line.slice(0, 108).replace(/\s+\S*$/, "")}…` : line;
+              return (
+                <li key={r.key} className="ov-rc">
+                  <i className="ov-rc-a">{r.aspect || "Publicação"}</i>
+                  <div className="ov-rc-b">
+                    <b className="ov-rc-r">{r.rec || `Publicação com ${fmt(r.n)} interações${d.median > 0 ? `, ${times(r.n / d.median)} a mediana` : ""}`}</b>
+                    <span className="ov-rc-m">
+                      {hook && <q>{hook}</q>}
+                      {r.rec && r.seen ? <span> · {r.seen}</span> : null}
+                      {!r.rec && <span> · A recomendação aparece na próxima leitura da manhã.</span>}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }
 
 
-/* ---------------- Em alta no setor: as 6 publicações de outras marcas com mais sucesso ---------------- */
+/* ---------------- Benchmark da concorrência: 6 publicações recentes acima do habitual, com análise e adaptação ---------------- */
 
 export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight }) {
-  const { db } = useStore();
+  const { db, upsert, toast } = useStore();
+  const router = useRouter();
   const heat = useMemo(() => sectorHeat(db.competitors, db.competitor_posts, brand.id), [db.competitors, db.competitor_posts, brand.id]);
   const nameOf = (id: string) => db.competitors.find((c) => c.id === id)?.name ?? "";
   const empty = !heat.top.length;
@@ -208,40 +225,93 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
     if (!s.recent) return `${s.withSocial} de ${s.rivals} concorrentes têm redes associadas, mas ainda não há publicações recolhidas dos últimos 30 dias.`;
     return `Há ${s.recent} publicações recentes de outras marcas, mas nenhuma ficou acima de 1,5× o habitual da própria conta.`;
   }, [empty, db.competitors, db.competitor_posts, brand.id]);
+  const brandData = useMemo(() => diagnosis(brand, db, today()), [brand, db]);
+  const save = (title: string, notes: string, format: string, pillar: string, link: string) => {
+    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title, source: "Concorrência", pillar, format, link, notes, used: false, created_at: new Date().toISOString() });
+    toast("Guardada no banco de ideias do calendário.");
+  };
   return (
     <section className="ov-panel" aria-labelledby="ov-hot">
-      <div className="ov-h"><h2 id="ov-hot">Em alta no setor</h2><span className="ov-meta">{empty ? "Outras marcas" : `Últimos ${heat.days} dias`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Concorrentes</Link></div>
+      <div className="ov-h"><h2 id="ov-hot">Benchmark da concorrência</h2><span className="ov-meta">{empty ? "Outras marcas" : `as 6 publicações recentes que mais superaram o habitual da própria conta, últimos ${heat.days} dias`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Concorrentes</Link></div>
       {empty ? (
         <p className="ov-note">{why}</p>
       ) : (
         <>
-          {heat.top.length > 0 && (
-            <div className="ov-hot">
-              {heat.top.map((o) => {
-                const why2 = latest?.data.outliers.find((x) => x.post_ids?.includes(o.post.id));
-                return (
-                  <a key={o.post.id} href={o.post.url || undefined} target="_blank" rel="noreferrer" className="ov-hot-i">
-                    <span className="ov-hot-m"><Media url={o.post.media_url || undefined} kind="image" seed={o.post.id} className="ov-hot-img" /><b className="ov-badge">{times(o.ratio)}</b></span>
-                    <span className="ov-hot-n"><PlatformIcon name={o.post.platform} size={11} /><b>{nameOf(o.post.competitor_id)}</b><ArrowUpRight size={11} aria-hidden /></span>
-                    <span className="ov-hot-c">{why2?.title || FORMAT_LABEL[o.post.media_type] || o.post.media_type}</span>
-                    <span className="ov-hot-k">{fmt(Math.round((o.post.likes ?? 0) + (o.post.comments ?? 0)))} interações</span>
-                  </a>
-                );
-              })}
-            </div>
-          )}
+          <div className="ov-bm">
+            {heat.top.map((o) => {
+              const r = latest?.data.rivals?.find((x) => x.post_id === o.post.id);
+              const rival = nameOf(o.post.competitor_id);
+              const total = Math.round(o.total);
+              const line = o.post.caption.split("\n")[0].trim();
+              const hook = line.length > 140 ? `${line.slice(0, 138).replace(/\s+\S*$/, "")}…` : line;
+              const facts = `${total} ${fmt(total)} ${times(o.ratio)} ${Math.round(o.median)} ${fmt(Math.round(o.median))} ${o.post.likes ?? ""} ${o.post.comments ?? ""} ${o.post.caption}`;
+              const why = r ? verified(r.why, facts) : "";
+              // Ligação aos dados da marca: o mesmo formato e o pilar proposto, nos últimos 30 dias.
+              const bf = BRAND_FORMAT[o.post.media_type] ?? o.post.media_type;
+              const ft = brandData.tests.formats.find((x) => x.name === bf);
+              const pt = r?.pillar ? brandData.tests.pillars.find((x) => x.name === r.pillar) : undefined;
+              const nFmt = brandData.formatCount[bf] ?? 0;
+              const ev: { text: string; tone: "up" | "down" | "gap" }[] = [];
+              if (ft) ev.push({ text: `${PLURAL[bf] ?? bf} na ${brand.name}: ${times(ft.ratio)} a mediana (${ft.n} publicações${ft.verdict === "acaso" ? ", pode ser acaso" : ft.verdict === "provavel" ? ", provável" : ", confirmado"})`, tone: ft.ratio >= 1 ? "up" : "down" });
+              else if (brandData.posts >= 6 && nFmt === 0) ev.push({ text: `${brand.name} sem ${(PLURAL[bf] ?? bf).toLowerCase()} nos últimos 30 dias (${brandData.posts} publicações)`, tone: "gap" });
+              else if (nFmt > 0) ev.push({ text: `${nFmt} ${nFmt === 1 ? "publicação" : "publicações"} em ${bf.toLowerCase()} na ${brand.name} nos últimos 30 dias, poucas para comparar`, tone: "gap" });
+              if (pt) ev.push({ text: `Pilar ${pt.name}: ${times(pt.ratio)} a mediana (${pt.n} publicações)`, tone: pt.ratio >= 1 ? "up" : "down" });
+              const showIdea = !!r && ev.length > 0;
+              const idea = r ? r.adapt.split(/(?<=[.:])\s+/)[0].replace(/^(um|uma)?\s*(carrossel|reel|story|stories|imagem única|imagem|fotografia|publicação|vídeo)\s*(de|com|sobre|a mostrar|:)?\s*/i, "").replace(/[.:]$/, "") : "";
+              const full = idea.charAt(0).toUpperCase() + idea.slice(1);
+              const title = full.length > 150 ? `${full.slice(0, 148).replace(/\s+\S*$/, "")}…` : full;
+              const saved = !!r && db.ideas.some((x) => x.brand_id === brand.id && x.title === title);
+              return (
+                <article key={o.post.id} className="ov-bm-i">
+                  <div className="ov-bm-src">
+                    <a href={o.post.url || undefined} target="_blank" rel="noreferrer" className="ov-bm-th" aria-label={`Abrir a publicação de ${rival} no ${o.post.platform}`}>
+                      <Media url={o.post.media_url || undefined} kind="image" seed={o.post.id} className="ov-bm-img" />
+                      <b className="ov-bm-x">{times(o.ratio)}</b>
+                    </a>
+                    <div className="ov-bm-meta">
+                      <div className="ov-bm-who">
+                        <b>{rival}</b>
+                        <span><PlatformIcon name={o.post.platform} size={10} /> {BRAND_FORMAT[o.post.media_type] ?? o.post.media_type} · {new Date(o.post.posted_at).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })}</span>
+                      </div>
+                      <span className="ov-bm-data">{fmt(total)} interações · {times(o.ratio)} o habitual da conta ({fmt(Math.round(o.median))})</span>
+                      {hook && <blockquote className="ov-bm-q">{hook}</blockquote>}
+                      {why && <p className="ov-bm-t">{why}</p>}
+                    </div>
+                  </div>
+                  {showIdea ? (
+                    <div className="ov-bm-sug">
+                      <span className="ov-bm-lab">Ideia para a {brand.name}</span>
+                      <h3>{title}</h3>
+                      <ul className="ov-bm-ev">{ev.map((e) => <li key={e.text} className={e.tone}>{e.text}</li>)}</ul>
+                      <div className="ov-bm-foot">
+                        <span className="ov-bm-chip"><FormatIcon format={r!.format === "Story" ? "Stories" : r!.format} />{r!.format}</span>
+                        {r!.pillar && <span className="ov-bm-chip"><i className="ov-bm-dot" />{r!.pillar}</span>}
+                        <span className="spacer" />
+                        <button className="ov-bm-save" disabled={saved} aria-label={saved ? "Ideia guardada" : "Guardar ideia"} onClick={() => save(title, `${r!.adapt} · Referência: ${rival}, ${times(o.ratio)} o habitual (${fmt(total)} interações) · ${ev.map((e) => e.text).join("; ")}`, r!.format, r!.pillar, o.post.url)}>
+                          {saved ? <BookmarkCheck aria-hidden="true" /> : <Bookmark aria-hidden="true" />}{saved ? "Guardada" : "Guardar ideia"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="ov-bm-wait">{r ? `Sem dados da ${brand.name} neste formato para sustentar uma ideia.` : "A leitura desta publicação aparece na próxima auditoria diária."}</p>
+                  )}
+                </article>
+              );
+            })}
+          </div>
           {(latest?.data.sector || heat.formats.length > 0) && (
             <div className="ov-why">
-              <span className="ov-cap">O que está a funcionar</span>
+              <span className="ov-cap">Em comum</span>
               <p>{latest?.data.sector || sectorLine(heat.formats)}</p>
             </div>
           )}
-          <span className="ov-foot">Publicações de outras marcas com pelo menos 1,5× as interações habituais da própria conta.</span>
         </>
       )}
     </section>
   );
 }
+
+const PLURAL: Record<string, string> = { Reel: "Reels", Carrossel: "Carrosséis", "Imagem única": "Imagens únicas", Stories: "Stories" };
 
 /** Sem leitura da manhã: uma frase só com os números por formato. */
 function sectorLine(f: { name: string; ratio: number; n: number }[]) {

@@ -8,7 +8,7 @@ import { uid } from "@/lib/format";
 import { scorePosts } from "@/lib/outliers";
 import { accountStats, stratOf } from "@/lib/strategy";
 import { COUNTRIES } from "@/lib/constants";
-import type { Audit, AuditAreaId, AuditChange, BrandLinks } from "@/lib/types";
+import type { Audit, AuditAreaId, AuditChange, BrandLinks, StrategyState } from "@/lib/types";
 import { PlatformIcon } from "../platform-icon";
 import { ToolStatus } from "../tool-ui";
 import { Competition, OpportunityMap } from "./diagnostico";
@@ -43,7 +43,7 @@ export const AREAS: Record<AuditAreaId, { label: string; step: StepId; stepLabel
 const LEVEL = { baixo: 1, medio: 2, alto: 3 } as const;
 const quadrant = (c: AuditChange) => (LEVEL[c.impact] >= 2 && LEVEL[c.effort] <= 1 ? "Ganho rápido" : LEVEL[c.impact] >= 2 ? "Projeto" : LEVEL[c.effort] <= 1 ? "Se houver tempo" : "Não compensa");
 
-type Out = Omit<Audit, "changes"> & { changes: Omit<AuditChange, "id">[]; _site?: string };
+type Out = Omit<Audit, "changes"> & { changes: Omit<AuditChange, "id">[]; _site?: string; _sources?: NonNullable<StrategyState["readLog"]> };
 
 /**
  * 1 Auditoria: colam-se os links (site e redes), o painel recolhe as publicações públicas
@@ -107,8 +107,9 @@ export function Auditoria({ brand, save, go }: StepProps) {
       changes: (d.changes ?? []).map((c) => ({ ...c, id: uid("ch") })),
     };
     delete (clean as Partial<Out>)._site;
+    delete (clean as Partial<Out>)._sources;
     const history = st.audit && st.auditAt ? [{ at: st.auditAt, scores: st.audit.areas.map((x) => ({ area: x.area, score: x.score })) }, ...(st.auditHistory ?? [])].slice(0, 24) : st.auditHistory;
-    saveStrat(brand, save, { audit: clean, auditAt: new Date().toISOString(), changes: {}, auditSkip: false, auditHistory: history });
+    saveStrat(brand, save, { audit: clean, auditAt: new Date().toISOString(), changes: {}, auditSkip: false, auditHistory: history, ...(d._sources ? { readLog: d._sources.slice(0, 40) } : {}) });
     if (d._site) upsert("brand_intel", { id: uid("i_"), brand_id: brand.id, sources: d.sources ?? [], summary: d._site, proposal: {}, created_at: new Date().toISOString() });
     t.reset();
     toast("Auditoria pronta.");
@@ -293,6 +294,7 @@ export function Auditoria({ brand, save, go }: StepProps) {
             <a className="btn ghost sm" href="/concorrentes">{rivals.length ? "Gerir concorrentes" : "Adicionar concorrentes"}</a>
           </li>
         </ol>
+        <ReadLogList log={st.readLog} />
         <div className="row" style={{ gap: 10 }}>
           <span className="tiny muted">{st.auditAt ? `Auditoria completa feita a ${st.auditAt.slice(0, 10)}. Os dados atualizam-se todas as manhãs.` : links.length ? "A auditoria completa corre sozinha." : "Junte o site e as redes na ficha da marca para a auditoria correr."}</span>
         </div>
@@ -444,5 +446,46 @@ function ChangesBoard({ audit, decisions, decide, go }: { audit: Audit; decision
         })}
       </div>
     </section>
+  );
+}
+
+
+/* Páginas e pesquisas que a auditoria leu de facto (método do Agent Reach: um bloqueio ou uma página vazia não contam como fonte). */
+const READ_LABEL: Record<NonNullable<StrategyState["readLog"]>[number]["status"], string> = {
+  lida: "Lida", leitor: "Lida pelo leitor", bloqueada: "Bloqueada", vazia: "Página vazia", falhou: "Não abriu", apify: "Apify",
+};
+const READ_HELP: Record<string, string> = {
+  leitor: "O site recusou a leitura direta; foi lido pelo Jina Reader, gratuito.",
+  bloqueada: "Pediu verificação ou início de sessão. Não serviu de fonte.",
+  vazia: "Só devolveu o esqueleto da página. Não serviu de fonte.",
+  falhou: "Não respondeu. Não serviu de fonte.",
+  apify: "Publicações, números e comentários recolhidos pelo Apify, sem login.",
+};
+function ReadLogList({ log }: { log?: StrategyState["readLog"] }) {
+  if (!log?.length) return null;
+  const pages = log.filter((l) => l.kind === "pagina");
+  const found = log.filter((l) => l.kind === "pesquisa");
+  const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, "") + new URL(u).pathname.replace(/\/$/, ""); } catch { return u; } };
+  const used = log.filter((l) => l.status === "lida" || l.status === "leitor" || l.status === "apify").length;
+  return (
+    <div className="readlog">
+      <div className="readlog-h"><b className="small">Fontes da última auditoria</b><span className="tiny muted">{used} de {log.length} serviram de fonte</span></div>
+      <ul>
+        {pages.map((l) => (
+          <li key={l.url} className={`rl-${l.status}`}>
+            <span className="rl-pill">{READ_LABEL[l.status]}</span>
+            <a href={l.url} target="_blank" rel="noreferrer" className="rl-url">{host(l.url)}</a>
+            {READ_HELP[l.status] && <span className="rl-why">{READ_HELP[l.status]}</span>}
+          </li>
+        ))}
+        {found.length > 0 && (
+          <li className="rl-search">
+            <span className="rl-pill">Pesquisa</span>
+            <span className="rl-url">{found.length} {found.length === 1 ? "resultado" : "resultados"} em {new Set(found.map((f) => f.query)).size} pesquisas</span>
+            <span className="rl-why">{[...new Set(found.map((f) => { try { return new URL(f.url).hostname.replace(/^www\./, ""); } catch { return f.url; } }))].slice(0, 5).join(", ")}</span>
+          </li>
+        )}
+      </ul>
+    </div>
   );
 }

@@ -1,7 +1,8 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { anthropic, BETAS, MODEL, PT_STYLE, textOf } from "./claude";
-import { geminiReady, geminiResearch, geminiStructured } from "./gemini";
+import type { ReadLog } from "./web-reach";
+import { geminiReady, geminiResearch, geminiSee, geminiStructured, type Part } from "./gemini";
 
 /** Há um modelo configurado: Claude (pago) ou Gemini (nível gratuito). */
 export const aiReady = () => Boolean(process.env.ANTHROPIC_API_KEY) || geminiReady();
@@ -9,8 +10,8 @@ export const NO_AI = "Falta ligar um modelo: a chave gratuita do Gemini (GEMINI_
 const useClaude = () => Boolean(process.env.ANTHROPIC_API_KEY);
 
 /** Pesquisa com web_search/web_fetch (texto livre, com fontes), retomando pause_turn. */
-export async function research(prompt: string, maxSearch = 6): Promise<string> {
-  if (!useClaude()) return geminiResearch(prompt, maxSearch);
+export async function research(prompt: string, maxSearch = 6, log?: ReadLog[]): Promise<string> {
+  if (!useClaude()) return geminiResearch(prompt, maxSearch, log);
   const client = anthropic();
   const tools: Anthropic.Beta.BetaToolUnion[] = [
     { type: "web_search_20260318", name: "web_search", max_uses: maxSearch },
@@ -36,6 +37,44 @@ export async function structured<T>(prompt: string, schema: Record<string, unkno
     model: MODEL, max_tokens: opts.maxTokens ?? 8000, betas: BETAS, fallbacks: "default", system: PT_STYLE + (opts.system ? " " + opts.system : ""),
     output_config: { effort: opts.effort ?? "low", format: { type: "json_schema", schema } },
     messages: [{ role: "user", content: prompt }],
+  });
+  if (res.stop_reason === "refusal") throw new Error("O Claude recusou este pedido.");
+  return JSON.parse(textOf(res.content)) as T;
+}
+
+/** Descarrega uma imagem pública (até 1,5 MB) para a mandar ao modelo. */
+async function imageData(url: string): Promise<{ mimeType: string; data: string } | null> {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(10000), cache: "no-store" });
+    const type = r.headers.get("content-type") ?? "";
+    if (!r.ok || !/^image\/(jpeg|png|webp|gif)/.test(type)) return null;
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > 1_500_000) return null;
+    return { mimeType: type.split(";")[0], data: buf.toString("base64") };
+  } catch { return null; }
+}
+
+/**
+ * Análise com imagens: cada item é um texto (por exemplo os dados de uma publicação) seguido da imagem dela.
+ * Imagens que não abrem ficam de fora e o texto diz isso, para o modelo não descrever o que não viu.
+ */
+export async function see<T>(intro: string, items: { label: string; image?: string }[], schema: Record<string, unknown>, opts: { system?: string; maxTokens?: number } = {}): Promise<T> {
+  const imgs = await Promise.all(items.map((it) => (it.image ? imageData(it.image) : Promise.resolve(null))));
+  if (!useClaude()) {
+    const parts: Part[] = [{ text: intro }];
+    items.forEach((it, i) => { parts.push({ text: `\n${it.label}${imgs[i] ? "" : "\n(sem imagem disponível)"}` }); if (imgs[i]) parts.push({ inlineData: imgs[i]! }); });
+    return geminiSee<T>(parts, schema, opts);
+  }
+  type Block = { type: "text"; text: string } | { type: "image"; source: { type: "base64"; media_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif"; data: string } };
+  const content: Block[] = [{ type: "text", text: intro }];
+  items.forEach((it, i) => {
+    content.push({ type: "text", text: `${it.label}${imgs[i] ? "" : "\n(sem imagem disponível)"}` });
+    if (imgs[i]) content.push({ type: "image", source: { type: "base64", media_type: imgs[i]!.mimeType as "image/jpeg", data: imgs[i]!.data } });
+  });
+  const res = await anthropic().beta.messages.create({
+    model: MODEL, max_tokens: opts.maxTokens ?? 8000, betas: BETAS, fallbacks: "default", system: PT_STYLE + (opts.system ? " " + opts.system : ""),
+    output_config: { effort: "medium", format: { type: "json_schema", schema } },
+    messages: [{ role: "user", content }],
   });
   if (res.stop_reason === "refusal") throw new Error("O Claude recusou este pedido.");
   return JSON.parse(textOf(res.content)) as T;

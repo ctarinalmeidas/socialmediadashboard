@@ -198,6 +198,8 @@ export interface StrategyState {
   voiceAt?: string;
   /** A marca já chegou com estratégia e a equipa dispensou a auditoria. */
   auditSkip?: boolean;
+  /** O que a última auditoria conseguiu ler de facto: páginas e resultados de pesquisa, com o estado de cada uma. */
+  readLog?: { url: string; status: "lida" | "leitor" | "bloqueada" | "vazia" | "falhou" | "apify"; chars: number; kind: "pagina" | "pesquisa"; query?: string }[];
   /** Decisão sobre cada mudança proposta na auditoria. */
   changes?: Record<string, "aceite" | "depois" | "feito">;
   reach?: Record<string, Reach>;
@@ -264,6 +266,10 @@ export interface CompetitorPost {
 
 /** Panorama da marca gerado pelo Claude a partir dos dados públicos recolhidos. */
 export interface PanoramaItem { title: string; detail: string; post_ids?: string[]; source?: string; /** O dado em que se baseia (ex.: "Reels 3,4× no setor"). */ basis?: string }
+export interface ContentDim { dim: string; works: string; weak: string; sector: string; post_ids: string[] }
+/** Recomendação tirada de uma publicação da marca que resultou: o que se vê nela e o que repetir. */
+export interface BrandRec { post_id: string; aspect: string; seen: string; rec: string }
+export interface RivalRead { post_id: string; what: string; why: string; adapt: string; format: string; pillar: string }
 export interface PanoramaData {
   summary: string;
   working: PanoramaItem[];
@@ -275,6 +281,12 @@ export interface PanoramaData {
   proposal?: { title: string; detail: string; basis: string };
   /** O que está a funcionar nas outras marcas (tipos de conteúdo e porquê), em 2 frases. */
   sector?: string;
+  /** Análise de conteúdo das publicações (imagens e legendas): o que se repete nas que resultam e nas que ficam aquém. */
+  content?: { summary: string; dims: ContentDim[] };
+  /** Publicações populares da concorrência: o que são, porque resultaram e como adaptar à marca. */
+  rivals?: RivalRead[];
+  /** As 3 recomendações do Diagnóstico, cada uma a partir de uma publicação da marca acima do habitual. */
+  recs?: BrandRec[];
   period: { from: string; to: string };
 }
 export interface Insight {

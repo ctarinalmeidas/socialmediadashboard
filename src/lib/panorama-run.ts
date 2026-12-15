@@ -8,7 +8,8 @@ import { admin } from "./server";
 import { apifyReady, tiktokTrends, secondsLeft } from "./apify";
 import { brandContext } from "./brand-context";
 import { research, structured, urlsIn } from "./claude-run";
-import { interactions } from "./outliers";
+import { interactions, scorePosts } from "./outliers";
+import { readContent } from "./content-read";
 import { summarise } from "./panorama-data";
 import { syncBrand } from "./social-sync";
 import { brandWorks, diagnosis, sectorHeat, times } from "./overview";
@@ -68,13 +69,20 @@ export async function buildPanorama(brandId: string, opts: { sync?: boolean } = 
     `\n\nÚLTIMAS DOS CONCORRENTES\n${recent.filter((p) => !p.competitor_id.startsWith("self-")).slice(0, 40).map((p) => line(p, nameOf(p.competitor_id))).join("\n") || "Sem dados de concorrentes."}` +
     `\n\nTENDÊNCIAS TIKTOK (${b.country || "PT"}, 7 dias)\n${trends.map((t) => `- ${t.kind} ${t.name}${t.views != null ? ` · ${fmtN(t.views)} visualizações` : ""}`).join("\n") || "Sem dados."}`;
 
+  // Análise de conteúdo (imagens e legendas): as da marca acima e abaixo do habitual e as 6 da concorrência em destaque.
+  const ownScored = scorePosts(all.filter((p) => p.competitor_id === `self-${brandId}` && p.posted_at >= new Date(Date.now() - 60 * 86400000).toISOString())).filter((x) => x.ratio > 0);
+  const ownGood = ownScored.filter((x) => x.ratio >= 1.2).sort((a, c) => c.ratio - a.ratio).slice(0, 6);
+  const ownWeak = ownScored.filter((x) => x.ratio <= 0.8).sort((a, c) => a.ratio - c.ratio).slice(0, 4);
+  const read = await readContent(b, { good: ownGood, weak: ownWeak }, heat.top, nameOf).catch((e) => { notes.push(`Análise de conteúdo: ${e instanceof Error ? e.message : "erro"}`); return null; });
+  const contentText = read ? `\n\nANÁLISE DE CONTEÚDO (imagens e legendas)\n${read.content.summary}\n${read.content.dims.map((d) => `- ${d.dim}: resulta ${d.works || "sem dados"}; fica aquém ${d.weak || "sem dados"}; concorrência ${d.sector || "sem dados"}`).join("\n")}` : "";
+
   const report = await research(
-    `És a social media strategist sénior desta marca. Com os DADOS abaixo (públicos, recolhidos esta manhã) escreve a leitura do dia para a equipa.\n\nMARCA\n${brandContext(b)}\n\nDADOS\n${data}\n\n` +
+    `És a social media strategist sénior desta marca. Com os DADOS abaixo (públicos, recolhidos esta manhã) escreve a leitura do dia para a equipa.\n\nMARCA\n${brandContext(b)}\n\nDADOS\n${data}${contentText}\n\n` +
     "Escreve em português de Portugal, registo profissional de relatório de agência, sem adjetivos vagos nem frases genéricas. Cada afirmação tem de citar o número que a sustenta (variação, multiplicador face à mediana e número de publicações). " +
     "1) Diagnóstico em 2 ou 3 frases que cruze a ANALÍTICA (evolução das interações, taxa e frequência) com os GRUPOS (formato e tema): que tipos de conteúdo explicam a evolução e porquê (gancho, abordagem, utilidade, pessoas, produto). Nunca fales de horário nem de dia de publicação em nenhum ponto. Se a amostra de um grupo for pequena (menos de 4 publicações) ou o resultado vier de passatempos, diz que é indicativo. 2) O que está a funcionar NA MARCA (ids entre parênteses retos). 3) O que não está a funcionar na marca. " +
     `4) Ao rubro no setor: publicações de OUTRAS marcas que estão muito acima do habitual delas e o que têm em comum no conteúdo (tipo, tema, gancho, abordagem) e porque resulta. Nunca incluas publicações da marca ${b.name} neste ponto. ` +
     "5) Tendências do nicho que fazem sentido (das tendências acima e da web, com fonte). 6) Uma recomendação concreta e acionável para as próximas 4 semanas (o quê, quanto e com que frequência), a partir dos grupos 'Funciona' e 'Não funciona' e da Analítica, sobre o tipo de conteúdo (nunca horário nem dia), com o resultado esperado medido pela mesma métrica. 7) Três publicações concretas recomendadas (formato e tema), cada uma baseada num dado acima. " +
-    "Usa só os números dos DADOS; não inventes métricas. Se faltarem dados, diz o que falta. Sê sucinta.",
+    "Nos pontos 2, 3 e 6 usa também a ANÁLISE DE CONTEÚDO (visual, copy, tipo de conteúdo, informação, pilar, tom), não só formatos e números. Usa só os números dos DADOS; não inventes métricas. Se faltarem dados, diz o que falta. Sê sucinta.",
     4,
   );
   const out = await structured<Omit<PanoramaData, "period">>(
@@ -86,7 +94,7 @@ export async function buildPanorama(brandId: string, opts: { sync?: boolean } = 
   const ownIds = new Set(all.filter((p) => p.competitor_id === `self-${brandId}`).map((p) => p.id));
   out.outliers = out.outliers.filter((o) => !(o.post_ids ?? []).some((id) => ownIds.has(id)));
   const at = new Date().toISOString();
-  const panorama: PanoramaData = { ...out, period: { from: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10), to: at.slice(0, 10) } };
+  const panorama: PanoramaData = { ...out, ...(read ? { content: read.content, rivals: read.rivals, recs: read.recs } : {}), period: { from: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10), to: at.slice(0, 10) } };
   await sb.from("insights").insert({ id: crypto.randomUUID(), brand_id: brandId, kind: "panorama", data: panorama, sources: urlsIn(report), created_at: at });
   return { notes };
 }
