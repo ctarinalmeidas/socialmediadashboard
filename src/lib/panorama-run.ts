@@ -94,7 +94,7 @@ export async function buildPanorama(brandId: string, opts: { sync?: boolean } = 
   const ownIds = new Set(all.filter((p) => p.competitor_id === `self-${brandId}`).map((p) => p.id));
   out.outliers = out.outliers.filter((o) => !(o.post_ids ?? []).some((id) => ownIds.has(id)));
   const at = new Date().toISOString();
-  const panorama: PanoramaData = { ...out, ...(read ? { content: read.content, rivals: read.rivals } : {}), period: { from: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10), to: at.slice(0, 10) } };
+  const panorama: PanoramaData = { ...out, ...(read ? { content: read.content, rivals: read.rivals, recs: read.recs } : {}), period: { from: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10), to: at.slice(0, 10) } };
   await sb.from("insights").insert({ id: crypto.randomUUID(), brand_id: brandId, kind: "panorama", data: panorama, sources: urlsIn(report), created_at: at });
   return { notes };
 }

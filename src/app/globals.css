@@ -2748,3 +2748,14 @@ span.ps-cap { max-height: 7.5em; overflow-y: auto; }
 .ov-basis { display: flex; flex-direction: column; gap: 3px; margin: 2px 0 4px; }
 .ov-basis > span { font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
 .ov-basis ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.45; color: var(--ink-2); }
+
+/* Recomendações do Diagnóstico: cada uma a partir de uma publicação da marca que resultou */
+.ov-recs { display: flex; flex-direction: column; gap: 8px; }
+.ov-rc { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; padding: 10px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.ov-rc-th { display: block; border-radius: 8px; overflow: hidden; align-self: start; }
+.ov-rc-img { width: 56px; aspect-ratio: 4 / 5; }
+.ov-rc-b { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ov-rc-r { font-size: 13.5px; font-weight: 650; line-height: 1.35; letter-spacing: -.01em; }
+.ov-rc-q { margin: 0; padding-left: 9px; border-left: 2px solid rgba(0,0,0,.12); font-size: 12px; line-height: 1.45; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ov-rc-m { display: flex; align-items: baseline; gap: 6px; font-size: 11.5px; line-height: 1.4; color: var(--muted); }
+.ov-rc-a { flex: none; font-style: normal; padding: 1px 7px; border-radius: 999px; background: rgba(226,239,230,.95); color: var(--sage-ink); font-weight: 600; font-size: 11px; }

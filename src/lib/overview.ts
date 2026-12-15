@@ -110,7 +110,7 @@ export function diagnosis(brand: Brand, db: { posts: Post[]; competitor_posts: C
     : ins.next[0]?.replace(/\.$/, "") ?? "";
   const formatCount: Record<string, number> = {};
   for (const p of a.cur) formatCount[p.format] = (formatCount[p.format] ?? 0) + 1;
-  return { tests: a.tests, formatCount, posts: a.cur.length, kpis, has: a.cur.length > 0, summary: ins.summary, lines: { well: ins.well, bad: ins.bad, next: ins.next }, top, rec: recTitle ? { title: recTitle, basis } : null, facts: [basis.join(" "), kpis.map((k) => k.value ?? "").join(" "), String(a.cur.length)].join(" ") };
+  return { median: med, tests: a.tests, formatCount, posts: a.cur.length, kpis, has: a.cur.length > 0, summary: ins.summary, lines: { well: ins.well, bad: ins.bad, next: ins.next }, top, rec: recTitle ? { title: recTitle, basis } : null, facts: [basis.join(" "), kpis.map((k) => k.value ?? "").join(" "), String(a.cur.length)].join(" ") };
 }
 
 const fmtInt = (n: number) => Math.round(n).toLocaleString("pt-PT");

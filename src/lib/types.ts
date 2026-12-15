@@ -265,6 +265,8 @@ export interface CompetitorPost {
 /** Panorama da marca gerado pelo Claude a partir dos dados públicos recolhidos. */
 export interface PanoramaItem { title: string; detail: string; post_ids?: string[]; source?: string; /** O dado em que se baseia (ex.: "Reels 3,4× no setor"). */ basis?: string }
 export interface ContentDim { dim: string; works: string; weak: string; sector: string; post_ids: string[] }
+/** Recomendação tirada de uma publicação da marca que resultou: o que se vê nela e o que repetir. */
+export interface BrandRec { post_id: string; aspect: string; seen: string; rec: string }
 export interface RivalRead { post_id: string; what: string; why: string; adapt: string; format: string; pillar: string }
 export interface PanoramaData {
   summary: string;
@@ -281,6 +283,8 @@ export interface PanoramaData {
   content?: { summary: string; dims: ContentDim[] };
   /** Publicações populares da concorrência: o que são, porque resultaram e como adaptar à marca. */
   rivals?: RivalRead[];
+  /** As 3 recomendações do Diagnóstico, cada uma a partir de uma publicação da marca acima do habitual. */
+  recs?: BrandRec[];
   period: { from: string; to: string };
 }
 export interface Insight {

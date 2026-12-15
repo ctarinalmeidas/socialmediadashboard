@@ -35,8 +35,8 @@ export function useFirstMorning(brand: Brand | null, latest?: Insight) {
   const id = brand?.id ?? "";
   const hasData = !!id && db.competitor_posts.some((p) => p.brand_id === id);
   useEffect(() => {
-    if (!isLive || !id || (latest && latest.data.content) || !hasData || busy) return;
-    const k = `morning-${latest ? "content-" : ""}${id}`;
+    if (!isLive || !id || (latest && latest.data.recs) || !hasData || busy) return;
+    const k = `morning-${latest ? "recs-" : ""}${id}`;
     if (sessionStorage.getItem(k)) return;
     sessionStorage.setItem(k, "1");
     setBusy(true);
@@ -120,22 +120,22 @@ export function WeekStrip({ posts, onCreate }: { posts: Post[]; onCreate: (d: st
 /* ---------------- Diagnóstico de desempenho ---------------- */
 
 export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight }) {
-  const { db, upsert, toast } = useStore();
+  const { db } = useStore();
   const t = today();
   const d = useMemo(() => diagnosis(brand, db, t), [brand, db, t]);
-  const st = stratOf(brand);
-  // A proposta da leitura da manhã só aparece se os números que cita existirem nos dados; senão, a recomendação calculada.
-  const mp = latest?.data.proposal;
-  const mpTitle = mp ? verified(mp.title, d.facts) : "";
-  const prop = mp && mpTitle === mp.title.trim() ? { title: mp.title, detail: verified(mp.detail, d.facts) } : d.rec ? { title: d.rec.title, detail: "" } : null;
-  const decided = prop ? st.proposals?.[prop.title] : undefined;
-  const decide = (v: "aplicada" | "continuar") => {
-    if (!prop) return;
-    const strat = { ...st, proposals: { ...(st.proposals ?? {}), [prop.title]: v } };
-    if (v === "aplicada") strat.milestones = [...(st.milestones ?? []), { id: uid("m_"), date: today(), label: prop.title }];
-    upsert("brands", { ...brand, strat });
-    toast(v === "aplicada" ? "Registado. A Analítica passa a comparar o antes e o depois a partir de hoje." : "Mantém-se a abordagem atual.");
-  };
+  // As 3 recomendações da leitura da manhã, cada uma a partir de uma publicação da marca que resultou.
+  const recs = useMemo(() => {
+    const find = (id: string) => db.competitor_posts.find((p) => p.id === id);
+    const inter = (p: { likes: number | null; comments: number | null; shares?: number | null }) => (p.likes ?? 0) + (p.comments ?? 0) + (p.shares ?? 0);
+    const fromModel = (latest?.data.recs ?? []).map((r) => {
+      const p = find(r.post_id);
+      if (!p) return null;
+      const facts = `${p.caption} ${inter(p)} ${fmt(inter(p))}`;
+      return { key: `${r.post_id}-${r.aspect}`, img: p.media_url || "", url: p.url, caption: p.caption, n: inter(p), aspect: r.aspect, seen: verified(r.seen, facts), rec: verified(r.rec, facts) };
+    }).filter((x): x is NonNullable<typeof x> => !!x && !!x.rec);
+    if (fromModel.length) return fromModel.slice(0, 3);
+    return d.top.slice(0, 3).map((t) => ({ key: t.post.id, img: t.post.refs[0]?.url ?? coverOf(t.post, db.versions)?.url ?? "", url: t.post.url, caption: t.post.caption || t.post.title, n: t.interactions, aspect: "", seen: "", rec: "" }));
+  }, [latest, db.competitor_posts, db.versions, d.top]);
 
   return (
     <section className="ov-panel" aria-labelledby="ov-diag">
@@ -194,29 +194,30 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
         <p className="ov-note">Sem publicações com resultados nos últimos 30 dias. A leitura aparece quando a Analítica tiver dados.</p>
       )}
 
-      <div className="ov-rec">
-        <span className="ov-cap">Recomendação</span>
-        {prop && d.has ? (
-          <>
-            <b>{prop.title}</b>
-            {prop.detail && <span className="ov-note">{prop.detail}</span>}
-            {d.rec && d.rec.basis.length > 0 && (
-              <div className="ov-basis">
-                <span>Com base em</span>
-                <ul>{d.rec.basis.map((b) => <li key={b}>{b}</li>)}</ul>
+      {recs.length > 0 && (
+        <div className="ov-recs">
+          <span className="ov-cap">Recomendações</span>
+          {recs.map((r) => {
+            const line = r.caption.split("\n")[0].trim();
+            return (
+              <div key={r.key} className="ov-rc">
+                <a href={r.url || undefined} target="_blank" rel="noreferrer" className="ov-rc-th" aria-label="Abrir a publicação">
+                  <Media url={r.img || undefined} kind="image" seed={r.key} className="ov-rc-img" />
+                </a>
+                <div className="ov-rc-b">
+                  {r.rec ? <b className="ov-rc-r">{r.rec}</b> : null}
+                  <blockquote className="ov-rc-q">{line.length > 160 ? `${line.slice(0, 158).replace(/\s+\S*$/, "")}…` : line}</blockquote>
+                  <span className="ov-rc-m">
+                    {r.aspect && <i className="ov-rc-a">{r.aspect}</i>}
+                    {r.seen && <span>{r.seen}</span>}
+                    {!r.rec && <span>Publicação com {fmt(r.n)} interações{d.median > 0 ? `, ${times(r.n / d.median)} a mediana` : ""}. A recomendação aparece na próxima leitura da manhã.</span>}
+                  </span>
+                </div>
               </div>
-            )}
-            {decided
-              ? <span className="ov-note">{decided === "aplicada" ? "Aplicada ao plano." : "Abordagem atual mantida."}</span>
-              : <div className="row wrap" style={{ gap: 6 }}>
-                  <button className="btn sm primary" onClick={() => decide("aplicada")}>Aplicar ao plano</button>
-                  <button className="btn sm" onClick={() => decide("continuar")}>Manter abordagem atual</button>
-                </div>}
-          </>
-        ) : (
-          <span className="ov-note">Disponível quando houver publicações com resultados nos últimos 30 dias.</span>
-        )}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }
