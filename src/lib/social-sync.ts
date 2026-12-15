@@ -4,6 +4,8 @@ import { facebook, facebookPages, instagram, instagramDeep, tiktok } from "./api
 import { fbUrl, igHandle, ttHandle } from "./handles";
 import type { Brand, Competitor, CompetitorPost } from "./types";
 import { persistPostMedia } from "./persist-media";
+import { findSocials } from "./find-socials";
+import { secondsLeft } from "./apify";
 
 /** Garante que a própria marca tem uma conta acompanhada (kind = "marca"), a partir dos links da ficha. */
 export async function ensureSelf(brand: Brand): Promise<Competitor | null> {
@@ -37,6 +39,23 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
   const list = (data ?? []) as Competitor[];
   const now = new Date().toISOString();
   const errors: string[] = [];
+
+  // Concorrentes só com nome: o painel encontra e associa as redes sozinho (site, depois pesquisa nas redes).
+  // Quem já foi procurado sem sucesso nos últimos 7 dias espera pela semana seguinte.
+  const NOT_FOUND = "Sem redes públicas encontradas";
+  const bare = list.filter((c) => c.kind !== "marca" && !c.instagram && !c.facebook && !c.tiktok
+    && !(c.sync_error?.startsWith(NOT_FOUND) && c.synced_at && Date.now() - Date.parse(c.synced_at) < 7 * 864e5));
+  for (const c of bare.slice(0, 6)) {
+    if (secondsLeft() < 120) break;
+    try {
+      const f = await findSocials(c, (brand as Brand).country || "PT");
+      const patch: Partial<Competitor> = f.instagram || f.facebook || f.tiktok
+        ? { instagram: f.instagram, facebook: f.facebook, tiktok: f.tiktok, website: c.website || f.website, sync_error: "" }
+        : { website: c.website || f.website, sync_error: `${NOT_FOUND} pelo nome nem no site.`, synced_at: now };
+      await sb.from("competitors").update(patch).eq("id", c.id);
+      Object.assign(c, patch);
+    } catch (e) { errors.push(`${c.name}: ${e instanceof Error ? e.message : "não foi possível procurar as redes"}`); }
+  }
 
   const byIg = new Map(list.filter((c) => c.instagram).map((c) => [igHandle(c.instagram), c]));
   const byTt = new Map(list.filter((c) => c.tiktok).map((c) => [ttHandle(c.tiktok), c]));

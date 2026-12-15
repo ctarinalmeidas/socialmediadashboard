@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowUpRight, Bookmark, BookmarkCheck, Lightbulb, Plus, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
+import { findAndTrackRivals, RIVALS_EVERY, RIVALS_TARGET } from "@/lib/rivals-client";
 import { ConfirmButton, Media } from "./ui";
 import { FormatIcon, PlatformIcon } from "./platform-icon";
 import { addDays, parseDate, today, uid, weekStart, weekday } from "@/lib/format";
@@ -14,7 +15,8 @@ import { stratOf } from "@/lib/strategy";
 import { fmt, pct } from "@/lib/metrics";
 import { ReadLine } from "./analytics-visual";
 import { BRAND_FORMAT, diagnosis, isLate, verified, sectorHeat, sectorStatus, situation, times } from "@/lib/overview";
-import type { Brand, Insight, PanoramaItem, Post } from "@/lib/types";
+import { fbUrl, igHandle, ttHandle } from "@/lib/handles";
+import type { Brand, Competitor, Insight, PanoramaItem, Post } from "@/lib/types";
 
 const FORMAT_LABEL: Record<string, string> = { Reel: "Reels", Carrossel: "Carrosséis", Imagem: "Imagem única", Vídeo: "Vídeos" };
 const STATUS_DOT: Partial<Record<Post["status"], string>> = {
@@ -217,14 +219,38 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
   const heat = useMemo(() => sectorHeat(db.competitors, db.competitor_posts, brand.id), [db.competitors, db.competitor_posts, brand.id]);
   const nameOf = (id: string) => db.competitors.find((c) => c.id === id)?.name ?? "";
   const empty = !heat.top.length;
+  // Concorrentes nas redes: com menos de 6 acompanhados com redes, ou de 30 em 30 dias, o painel procura-os sozinho
+  // (uma vez por sessão), completa as redes dos que só têm nome e recolhe as publicações.
+  const [finding, setFinding] = useState(false);
+  const status = useMemo(() => sectorStatus(db.competitors, db.competitor_posts, brand.id), [db.competitors, db.competitor_posts, brand.id]);
+  useEffect(() => {
+    if (!isLive || finding) return;
+    const st = stratOf(brand);
+    const stale = !st.rivalsAt || Date.now() - Date.parse(st.rivalsAt) > RIVALS_EVERY * 864e5;
+    const short = status.withSocial < RIVALS_TARGET;
+    const bare = status.withSocial < status.rivals;
+    if (!(stale && short) && !bare && !(stale && status.withSocial === 0)) return;
+    const key = `rivals-${brand.id}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+    setFinding(true);
+    (async () => {
+      if (stale && short) {
+        await findAndTrackRivals(brand, db.competitors, upsert, st.rivalsRemoved ?? []).catch(() => 0);
+        upsert("brands", { ...brand, strat: { ...st, rivalsAt: new Date().toISOString() } });
+      }
+      await postApi("/api/competitors/sync", { brand_id: brand.id }).catch(() => undefined);
+    })().finally(() => setFinding(false));
+  }, [brand, status, finding, db.competitors, upsert]);
+  const missing = db.competitors.filter((c) => c.brand_id === brand.id && c.kind !== "marca" && !c.instagram && !c.facebook && !c.tiktok);
   const why = useMemo(() => {
     if (!empty) return "";
     const s = sectorStatus(db.competitors, db.competitor_posts, brand.id);
-    if (!s.rivals) return "Ainda não há concorrentes acompanhados.";
-    if (!s.withSocial) return `Os ${s.rivals} concorrentes acompanhados não têm Instagram, Facebook ou TikTok associados, por isso não há publicações para comparar. Associe as redes em Concorrentes.`;
+    if (!s.rivals) return finding ? "A procurar concorrentes nas redes: contas que o Instagram sugere como semelhantes, pesquisa do Instagram e do Google e anunciantes do setor. Demora alguns minutos." : "Ainda não há concorrentes acompanhados.";
+    if (!s.withSocial) return finding ? `A procurar concorrentes nas redes e a recolher as publicações. Demora alguns minutos.` : "Não foi possível encontrar as redes destes concorrentes pelo nome nem no site.";
     if (!s.recent) return `${s.withSocial} de ${s.rivals} concorrentes têm redes associadas, mas ainda não há publicações recolhidas dos últimos 30 dias.`;
     return `Há ${s.recent} publicações recentes de outras marcas, mas nenhuma ficou acima de 1,5× o habitual da própria conta.`;
-  }, [empty, db.competitors, db.competitor_posts, brand.id]);
+  }, [empty, db.competitors, db.competitor_posts, brand.id, finding]);
   const brandData = useMemo(() => diagnosis(brand, db, today()), [brand, db]);
   const save = (title: string, notes: string, format: string, pillar: string, link: string) => {
     upsert("ideas", { id: uid("i_"), brand_id: brand.id, title, source: "Concorrência", pillar, format, link, notes, used: false, created_at: new Date().toISOString() });
@@ -234,7 +260,15 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
     <section className="ov-panel" aria-labelledby="ov-hot">
       <div className="ov-h"><h2 id="ov-hot">Benchmark da concorrência</h2><span className="ov-meta">{empty ? "Outras marcas" : `as 6 publicações recentes que mais superaram o habitual da própria conta, últimos ${heat.days} dias`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Concorrentes</Link></div>
       {empty ? (
-        <p className="ov-note">{why}</p>
+        <>
+          <p className="ov-note">{why}</p>
+          {!finding && missing.length > 0 && <MissingSocials list={missing} onSave={(c, v) => {
+            const val = v.trim();
+            const patch = /tiktok\.com/i.test(val) ? { tiktok: ttHandle(val) } : /facebook\.com|fb\.com/i.test(val) ? { facebook: fbUrl(val) } : { instagram: igHandle(val) };
+            upsert("competitors", { ...c, ...patch, sync_error: "" });
+            toast("Rede associada. As publicações são recolhidas na próxima atualização.");
+          }} />}
+        </>
       ) : (
         <>
           <div className="ov-bm">
@@ -323,7 +357,7 @@ function sectorLine(f: { name: string; ratio: number; n: number }[]) {
     : `${label(top)} rendem ${times(top.ratio)} o habitual de cada conta (${top.n} publicações).`;
 }
 
-/* ---------------- Próximas publicações recomendadas ---------------- */
+/* ---------------- Publicações recomendadas ---------------- */
 
 export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insight; busy: boolean }) {
   const { db, upsert, toast } = useStore();
@@ -340,7 +374,7 @@ export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insi
   };
   return (
     <section className="ov-panel" aria-labelledby="ov-ideas">
-      <div className="ov-h"><h2 id="ov-ideas">Próximas publicações recomendadas</h2></div>
+      <div className="ov-h"><h2 id="ov-ideas">Publicações recomendadas</h2></div>
       {!ideas.length && <p className="ov-note">{busy ? "A preparar a primeira análise com os dados recolhidos." : "Disponível após a próxima auditoria diária."}</p>}
       {ideas.slice(0, 3).map((it, i) => {
         const saved = db.ideas.some((x) => x.brand_id === brand.id && x.title === it.title);
@@ -358,5 +392,22 @@ export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insi
         );
       })}
     </section>
+  );
+}
+
+
+/** Só aparece quando a procura automática não encontrou nenhuma rede de um concorrente. */
+function MissingSocials({ list, onSave }: { list: Competitor[]; onSave: (c: Competitor, link: string) => void }) {
+  const [vals, setVals] = useState<Record<string, string>>({});
+  return (
+    <ul className="ov-miss">
+      {list.map((c) => (
+        <li key={c.id}>
+          <b>{c.name}</b>
+          <input className="input" aria-label={`Link do Instagram, Facebook ou TikTok de ${c.name}`} placeholder="Link do Instagram, Facebook ou TikTok" value={vals[c.id] ?? ""} onChange={(e) => setVals({ ...vals, [c.id]: e.target.value })} />
+          <button className="btn sm" disabled={!/instagram\.com|facebook\.com|fb\.com|tiktok\.com|^@?[A-Za-z0-9._]{2,30}$/.test((vals[c.id] ?? "").trim())} onClick={() => onSave(c, vals[c.id] ?? "")}>Associar</button>
+        </li>
+      ))}
+    </ul>
   );
 }
