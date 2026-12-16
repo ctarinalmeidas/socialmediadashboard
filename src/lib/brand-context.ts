@@ -26,6 +26,7 @@ export function brandContext(b: Partial<Brand>): string {
     b.wedge ? `Ângulo para ganhar: ${b.wedge}` : "",
     channels.length ? `Redes: ${channels.join(", ")}` : "",
     journey.length ? `Customer journey:\n${journey.join("\n")}` : "",
+    ...siteContext(b),
     ...profileContext(b),
     ...strategyContext(b),
     b.notes ? `Notas: ${b.notes}` : "",
@@ -75,3 +76,12 @@ export const PT_STYLE =
   "Escreve sempre em português europeu (de Portugal), com tom profissional e direto, como uma colega sénior de social media. " +
   "Nunca inventes números, resultados, seguidores ou métricas: se não os encontraste numa fonte, diz que não há dados. " +
   "Separa claramente o que é facto (com a fonte) do que é recomendação tua.";
+
+/** O que o site diz da marca (auditoria inicial), por área. */
+function siteContext(b: Partial<Brand>): string[] {
+  const facts = b.strat?.siteKnowledge?.facts ?? [];
+  if (!facts.length) return [];
+  const by = new Map<string, string[]>();
+  for (const f of facts) by.set(f.area, [...(by.get(f.area) ?? []), f.text]);
+  return [`O que o site da marca diz:\n${[...by].map(([a, xs]) => `- ${a}: ${xs.join(" ")}`).join("\n")}`];
+}

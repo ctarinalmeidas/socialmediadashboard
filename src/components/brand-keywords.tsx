@@ -3,7 +3,7 @@
  * Palavras-chave da marca, por nível (núcleo, nicho, contexto) e grupo. Carregar numa palavra liga-a ou desliga-a;
  * a equipa pode acrescentar as suas. Mostrada na Marca (Ficha) e nas Tendências.
  */
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive } from "@/lib/api-client";
@@ -80,6 +80,29 @@ export function BrandKeywords({ brand, compact = false }: { brand: Brand; compac
           <button className="btn sm" type="submit" disabled={!add.trim()}><Plus aria-hidden /> Acrescentar</button>
         </form>
       )}
+    </section>
+  );
+}
+
+/** O que o site diz da marca, por área, com a página de origem (auditoria inicial). */
+export function SiteKnowledgeCard({ brand }: { brand: Brand }) {
+  const k = stratOf(brand).siteKnowledge;
+  if (!k?.facts.length) return null;
+  const areas = [...new Set(k.facts.map((f) => f.area))];
+  const page = (u: string) => { try { const p = new URL(u).pathname.replace(/\/$/, ""); return p ? p.split("/").pop()!.replace(/[-_]/g, " ") : "página inicial"; } catch { return u; } };
+  return (
+    <section className="card pad kw-card" aria-labelledby="sk-h">
+      <div className="section-title"><h2 id="sk-h">O que o site diz</h2><span className="tiny faint">{k.sources.length} páginas lidas · {new Date(k.at).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })}</span></div>
+      <div className="kv">
+        {areas.map((a) => (
+          <Fragment key={a}>
+            <div className="k">{a}</div>
+            <div className="v col" style={{ gap: 4 }}>
+              {k.facts.filter((f) => f.area === a).map((f, i) => <span key={i} className="small">{f.text} <a className="tiny faint" href={f.url} target="_blank" rel="noreferrer">{page(f.url)}</a></span>)}
+            </div>
+          </Fragment>
+        ))}
+      </div>
     </section>
   );
 }

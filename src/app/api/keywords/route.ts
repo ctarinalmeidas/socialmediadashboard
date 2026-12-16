@@ -3,6 +3,7 @@ import { apifyReady, instagram, withBudget } from "@/lib/apify";
 import { admin, requireTeam } from "@/lib/server";
 import { apiError } from "@/lib/claude-run";
 import { extractKeywords } from "@/lib/keywords";
+import { siteKnowledge } from "@/lib/site-knowledge";
 import { igHandle } from "@/lib/handles";
 import type { Brand } from "@/lib/types";
 
@@ -31,7 +32,9 @@ async function handlePOST(req: Request) {
       if (r) { captions = [...captions, ...r.posts.map((p) => p.caption)]; bio = r.profiles[0]?.bio ?? ""; }
     }
     const out = await extractKeywords({ brand, captions, bio });
-    return NextResponse.json({ ...out, at: new Date().toISOString() });
+    // O que o site diz (sobre, história, produtos…): fica na marca e entra no contexto de todos os pedidos ao modelo.
+    const knowledge = await siteKnowledge(brand, out.pages).catch(() => null);
+    return NextResponse.json({ list: out.list, sources: out.sources, errors: out.errors, knowledge, at: new Date().toISOString() });
   } catch (e) {
     const { error, status } = apiError(e);
     return NextResponse.json({ error }, { status });

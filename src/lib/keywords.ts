@@ -9,7 +9,7 @@ import "server-only";
  */
 import { brandContext } from "./brand-context";
 import { aiReady, structured } from "./claude-run";
-import { readPage } from "./web-reach";
+import { readPage, sitePages } from "./web-reach";
 import { countIn, norm, type BrandKeyword, type KwTier } from "./keywords-shared";
 import type { Brand } from "./types";
 
@@ -25,27 +25,6 @@ const STOP = new Set(("a o as os um uma uns umas de do da dos das em no na nos n
   "dia dias ano anos hoje semana mês amor vida casa mesa momento momentos experiência descubra conheça saiba ver mais clique link bio siga segue partilhe " +
   "obrigado obrigada olá bem vindo vinda contacto contactos morada telefone email política privacidade cookies termos condições carrinho conta login " +
   "portugal português portuguesa portugueses portuguesas lisboa porto http https www com pt instagram facebook tiktok youtube").split(/\s+/).map(norm));
-
-async function html(url: string): Promise<string> {
-  try {
-    const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "pt-PT,pt;q=0.9" }, signal: AbortSignal.timeout(12000), cache: "no-store" });
-    return r.ok ? (await r.text()).slice(0, 600_000) : "";
-  } catch { return ""; }
-}
-
-/** Páginas do menu que dizem o que a marca vende (produtos, categorias, loja, sobre). */
-function menuPages(root: string, raw: string): string[] {
-  let host = "";
-  try { host = new URL(root).hostname.replace(/^www\./, ""); } catch { return []; }
-  const out = new Set<string>();
-  for (const m of raw.matchAll(/href=["']([^"'#?]+)["']/gi)) {
-    let u = "";
-    try { u = new URL(m[1], root).toString(); } catch { continue; }
-    if (!u.includes(host) || /\.(jpg|jpeg|png|gif|webp|svg|pdf|css|js|xml)$/i.test(u)) continue;
-    if (/produt|categor|colec|loja|shop|store|catalog|gama|sobre|about|quem-somos|historia|nossa/i.test(u)) out.add(u.replace(/\/$/, ""));
-  }
-  return [...out].sort((a, b) => a.length - b.length).slice(0, 6);
-}
 
 async function suggest(q: string, cc: string): Promise<string[]> {
   try {
@@ -75,23 +54,24 @@ function candidates(text: string, banned: Set<string>): { k: string; n: number }
 
 export interface KeywordInput { brand: Brand; captions: string[]; bio?: string }
 
-export async function extractKeywords({ brand, captions, bio = "" }: KeywordInput): Promise<{ list: BrandKeyword[]; sources: string[]; errors: string[] }> {
+export async function extractKeywords({ brand, captions, bio = "" }: KeywordInput): Promise<{ list: BrandKeyword[]; sources: string[]; errors: string[]; pages: { url: string; text: string }[] }> {
   const errors: string[] = [];
   const sources: string[] = [];
   const cc = (brand.country || "PT").toLowerCase();
-  // 1. Texto do site: página inicial e páginas do menu.
+  // 1. Texto do site: página inicial e páginas de dentro (sobre, história, produtos, categorias, lojas, perguntas).
   let siteText = "";
+  const pagesRead: { url: string; text: string }[] = [];
   const site = brand.links?.site?.trim();
   if (site) {
     const root = /^https?:\/\//.test(site) ? site : `https://${site}`;
-    const [first, raw] = await Promise.all([readPage(root, 20000), html(root)]);
-    if (first.text) { siteText += ` ${first.text}`; sources.push(root); } else errors.push(`Site: ${first.log.status === "bloqueada" ? "bloqueado" : "não abriu"}.`);
-    const pages = menuPages(root, raw);
-    const more = await Promise.all(pages.map((u) => readPage(u, 8000).catch(() => null)));
-    more.forEach((m, i) => { if (m?.text) { siteText += ` ${m.text}`; sources.push(pages[i]); } });
+    const [first, inner] = await Promise.all([readPage(root, 20000), sitePages(root, 10)]);
+    if (first.text && (first.log.status === "lida" || first.log.status === "leitor")) { pagesRead.push({ url: root, text: first.text }); sources.push(root); } else errors.push(`Site: ${first.log.status === "bloqueada" ? "bloqueado" : "não abriu"}.`);
+    const more = await Promise.all(inner.map((u) => readPage(u, 9000).catch(() => null)));
+    more.forEach((m, i) => { if (m?.text && (m.log.status === "lida" || m.log.status === "leitor")) { pagesRead.push({ url: inner[i], text: m.text }); sources.push(inner[i]); } });
+    siteText = pagesRead.map((p) => p.text).join(" \n ");
   }
   const socialText = [bio, ...captions].join(" \n ");
-  if (!siteText.trim() && !socialText.trim()) return { list: [], sources, errors: [...errors, "Sem texto do site nem das redes para ler."] };
+  if (!siteText.trim() && !socialText.trim()) return { list: [], sources, errors: [...errors, "Sem texto do site nem das redes para ler."], pages: pagesRead };
   const nSite = norm(siteText), nSocial = norm(socialText);
 
   // O nome da marca, o @ e as palavras do nome nunca são palavras-chave.
@@ -144,5 +124,5 @@ export async function extractKeywords({ brand, captions, bio = "" }: KeywordInpu
     list.push({ k: x.toLowerCase().trim(), tier: "nicho", group: from.group, n: 0, where: ["pesquisa"], on: true });
   }
   if (core.length && !sugg.flat().length) errors.push("Sugestões do Google sem resposta.");
-  return { list: list.slice(0, 50), sources, errors };
+  return { list: list.slice(0, 50), sources, errors, pages: pagesRead };
 }

@@ -6,7 +6,7 @@ import "server-only";
  */
 import { PT_STYLE } from "./brand-context";
 import { apifyReady, runActor } from "./apify";
-import { exaSearch, readPage, STATUS_LABEL, type ReadLog } from "./web-reach";
+import { exaSearch, isSocial, readPage, sitePages, STATUS_LABEL, type ReadLog } from "./web-reach";
 
 export const geminiReady = () => Boolean(process.env.GEMINI_API_KEY);
 const MODELS = [process.env.GEMINI_MODEL || "gemini-3.8-flash", process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite"];
@@ -112,7 +112,11 @@ async function webSearch(query: string): Promise<string> {
  *  Método do Agent Reach: lê direto, recorre ao Jina Reader, reconhece bloqueios, pesquisa no Exa sem chave.
  *  `log` recebe o que foi realmente lido (e o que ficou bloqueado), para mostrar no painel. */
 export async function geminiResearch(prompt: string, maxSearch = 6, log?: ReadLog[]): Promise<string> {
-  const urls = [...new Set(prompt.match(/https?:\/\/[^\s)\]>"']+/g) ?? [])].slice(0, 8);
+  const given = [...new Set(prompt.match(/https?:\/\/[^\s)\]>"']+/g) ?? [])].slice(0, 8);
+  // Do site da marca lê também as páginas de dentro (sobre, história, produtos, lojas), não só a página inicial.
+  const roots = given.filter((u) => !isSocial(u) && (() => { try { return new URL(u).pathname.length <= 1; } catch { return false; } })()).slice(0, 2);
+  const inner = (await Promise.all(roots.map((r) => sitePages(r, 6).catch(() => [] as string[])))).flat();
+  const urls = [...new Set([...given, ...inner])].slice(0, 16);
   const pages = await Promise.all(urls.map(async (u) => {
     const r = await readPage(u);
     log?.push(r.log);
