@@ -3,7 +3,7 @@ import { admin } from "./server";
 import { instagramFull, secondsLeft, type IgFull } from "./apify";
 import { countryName, countryOf } from "./country-check";
 import { findSocials } from "./find-socials";
-import { fbUrl, igHandle, ttHandle } from "./handles";
+import { fbUrl, igHandle, isManual, ttHandle } from "./handles";
 import type { Brand, Competitor } from "./types";
 
 /**
@@ -72,7 +72,7 @@ export async function reviewRivals(brandId: string): Promise<ReviewResult> {
   const excluded: ReviewResult["excluded"] = [];
 
   // 1. País das contas do Instagram já acompanhadas
-  const toCheck = list.filter((c) => c.kind === "concorrente" && c.instagram && !(checked[`pais:${c.id}`] && Date.now() - Date.parse(checked[`pais:${c.id}`]) < 30 * DAY)).slice(0, 20);
+  const toCheck = list.filter((c) => c.kind === "concorrente" && c.instagram && !isManual(c) && !(checked[`pais:${c.id}`] && Date.now() - Date.parse(checked[`pais:${c.id}`]) < 30 * DAY)).slice(0, 20);
   if (toCheck.length && secondsLeft() > 150) {
     const profiles = await instagramFull(toCheck.map((c) => igHandle(c.instagram)), true).catch(() => [] as IgFull[]);
     const by = new Map(profiles.map((p) => [p.handle, p]));
