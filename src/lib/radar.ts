@@ -1,11 +1,11 @@
 import "server-only";
 /**
- * Recolha semanal das tendências para a página Tendências, a Visão geral e a leitura da manhã:
+ * Recolha diária das tendências (pedido da Cat a 16/12: as tendências mudam todos os dias) para a página Tendências, a Visão geral e a leitura da manhã:
  * TikTok no país (hashtags, sons, criadores), Google "Em alta agora" (feed público e gratuito),
  * publicações de topo das hashtags do setor no Instagram e os anúncios novos dos concorrentes (já recolhidos todas as manhãs).
  * O modelo só liga à marca tendências que existem nos dados; nunca inventa números.
  */
-import { apifyReady, instagramHashtagPosts, secondsLeft, tiktokRadar, tiktokTagVideos, type IgTagPost } from "./apify";
+import { apifyCanSpend, apifyOut, apifyReady, instagramHashtagPosts, secondsLeft, tiktokRadar, tiktokTagVideos, type IgTagPost } from "./apify";
 import { brandContext } from "./brand-context";
 import { keywordNets } from "./keyword-nets";
 import { structured, aiReady } from "./claude-run";
@@ -37,7 +37,7 @@ async function timed<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   return out;
 }
 
-export interface RadarInput { brand: Partial<Brand>; tags: string[]; kwTags?: string[]; keywords?: string[]; ads?: { pageName: string; body: string; started: string }[]; rising?: string[] }
+export interface RadarInput { brand: Partial<Brand>; tags: string[]; kwTags?: string[]; keywords?: string[]; prev?: RadarData | null; ads?: { pageName: string; body: string; started: string }[]; rising?: string[] }
 
 async function keepImages(brandId: string, tags: { tag: string; posts: IgTagPost[] }[]) {
   const jobs: Promise<void>[] = [];
@@ -49,24 +49,53 @@ async function keepImages(brandId: string, tags: { tag: string; posts: IgTagPost
   await Promise.all(jobs);
 }
 
-export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads = [], rising = [] }: RadarInput): Promise<RadarData> {
+/**
+ * Gastar crédito do Apify hoje? As fontes grátis (Google em alta, sugestões do YouTube e do Pinterest, leitura do modelo)
+ * atualizam-se todos os dias. TikTok, hashtags do Instagram e anúncios por palavra-chave são pagos: refazem-se todos os dias
+ * só com mais de metade do crédito do mês por gastar; senão uma vez por semana; sem crédito, fica a última recolha.
+ */
+export async function radarPaidToday(prev?: RadarData | null): Promise<boolean> {
+  if (!apifyReady || apifyOut()) return false;
+  const last = prev ? new Date(prev.paid_at ?? prev.fetched_at).getTime() : 0;
+  const age = Date.now() - (Number.isNaN(last) ? 0 : last);
+  if (age > 6.5 * 86400000) return apifyCanSpend(0);
+  if (age > 20 * 3600000) return apifyCanSpend(0.5);
+  return false;
+}
+
+/** Última recolha guardada da marca (para reaproveitar as partes pagas). */
+export async function lastRadar(brandId: string): Promise<RadarData | null> {
+  const { admin } = await import("./server");
+  const { data } = await admin().from("insights").select("data").eq("brand_id", brandId).eq("kind", "radar").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  return (data?.data as RadarData | undefined) ?? null;
+}
+
+export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads = [], rising = [], prev = null }: RadarInput): Promise<RadarData> {
   const country = (brand.country || "PT").toUpperCase();
   const errors: string[] = [];
+  const paid = await radarPaidToday(prev);
+  const sources: string[] = ["Google em alta"];
+  if (paid) sources.push("Apify (TikTok, Instagram, anúncios)");
+  else if (prev) sources.push(apifyOut() ? "TikTok e Instagram da última recolha (Apify sem crédito)" : "TikTok e Instagram da última recolha");
   // Cada fonte tem o seu limite de tempo: uma fonte lenta nunca deita abaixo a página inteira.
   const cap = Math.max(20_000, (Math.min(secondsLeft(), 280) - 80) * 1000);
   type KwVideos = NonNullable<RadarData["tiktok"]["keyword"]>;
   const [tk, now, ig, tkKw] = await Promise.all([
-    apifyReady ? timed(tiktokRadar(country), cap, { hashtags: [], sounds: [], creators: [], errors: ["TikTok: sem resposta a tempo, fica para a próxima recolha."] }) : Promise.resolve({ hashtags: [], sounds: [], creators: [], errors: ["Sem APIFY_TOKEN: TikTok por recolher."] }),
+    !paid && prev ? Promise.resolve({ hashtags: prev.tiktok.hashtags, sounds: prev.tiktok.sounds, creators: prev.tiktok.creators, errors: [] as string[] }) :
+    paid ? timed(tiktokRadar(country), cap, { hashtags: [], sounds: [], creators: [], errors: ["TikTok: sem resposta a tempo, fica para a próxima recolha."] }) : Promise.resolve({ hashtags: [], sounds: [], creators: [], errors: [apifyReady ? "TikTok: sem crédito do Apify, fica para quando houver." : "Sem APIFY_TOKEN: TikTok por recolher."] }),
     googleNow(country).catch((e) => { errors.push(`Google em alta: ${e instanceof Error ? e.message : "erro"}`); return [] as GoogleNow[]; }),
-    apifyReady && tags.length ? timed(instagramHashtagPosts(tags).catch((e) => { errors.push(`Instagram: ${e instanceof Error ? e.message : "erro"}`); return {} as Record<string, IgTagPost[]>; }), cap, {} as Record<string, IgTagPost[]>) : Promise.resolve({} as Record<string, IgTagPost[]>),
-    apifyReady && kwTags.length ? timed(tiktokTagVideos(kwTags).catch((e) => { errors.push(`TikTok por palavra-chave: ${e instanceof Error ? e.message : "erro"}`); return [] as KwVideos; }), cap, [] as KwVideos) : Promise.resolve([] as KwVideos),
+    !paid && prev ? Promise.resolve(null) :
+    paid && tags.length ? timed(instagramHashtagPosts(tags).catch((e) => { errors.push(`Instagram: ${e instanceof Error ? e.message : "erro"}`); return {} as Record<string, IgTagPost[]>; }), cap, {} as Record<string, IgTagPost[]>) : Promise.resolve({} as Record<string, IgTagPost[]>),
+    !paid && prev ? Promise.resolve(prev.tiktok.keyword ?? [] as KwVideos) :
+    paid && kwTags.length ? timed(tiktokTagVideos(kwTags).catch((e) => { errors.push(`TikTok por palavra-chave: ${e instanceof Error ? e.message : "erro"}`); return [] as KwVideos; }), cap, [] as KwVideos) : Promise.resolve([] as KwVideos),
   ]);
   errors.push(...tk.errors);
   // Palavras-chave da marca em cada rede (Instagram, TikTok, Facebook, Pinterest, YouTube).
-  const kn = keywords.length && secondsLeft() > 60 ? await keywordNets(keywords, country, Math.max(20_000, (Math.min(secondsLeft(), 280) - 60) * 1000), tkKw).catch(() => ({ nets: [], errors: [] })) : { nets: [], errors: [] };
+  const kn = keywords.length && secondsLeft() > 60 ? await keywordNets(keywords, country, Math.max(20_000, (Math.min(secondsLeft(), 280) - 60) * 1000), tkKw, { paid, prev: prev?.networks ?? [] }).catch(() => ({ nets: [], errors: [] })) : { nets: [], errors: [] };
   errors.push(...kn.errors);
-  const igTags = Object.entries(ig).map(([t, posts]) => summariseTag(t, posts)).filter((t) => t.posts.length);
-  if (brand.id && secondsLeft() > 40) await keepImages(brand.id, igTags).catch(() => undefined);
+  const igTags = ig === null ? (prev?.instagram.tags ?? []) : Object.entries(ig).map(([t, posts]) => summariseTag(t, posts)).filter((t) => t.posts.length);
+  if (ig !== null && brand.id && secondsLeft() > 40) await keepImages(brand.id, igTags).catch(() => undefined);
+  if (kn.nets.some((x) => x.youtube.length || x.pinterest.length)) sources.push("sugestões do YouTube e do Pinterest");
 
   let ideas: RadarIdea[] = [];
   const names = new Set<string>();
@@ -83,14 +112,14 @@ export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads 
   if (aiReady() && lines.length && secondsLeft() > 25) {
     const schema = { type: "object", additionalProperties: false, required: ["ideas"], properties: { ideas: { type: "array", items: { type: "object", additionalProperties: false, required: ["source", "trend", "why", "idea", "format"], properties: { source: { type: "string", enum: ["TikTok", "Google", "Instagram", "Anúncios"] }, trend: { type: "string" }, why: { type: "string" }, idea: { type: "string" }, format: { type: "string" } } } } } };
     const out = await timed(structured<{ ideas: RadarIdea[] }>(
-      `${brandContext(brand)}\n\nTENDÊNCIAS RECOLHIDAS ESTA SEMANA (${country})\n${lines.join("\n")}\n\n` +
+      `${brandContext(brand)}\n\nTENDÊNCIAS RECOLHIDAS (${country})\n${lines.join("\n")}\n\n` +
       "Escolhe no máximo 6 tendências desta lista que fazem sentido para esta marca e para o público dela (ignora as que não têm ligação: desporto, política ou celebridades sem relação com o setor). " +
       "Para cada uma: source e trend exatamente como na lista (o nome tal e qual), why numa frase com a ligação à marca (sem números que não estejam na lista), idea com a publicação concreta numa frase, na voz da marca e sem travessões, format (Reel, Carrossel, Imagem ou Stories). Se nenhuma fizer sentido, devolve a lista vazia.",
       schema,
     ).catch((e) => { errors.push(`Leitura: ${e instanceof Error ? e.message : "erro"}`); return { ideas: [] as RadarIdea[] }; }), (Math.min(secondsLeft(), 280) - 15) * 1000, { ideas: [] as RadarIdea[] });
     ideas = out.ideas.filter((i) => names.has(i.trend.toLowerCase())).slice(0, 6);
   }
-  return { country, fetched_at: new Date().toISOString(), tiktok: { hashtags: tk.hashtags, sounds: tk.sounds, creators: tk.creators, keyword: tkKw }, google: { now }, instagram: { tags: igTags }, networks: kn.nets, ideas, errors };
+  return { country, fetched_at: new Date().toISOString(), tiktok: { hashtags: tk.hashtags, sounds: tk.sounds, creators: tk.creators, keyword: tkKw }, google: { now }, instagram: { tags: igTags }, networks: kn.nets, ideas, errors, paid_at: paid ? new Date().toISOString() : prev?.paid_at ?? prev?.fetched_at, sources };
 }
 
 /** Recolha no servidor (cron da manhã): lê as hashtags, os anúncios e as pesquisas a subir já guardados e grava insights kind = 'radar'. */
@@ -113,6 +142,7 @@ export async function radarForBrand(brandId: string): Promise<void> {
     keywords: activeKw(brand as Brand, ["nucleo"], 6),
     ads: newAds(adList, (brand as Brand).name),
     rising: (t.trends ?? []).flatMap((x) => x.rising.map((r) => r.query)).slice(0, 10),
+    prev: await lastRadar(brandId),
   });
   await sb.from("insights").insert({ id: crypto.randomUUID(), brand_id: brandId, kind: "radar", data, sources: [], created_at: data.fetched_at });
 }

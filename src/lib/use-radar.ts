@@ -9,11 +9,11 @@ import { activeKw } from "./keywords-shared";
 import type { MetaAd } from "@/components/paid-media";
 
 /** Dias até as tendências se refazerem sozinhas. */
-export const RADAR_EVERY = 7;
+export const RADAR_EVERY = 1;
 
 /**
  * Tendências da marca: o último registo (insights kind = 'radar') e os anúncios novos dos concorrentes.
- * Sem registo ou com mais de 7 dias, recolhe sozinho (uma vez por sessão). O cron das 7h00 também as refaz.
+ * Sem registo ou com mais de 20 horas, recolhe sozinho (uma vez por sessão). O cron das 7h00 também as refaz.
  */
 export function useRadar(brand: Brand) {
   const { db, upsert } = useStore();
@@ -25,7 +25,7 @@ export function useRadar(brand: Brand) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const kwAt = (brand.strat as { keywords?: { at?: string } } | undefined)?.keywords?.at ?? "";
-  const stale = !saved || Date.now() - new Date(saved.created_at).getTime() > RADAR_EVERY * 86400000 || (!!kwAt && kwAt > saved.created_at);
+  const stale = !saved || Date.now() - new Date(saved.created_at).getTime() > RADAR_EVERY * 20 * 3600000 || (!!kwAt && kwAt > saved.created_at);
 
   useEffect(() => {
     const flag = `smd-radar-${brand.id}-${kwAt}`;

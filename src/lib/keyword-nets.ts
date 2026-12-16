@@ -41,15 +41,16 @@ async function pinSuggest(q: string, cc: string): Promise<string[]> {
   } catch { return []; }
 }
 
-export async function keywordNets(keywords: string[], country: string, budgetMs: number, tiktok: { tag: string; videos: { views: number | null; url: string }[] }[] = []): Promise<{ nets: KwNet[]; errors: string[] }> {
+export async function keywordNets(keywords: string[], country: string, budgetMs: number, tiktok: { tag: string; videos: { views: number | null; url: string }[] }[] = [], opts: { paid?: boolean; prev?: KwNet[] } = {}): Promise<{ nets: KwNet[]; errors: string[] }> {
   const kws = keywords.slice(0, 6);
   if (!kws.length) return { nets: [], errors: [] };
   const cc = (country || "PT").toLowerCase();
   const errors: string[] = [];
   const tags = kws.map(asTag);
+  const paid = opts.paid ?? apifyReady;
   const [ig, fb, yt, pin] = await Promise.all([
-    apifyReady ? timed(instagramTagStats(tags).catch((e) => { errors.push(`Instagram (hashtags): ${e instanceof Error ? e.message : "erro"}`); return []; }), budgetMs, []) : Promise.resolve([]),
-    apifyReady ? Promise.all(kws.slice(0, 4).map((k) => timed(metaAds("", `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${cc.toUpperCase()}&q=${encodeURIComponent(k)}&search_type=keyword_unordered`, true, 10), Math.min(budgetMs, 95_000), null))) : Promise.resolve(kws.map(() => null)),
+    paid ? timed(instagramTagStats(tags).catch((e) => { errors.push(`Instagram (hashtags): ${e instanceof Error ? e.message : "erro"}`); return []; }), budgetMs, []) : Promise.resolve([]),
+    paid ? Promise.all(kws.slice(0, 4).map((k) => timed(metaAds("", `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${cc.toUpperCase()}&q=${encodeURIComponent(k)}&search_type=keyword_unordered`, true, 10), Math.min(budgetMs, 95_000), null))) : Promise.resolve(kws.map(() => null)),
     Promise.all(kws.map((k) => ytSuggest(k, cc))),
     Promise.all(kws.map((k) => pinSuggest(k, cc))),
   ]);
@@ -59,11 +60,12 @@ export async function keywordNets(keywords: string[], country: string, budgetMs:
     const g = ig.find((x) => x.tag === tag);
     const t = tiktok.find((x) => x.tag === tag);
     const ads = fb[i];
+    const old = opts.prev?.find((x) => x.k === k);
     return {
       k, tag,
-      instagram: g ? { posts: g.posts, related: g.related.map((r) => r.tag).filter((r) => r !== tag).slice(0, 6), url: `https://www.instagram.com/explore/tags/${tag}/` } : undefined,
-      tiktok: t ? { videos: t.videos.length, topViews: t.videos[0]?.views ?? null, url: `https://www.tiktok.com/tag/${tag}` } : undefined,
-      facebook: ads ? { ads: ads.length, capped: ads.length >= 10, pages: [...new Set(ads.map((a) => a.pageName).filter(Boolean))].slice(0, 4), url: `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${cc.toUpperCase()}&q=${encodeURIComponent(k)}&search_type=keyword_unordered` } : undefined,
+      instagram: !paid && old?.instagram ? old.instagram : g ? { posts: g.posts, related: g.related.map((r) => r.tag).filter((r) => r !== tag).slice(0, 6), url: `https://www.instagram.com/explore/tags/${tag}/` } : undefined,
+      tiktok: !t && old?.tiktok ? old.tiktok : t ? { videos: t.videos.length, topViews: t.videos[0]?.views ?? null, url: `https://www.tiktok.com/tag/${tag}` } : undefined,
+      facebook: !paid && old?.facebook ? old.facebook : ads ? { ads: ads.length, capped: ads.length >= 10, pages: [...new Set(ads.map((a) => a.pageName).filter(Boolean))].slice(0, 4), url: `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${cc.toUpperCase()}&q=${encodeURIComponent(k)}&search_type=keyword_unordered` } : undefined,
       pinterest: pin[i], youtube: yt[i],
     };
   });

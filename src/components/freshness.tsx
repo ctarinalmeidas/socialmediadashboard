@@ -4,6 +4,7 @@ import { RefreshCw } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
 import type { Brand } from "@/lib/types";
+import { sourcesLine, useSources } from "./sources-status";
 
 type Refresh = { at: string; posts: number; ads: number; comments: number; errors: string[] };
 
@@ -20,6 +21,8 @@ export function Freshness({ brand, button = true }: { brand: Brand; button?: boo
   const { toast } = useStore();
   const last = useLastRefresh(brand.id);
   const [busy, setBusy] = useState(false);
+  const src = useSources();
+  const line = src ? sourcesLine(src) : null;
   const old = !last || Date.now() - Date.parse(last) > 36 * 3600000;
   const run = async () => {
     if (!isLive) { toast("A atualização precisa da versão ligada, com a chave gratuita do Apify."); return; }
@@ -33,7 +36,7 @@ export function Freshness({ brand, button = true }: { brand: Brand; button?: boo
   return (
     <div className={`freshness ${old ? "old" : ""}`} role="status">
       <i aria-hidden />
-      <span>{last ? `Dados públicos atualizados a ${new Date(last).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" })}` : "Dados públicos ainda não recolhidos"}. Atualização automática todos os dias às 6h00.</span>
+      <span>{last ? `Dados públicos atualizados a ${new Date(last).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" })}` : "Dados públicos ainda não recolhidos"}. Atualização automática todos os dias às 6h00.{line ? <> <span className={line.warn ? "late-ink" : ""}>{line.text}</span></> : null}</span>
       <span className="spacer" />
       {button && <button className="btn sm primary" onClick={run} disabled={busy}><RefreshCw className={busy ? "spin" : ""} /> {busy ? "A atualizar, pode demorar até 4 minutos…" : "Atualizar dados"}</button>}
     </div>
