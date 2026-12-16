@@ -177,7 +177,7 @@ export async function tiktokTrends(country: string): Promise<TrendRow[]> {
   const out: TrendRow[] = [];
   for (const trendType of ["hashtag", "sound"] as const) {
     try {
-      const items = await runActor(ACTORS.trends, { trendType, countryCode: (country || "PT").toUpperCase(), period: "7", maxResults: 20 }, 120);
+      const items = await runActor(ACTORS.trends, { trendType, countryCode: (country || "PT").toUpperCase(), period: 7, maxResults: 20 }, 120);
       for (const it of items) {
         const name = s(it.name || it.hashtagName || it.title);
         if (!name) continue;

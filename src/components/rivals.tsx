@@ -6,6 +6,7 @@
  * Os temas e o tom refazem-se sozinhos quando entram publicações novas que ainda não foram lidas.
  */
 import { useEffect, useMemo, useState } from "react";
+import { isShown } from "@/lib/handles";
 import { ExternalLink, Lightbulb } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
@@ -68,7 +69,7 @@ function useKeepReadings(brand: Brand, accounts: Competitor[], posts: Competitor
   useEffect(() => {
     if (!voice.data || (st.voiceAt && voice.at && voice.at <= st.voiceAt)) return;
     const ids = new Map(accounts.map((c) => [c.id, c]));
-    const fresh = voice.data.accounts.filter((a) => ids.has(a.id) && a.axes.length === 4).map((a) => ({ id: a.id, name: ids.get(a.id)!.name, kind: ids.get(a.id)!.kind, axes: a.axes.map((x) => Math.max(0, Math.min(100, Math.round(x)))) }));
+    const fresh = voice.data.accounts.filter((a) => ids.has(a.id) && a.axes.length === 4).map((a) => ({ id: a.id, name: ids.get(a.id)!.name, kind: (ids.get(a.id)!.kind === "marca" ? "marca" : "concorrente") as "marca" | "concorrente", axes: a.axes.map((x) => Math.max(0, Math.min(100, Math.round(x)))) }));
     if (!fresh.length) return;
     const keep = (st.voice?.measured ?? []).filter((m) => !fresh.some((f) => f.id === m.id));
     saveStrat(brand, save, { voice: { target: st.voice?.target ?? [], ...st.voice, measured: [...keep, ...fresh] }, voiceAt: new Date().toISOString() });
@@ -94,7 +95,7 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
     if (q.get("conta")) setWho(q.get("conta")!);
     if (q.get("publicacao")) setDetail(q.get("publicacao")!);
   }, []);
-  const accounts = useMemo(() => db.competitors.filter((c) => c.brand_id === brand.id).sort((a, b) => (a.kind === "marca" ? -1 : b.kind === "marca" ? 1 : a.name.localeCompare(b.name))), [db.competitors, brand.id]);
+  const accounts = useMemo(() => db.competitors.filter((c) => c.brand_id === brand.id && isShown(c)).sort((a, b) => (a.kind === "marca" ? -1 : b.kind === "marca" ? 1 : a.name.localeCompare(b.name))), [db.competitors, brand.id]);
   const all = useMemo(() => db.competitor_posts.filter((p) => p.brand_id === brand.id), [db.competitor_posts, brand.id]);
   const busy = useKeepReadings(brand, accounts, all);
   const st = stratOf(brand);

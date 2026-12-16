@@ -8,11 +8,11 @@ import { PlatformIcon } from "./platform-icon";
 import { fmt } from "@/lib/metrics";
 import { relTime, uid } from "@/lib/format";
 import { isLive, LIVE_HINT, postApi } from "@/lib/api-client";
-import { fbUrl, igHandle, ttHandle } from "@/lib/handles";
+import { fbUrl, igHandle, isRival, ttHandle } from "@/lib/handles";
 import { scorePosts } from "@/lib/outliers";
 import { emptyJourney } from "@/lib/seed";
 import { stratOf } from "@/lib/strategy";
-import { whyWithEvidence } from "@/lib/rivals-client";
+import { discoverRivals, whyWithEvidence } from "@/lib/rivals-client";
 import type { Brand, Competitor, JourneyStage, Persona, PillarDetail, VoiceTrait } from "@/lib/types";
 
 type P = { brand: Brand; save: (b: Brand) => void };
@@ -212,7 +212,8 @@ type Proposed = { name: string; instagram: string; tiktok: string; facebook: str
 
 export function CompetitorsSection({ brand }: { brand: Brand }) {
   const { db, upsert, remove, toast } = useStore();
-  const list = db.competitors.filter((c) => c.brand_id === brand.id && c.kind !== "marca");
+  const list = db.competitors.filter((c) => c.brand_id === brand.id && isRival(c));
+  const pending = db.competitors.filter((c) => c.brand_id === brand.id && c.kind !== "marca" && !isRival(c) && c.kind !== "excluido");
   const [filter, setFilter] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [finding, setFinding] = useState(false);
@@ -253,14 +254,16 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
     if (!f.name.trim() && !f.instagram.trim() && !f.tiktok.trim()) return;
     save(f);
     setF({ name: "", instagram: "", tiktok: "", facebook: "" });
+    setTimeout(() => sync(true), 300);
   };
   const discover = async () => {
     if (!isLive) { toast(LIVE_HINT); return; }
     setFinding(true);
     try {
-      const j = await postApi<{ competitors: Proposed[] }>("/api/discover", { brand, exclude: list.map((c) => c.name) });
-      setFound(j.competitors);
-      setPick(new Set(j.competitors.map((_, i) => i)));
+      const all = db.competitors.filter((c) => c.brand_id === brand.id && c.kind !== "marca");
+      const rivals = await discoverRivals(brand, [...all.map((c) => c.name.toLowerCase()), ...all.map((c) => c.instagram).filter(Boolean)]) as Proposed[];
+      setFound(rivals);
+      setPick(new Set(rivals.map((_, i) => i)));
     } catch (e) { toast(e instanceof Error ? e.message : "Não foi possível pesquisar."); }
     finally { setFinding(false); }
   };
@@ -303,6 +306,7 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
         </div>
       )}
 
+      {pending.length > 0 && <p className="tiny muted" style={{ margin: 0 }}>{pending.length === 1 ? `${pending[0].name} não aparece` : `${pending.length} concorrentes não aparecem`} enquanto não houver redes confirmadas no país da marca. A procura repete-se sozinha.</p>}
       <div className="grid comp-grid">
         <div className="col" style={{ gap: 12 }}>
           {list.map((c) => (

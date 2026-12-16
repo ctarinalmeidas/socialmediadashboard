@@ -15,6 +15,7 @@ import { tagInteractions, type RadarIdea, type RadarData } from "@/lib/radar-sha
 import type { Brand } from "@/lib/types";
 import { PlatformIcon } from "./platform-icon";
 import { Media, Seg } from "./ui";
+import { Trends } from "./estrategia/trends";
 
 const fmt = (v: number | null | undefined) => {
   if (v == null) return "";
@@ -69,6 +70,7 @@ function Status({ busy, err, data }: { busy: boolean; err: string; data?: RadarD
 
 /** Página Tendências. */
 export function RadarPage({ brand }: { brand: Brand }) {
+  const { upsert } = useStore();
   const { data, ads, trends, busy, err } = useRadar(brand);
   const [tk, setTk] = useState<"hashtag" | "som" | "criador">("hashtag");
   const [tagSel, setTagSel] = useState("");
@@ -80,6 +82,9 @@ export function RadarPage({ brand }: { brand: Brand }) {
 
   return (
     <div className="rd">
+      {/* Google Trends: interesse ao longo de 12 meses da marca e dos termos do setor em Portugal, regiões, mais pesquisadas e a subir;
+          sugestões do Google e do YouTube. Fica no topo porque não depende da recolha semanal das redes. */}
+      <Trends brand={brand} save={(b) => upsert("brands", b)} />
       <Status busy={busy} err={err} data={data} />
 
       {data && (
@@ -155,7 +160,7 @@ export function RadarPage({ brand }: { brand: Brand }) {
               ) : <p className="tiny faint">O Google não devolveu pesquisas em alta.</p>}
               {rising.length > 0 && (
                 <>
-                  <div className="ov-h" style={{ marginTop: 6 }}><h3 className="rd-sub">Pesquisas do setor a subir</h3><span className="ov-meta">Google Trends, 12 meses</span><span className="spacer" /><Link href="/estrategia?passo=auditoria" className="ov-link">Ver gráfico</Link></div>
+                  <div className="ov-h" style={{ marginTop: 6 }}><h3 className="rd-sub">Pesquisas do setor a subir</h3><span className="ov-meta">Google Trends, 12 meses</span></div>
                   <ul className="rd-chips">{rising.map((r) => (
                     <li key={`${r.term}-${r.query}`}><button className="rd-chip" onClick={() => save(`Responder à pesquisa: ${r.query}`, `Pesquisa a subir no Google Trends (${r.term}, ${/^\d+$/.test(r.value) ? `+${r.value}%` : r.value}).`)} title="Guardar como ideia"><span>{r.query}</span><b>{/^\d+$/.test(r.value) ? `+${r.value}%` : r.value}</b><Bookmark size={12} aria-hidden /></button></li>
                   ))}</ul>

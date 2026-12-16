@@ -28,6 +28,13 @@ export async function googleNow(country: string): Promise<GoogleNow[]> {
   })).filter((x) => x.title);
 }
 
+async function timed<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const out = await Promise.race([p.catch(() => fallback), new Promise<T>((r) => { t = setTimeout(() => r(fallback), Math.max(0, ms)); })]);
+  if (t) clearTimeout(t);
+  return out;
+}
+
 export interface RadarInput { brand: Partial<Brand>; tags: string[]; ads?: { pageName: string; body: string; started: string }[]; rising?: string[] }
 
 async function keepImages(brandId: string, tags: { tag: string; posts: IgTagPost[] }[]) {
@@ -43,10 +50,12 @@ async function keepImages(brandId: string, tags: { tag: string; posts: IgTagPost
 export async function buildRadar({ brand, tags, ads = [], rising = [] }: RadarInput): Promise<RadarData> {
   const country = (brand.country || "PT").toUpperCase();
   const errors: string[] = [];
+  // Cada fonte tem o seu limite de tempo: uma fonte lenta nunca deita abaixo a página inteira.
+  const cap = Math.max(20_000, (Math.min(secondsLeft(), 280) - 80) * 1000);
   const [tk, now, ig] = await Promise.all([
-    apifyReady ? tiktokRadar(country) : Promise.resolve({ hashtags: [], sounds: [], creators: [], errors: ["Sem APIFY_TOKEN: TikTok por recolher."] }),
+    apifyReady ? timed(tiktokRadar(country), cap, { hashtags: [], sounds: [], creators: [], errors: ["TikTok: sem resposta a tempo, fica para a próxima recolha."] }) : Promise.resolve({ hashtags: [], sounds: [], creators: [], errors: ["Sem APIFY_TOKEN: TikTok por recolher."] }),
     googleNow(country).catch((e) => { errors.push(`Google em alta: ${e instanceof Error ? e.message : "erro"}`); return [] as GoogleNow[]; }),
-    apifyReady && tags.length ? instagramHashtagPosts(tags).catch((e) => { errors.push(`Instagram: ${e instanceof Error ? e.message : "erro"}`); return {} as Record<string, IgTagPost[]>; }) : Promise.resolve({} as Record<string, IgTagPost[]>),
+    apifyReady && tags.length ? timed(instagramHashtagPosts(tags).catch((e) => { errors.push(`Instagram: ${e instanceof Error ? e.message : "erro"}`); return {} as Record<string, IgTagPost[]>; }), cap, {} as Record<string, IgTagPost[]>) : Promise.resolve({} as Record<string, IgTagPost[]>),
   ]);
   errors.push(...tk.errors);
   const igTags = Object.entries(ig).map(([t, posts]) => summariseTag(t, posts)).filter((t) => t.posts.length);
@@ -63,14 +72,14 @@ export async function buildRadar({ brand, tags, ads = [], rising = [] }: RadarIn
   igTags.forEach((t) => add("Instagram", `#${t.tag}`, ` · ${t.posts.length} publicações de topo${t.related.length ? ` · usadas com ${t.related.slice(0, 4).map((r) => `#${r.tag}`).join(", ")}` : ""}`));
   ads.slice(0, 10).forEach((a) => add("Anúncios", a.pageName, ` · anúncio novo de ${a.started}: "${a.body.slice(0, 120).replace(/\s+/g, " ")}"`));
 
-  if (aiReady() && lines.length) {
+  if (aiReady() && lines.length && secondsLeft() > 25) {
     const schema = { type: "object", additionalProperties: false, required: ["ideas"], properties: { ideas: { type: "array", items: { type: "object", additionalProperties: false, required: ["source", "trend", "why", "idea", "format"], properties: { source: { type: "string", enum: ["TikTok", "Google", "Instagram", "Anúncios"] }, trend: { type: "string" }, why: { type: "string" }, idea: { type: "string" }, format: { type: "string" } } } } } };
-    const out = await structured<{ ideas: RadarIdea[] }>(
+    const out = await timed(structured<{ ideas: RadarIdea[] }>(
       `${brandContext(brand)}\n\nTENDÊNCIAS RECOLHIDAS ESTA SEMANA (${country})\n${lines.join("\n")}\n\n` +
       "Escolhe no máximo 6 tendências desta lista que fazem sentido para esta marca e para o público dela (ignora as que não têm ligação: desporto, política ou celebridades sem relação com o setor). " +
       "Para cada uma: source e trend exatamente como na lista (o nome tal e qual), why numa frase com a ligação à marca (sem números que não estejam na lista), idea com a publicação concreta numa frase, na voz da marca e sem travessões, format (Reel, Carrossel, Imagem ou Stories). Se nenhuma fizer sentido, devolve a lista vazia.",
       schema,
-    ).catch((e) => { errors.push(`Leitura: ${e instanceof Error ? e.message : "erro"}`); return { ideas: [] }; });
+    ).catch((e) => { errors.push(`Leitura: ${e instanceof Error ? e.message : "erro"}`); return { ideas: [] as RadarIdea[] }; }), (Math.min(secondsLeft(), 280) - 15) * 1000, { ideas: [] as RadarIdea[] });
     ideas = out.ideas.filter((i) => names.has(i.trend.toLowerCase())).slice(0, 6);
   }
   return { country, fetched_at: new Date().toISOString(), tiktok: { hashtags: tk.hashtags, sounds: tk.sounds, creators: tk.creators }, google: { now }, instagram: { tags: igTags }, ideas, errors };

@@ -50,7 +50,7 @@ export function Voz({ brand, save, after }: StepProps) {
   useEffect(() => {
     if (!t.data || (st.voiceAt && t.at && t.at <= st.voiceAt)) return;
     const ids = new Map(accounts.map((c) => [c.id, c]));
-    const measured = t.data.accounts.filter((a) => ids.has(a.id) && a.axes.length === 4).map((a) => ({ id: a.id, name: ids.get(a.id)!.name, kind: ids.get(a.id)!.kind, axes: a.axes.map((x) => Math.max(0, Math.min(100, Math.round(x)))) }));
+    const measured = t.data.accounts.filter((a) => ids.has(a.id) && a.axes.length === 4).map((a) => ({ id: a.id, name: ids.get(a.id)!.name, kind: (ids.get(a.id)!.kind === "marca" ? "marca" : "concorrente") as "marca" | "concorrente", axes: a.axes.map((x) => Math.max(0, Math.min(100, Math.round(x)))) }));
     if (measured.length) saveStrat(brand, save, { voice: { ...v, measured }, voiceAt: new Date().toISOString() });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t.data, t.at]);

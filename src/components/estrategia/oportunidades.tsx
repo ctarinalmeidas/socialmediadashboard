@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isRival } from "@/lib/handles";
 import { isLive } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import { Check, ExternalLink, FileText, Lightbulb, X } from "lucide-react";
@@ -68,7 +69,7 @@ export function Oportunidades({ brand, save }: StepProps) {
   const [view, setView] = useState<"abertas" | "feita" | "descartada">("abertas");
   const [type, setType] = useState("");
   const [pot, setPot] = useState("");
-  const rivals = db.competitors.filter((c) => c.brand_id === brand.id && c.kind !== "marca").map((c) => c.name).join(", ");
+  const rivals = db.competitors.filter((c) => c.brand_id === brand.id && isRival(c)).map((c) => c.name).join(", ");
 
   const run = async () => {
     const r = await t.run({ brand, evidence: ev.text, rivals });

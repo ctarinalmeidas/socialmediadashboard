@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { isRival } from "@/lib/handles";
 import { Check } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { stratOf } from "@/lib/strategy";
@@ -12,7 +13,7 @@ type Item = { label: string; ok: boolean; href: string };
 export function readiness(brand: Brand, db: ReturnType<typeof useStore>["db"]): Item[] {
   const st = stratOf(brand);
   const l = brand.links ?? {};
-  const rivals = db.competitors.filter((c) => c.brand_id === brand.id && c.kind !== "marca");
+  const rivals = db.competitors.filter((c) => c.brand_id === brand.id && isRival(c));
   const own = db.competitors.find((c) => c.brand_id === brand.id && c.kind === "marca");
   const ownPosts = own ? db.competitor_posts.some((p) => p.competitor_id === own.id) : false;
   return [

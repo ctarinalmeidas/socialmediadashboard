@@ -6,7 +6,7 @@ import { useStore } from "@/lib/store";
 import { Media, Seg, StatusChip } from "@/components/ui";
 import { FormatIcon, PlatformIcon } from "@/components/platform-icon";
 import { addDays, dayMonth, daysUntil, monthName, parseDate, today, toISODate, uid, weekLabel, weekStart, weekday } from "@/lib/format";
-import { coverOf } from "@/lib/posts";
+import { baseNet, coverOf, variantOf } from "@/lib/posts";
 import { emptyPost } from "@/lib/seed";
 import type { Approval, Post } from "@/lib/types";
 import { useRemindClient, useSendForApproval, useTeamDecide } from "@/lib/send-approval";
@@ -220,7 +220,7 @@ export default function CalendarPage() {
               </td>
               <td>
                 <div className="row" style={{ alignItems: "flex-start", gap: 16 }}>
-                  <Media url={cover?.url} kind={cover?.kind} seed={p.id} className="thumb" />
+                  <Media url={cover?.url} kind={cover?.kind} seed={p.id} className={`thumb${thumbTall(p) ? " tall" : ""}`} style={thumbStyle(p)} />
                   <div className="col" style={{ gap: 8 }}>
                     <div className="post-title">{p.title || "Sem título"}</div>
                     <div className="row wrap" style={{ gap: 6 }}>
@@ -364,3 +364,12 @@ function BatchSend({ posts, send, onDone }: { posts: Post[]; send: (l: Post[], b
     </section>
   );
 }
+
+/** Proporção real da publicação (a da rede base: 4:5 num carrossel do Instagram, 1:1 no Facebook, 9:16 em reels e stories). */
+function thumbRatio(p: Post): [number, number] {
+  const [w, h] = variantOf(p, baseNet(p)).ratio.split(":").map(Number);
+  return w && h ? [w, h] : [4, 5];
+}
+const thumbStyle = (p: Post): React.CSSProperties => { const [w, h] = thumbRatio(p); return { aspectRatio: `${w} / ${h}` }; };
+/** Verticais altas (9:16, 2:3) ficam mais estreitas para a linha não crescer demasiado. */
+const thumbTall = (p: Post) => { const [w, h] = thumbRatio(p); return w / h < 0.75; };
