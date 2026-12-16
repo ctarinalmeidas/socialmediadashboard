@@ -47,7 +47,7 @@ export async function discoverRivals(brand: Brand, exclude: string[], want = RIV
     onStep?.("confirmar", round);
     // Duas levas de 20 em paralelo (cada uma abre os perfis públicos com o país)
     const batches = [cands.slice(0, 20), cands.slice(20, 40)].filter((b) => b.length);
-    const verified = await Promise.all(batches.map((b) => postApi<{ checked: Checked[] }>("/api/discover", { phase: "verify", brand, candidates: b }).catch(() => ({ checked: [] as Checked[] }))));
+    const verified = await Promise.all(batches.map((b) => postApi<{ checked: Checked[] }>("/api/discover", { phase: "verify", brand, plan, candidates: b }).catch(() => ({ checked: [] as Checked[] }))));
     const checked = verified.flatMap((v) => v.checked);
     if (!checked.length) continue;
     onStep?.("avaliar", round);

@@ -119,6 +119,20 @@ export async function tiktok(handles: string[]): Promise<{ profiles: Profile[]; 
   return { profiles: [...profiles.values()], posts };
 }
 
+/** TikTok por hashtag das palavras-chave da marca: os vídeos com mais visualizações de cada hashtag (dados públicos). */
+export async function tiktokTagVideos(tags: string[], perTag = 8): Promise<{ tag: string; videos: { url: string; caption: string; author: string; cover: string; views: number | null; likes: number | null; date: string }[] }[]> {
+  if (!tags.length) return [];
+  const items = await runActor(ACTORS.tiktok, { hashtags: tags, resultsPerPage: perTag, shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadSubtitles: false, shouldDownloadSlideshowImages: false }, 150);
+  const by = new Map<string, { url: string; caption: string; author: string; cover: string; views: number | null; likes: number | null; date: string }[]>();
+  for (const it of items) {
+    const text = s(it.text);
+    const tag = tags.find((t) => s(it.input).toLowerCase() === t || text.toLowerCase().includes(`#${t}`)) ?? s(it.input).toLowerCase();
+    if (!tag || !s(it.webVideoUrl)) continue;
+    by.set(tag, [...(by.get(tag) ?? []), { url: s(it.webVideoUrl), caption: text, author: s(get(it, "authorMeta.name")), cover: s(get(it, "videoMeta.coverUrl")), views: n(it.playCount), likes: n(it.diggCount), date: s(it.createTimeISO) }]);
+  }
+  return tags.map((tag) => ({ tag, videos: (by.get(tag) ?? []).sort((a, b) => (b.views ?? 0) - (a.views ?? 0)).slice(0, perTag) })).filter((x) => x.videos.length);
+}
+
 /** Facebook: últimas publicações de cada página. `handle` fica com o URL tal como foi pedido (inputUrl), para ligar à conta certa. */
 export async function facebook(urls: string[], limit = 15): Promise<{ posts: (Omit<CompetitorPost, "competitor_id" | "brand_id" | "fetched_at">)[] }> {
   if (!urls.length) return { posts: [] };

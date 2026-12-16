@@ -219,6 +219,8 @@ export interface StrategyState {
   handled?: Record<string, "apply" | "test" | "skip">;
   /** Oportunidades de conteúdo já tratadas: concluída ou descartada (as restantes estão abertas). */
   opps?: Record<string, "feita" | "descartada">;
+  /** Palavras-chave específicas do nicho, da auditoria inicial (`keywords-shared.ts`). */
+  keywords?: import("./keywords-shared").BrandKeywords;
   /** Propostas da leitura da manhã (Visão geral): aplicada ao plano ou continuar como está. Chave = título. */
   proposals?: Record<string, "aplicada" | "continuar">;
 }

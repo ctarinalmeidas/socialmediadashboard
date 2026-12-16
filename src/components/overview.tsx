@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import { keywordsOf } from "@/lib/keywords-shared";
+import { refreshKeywords } from "@/lib/use-keywords";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, Bookmark, BookmarkCheck, Lightbulb, Plus, Trash2 } from "lucide-react";
@@ -236,8 +238,10 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
     setFinding(true);
     (async () => {
       // Revê os que existem (país e redes) e procura até haver 6 concorrentes do país da marca com redes confirmadas.
-      await findAndTrackRivals(brand, db.competitors, upsert, st.rivalsRemoved ?? []).catch(() => 0);
-      upsert("brands", { ...brand, strat: { ...st, rivalsAt: new Date().toISOString() } });
+      // Sem palavras-chave, extrai-as primeiro: a procura de concorrentes parte do núcleo.
+      const b = keywordsOf(brand).length ? brand : await refreshKeywords(brand, (x) => upsert("brands", x)).catch(() => brand);
+      await findAndTrackRivals(b, db.competitors, upsert, st.rivalsRemoved ?? []).catch(() => 0);
+      upsert("brands", { ...b, strat: { ...stratOf(b), rivalsAt: new Date().toISOString() } });
       await postApi("/api/competitors/sync", { brand_id: brand.id }).catch(() => undefined);
     })().finally(() => setFinding(false));
   }, [brand, status, finding, db.competitors, upsert]);

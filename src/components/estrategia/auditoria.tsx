@@ -18,6 +18,7 @@ import { Voz } from "./voz";
 import { Pilares } from "./pilares";
 import { igHandle, ttHandle, fbUrl, isRival } from "@/lib/handles";
 import { fetchBrandAssets } from "../brand-assets";
+import { refreshKeywords } from "@/lib/use-keywords";
 import Link from "next/link";
 import { NeedData, Quote, Score, found, sourceLabel, n1, saveStrat, x1, type StepId, type StepProps } from "./shared";
 
@@ -120,9 +121,10 @@ export function Auditoria({ brand, save, go }: StepProps) {
   // Auditoria completa: corre sozinha quando a marca é criada (?auto=1) e reúne tudo de uma vez:
   // concorrentes, publicações (marca e concorrentes), imagens, comentários, diagnóstico, temas,
   // público, tom de voz, pilares, tendências e a ficha proposta. Cada etapa da Estratégia abre já com o resultado.
-  type AutoStep = "concorrentes" | "posts" | "imagens" | "comentarios" | "auditoria" | "ficha" | "temas" | "publico" | "voz" | "pilares" | "tendencias";
+  type AutoStep = "palavras" | "concorrentes" | "posts" | "imagens" | "comentarios" | "auditoria" | "ficha" | "temas" | "publico" | "voz" | "pilares" | "tendencias";
   const AUTO_STEPS: [AutoStep, string][] = [
-    ["concorrentes", "Concorrentes diretos no mesmo país"],
+    ["palavras", "Palavras-chave do nicho, do site e das redes"],
+    ["concorrentes", "Concorrentes diretos no mesmo país, com as palavras-chave em comum"],
     ["posts", "Publicações públicas da marca e dos concorrentes (Instagram e Facebook)"],
     ["imagens", "Logótipo, ícone, favicon e imagens"],
     ["comentarios", "Comentários das últimas publicações"],
@@ -142,6 +144,10 @@ export function Auditoria({ brand, save, go }: StepProps) {
     if (!isLive) { toast(LIVE_HINT); return; }
     const start = new Date().toISOString();
     setProg({});
+    setDeep({ start, phase: "palavras" });
+    // 0. Palavras-chave específicas do nicho (site e redes da marca + procura no Google): base dos concorrentes e das tendências.
+    mark("palavras", "on");
+    const brandK = await refreshKeywords(brand, save).then((b) => { mark("palavras", "ok"); return b; }, () => { mark("palavras", "erro"); return brand; });
     setDeep({ start, phase: "concorrentes" });
     // 1. Concorrentes (quando ainda não há nenhum com redes para comparar): os propostos passam a ser acompanhados e podem ser retirados em Concorrentes.
     // Os que já existem ficam; só se juntam contas novas.
@@ -149,8 +155,8 @@ export function Auditoria({ brand, save, go }: StepProps) {
     // Procura nas redes: sugeridas pelo Instagram, pesquisa do Instagram, Google e Meta Ad Library, cada conta confirmada.
     // Acrescenta até haver 6 concorrentes com redes; os retirados pela equipa não voltam.
     try {
-      await findAndTrackRivals(brand, db.competitors, upsert, st.rivalsRemoved ?? []);
-      saveStrat(brand, save, { rivalsAt: new Date().toISOString() });
+      await findAndTrackRivals(brandK, db.competitors, upsert, st.rivalsRemoved ?? []);
+      saveStrat(brandK, save, { rivalsAt: new Date().toISOString() });
       mark("concorrentes", "ok");
     } catch { mark("concorrentes", "erro"); }
     // 2. Publicações em profundidade (até 50 por conta no Instagram, 30 no Facebook da marca).

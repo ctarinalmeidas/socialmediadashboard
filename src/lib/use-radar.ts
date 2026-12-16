@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useStore } from "./store";
 import { isLive, postApi } from "./api-client";
 import { uid } from "./format";
-import { newAds, radarTags, type RadarData } from "./radar-shared";
+import { newAds, radarTagsFor, type RadarData } from "./radar-shared";
 import type { Brand } from "./types";
 import type { MetaAd } from "@/components/paid-media";
 
@@ -23,17 +23,18 @@ export function useRadar(brand: Brand) {
   const trends = useMemo(() => db.insights.filter((i) => i.brand_id === brand.id && i.kind === "trends").sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.data as unknown as { terms?: string[]; trends?: { term: string; rising: { query: string; value: string }[] }[] } | undefined, [db.insights, brand.id]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const stale = !saved || Date.now() - new Date(saved.created_at).getTime() > RADAR_EVERY * 86400000;
+  const kwAt = (brand.strat as { keywords?: { at?: string } } | undefined)?.keywords?.at ?? "";
+  const stale = !saved || Date.now() - new Date(saved.created_at).getTime() > RADAR_EVERY * 86400000 || (!!kwAt && kwAt > saved.created_at);
 
   useEffect(() => {
-    const flag = `smd-radar-${brand.id}`;
+    const flag = `smd-radar-${brand.id}-${kwAt}`;
     if (!stale || !isLive || busy || sessionStorage.getItem(flag)) return;
     sessionStorage.setItem(flag, "1");
     setBusy(true); setErr("");
     const posts = db.competitor_posts.filter((p) => p.brand_id === brand.id);
     postApi<RadarData>("/api/radar", {
       brand,
-      tags: radarTags(posts, trends?.terms ?? []),
+      ...radarTagsFor(brand, posts, trends?.terms ?? []),
       ads: ads.slice(0, 10).map((a) => ({ pageName: a.pageName, body: a.body, started: a.started })),
       rising: (trends?.trends ?? []).flatMap((t) => t.rising.map((r) => r.query)).slice(0, 10),
     })
@@ -41,7 +42,7 @@ export function useRadar(brand: Brand) {
       .catch((e) => setErr(e instanceof Error ? e.message : "Não foi possível recolher as tendências."))
       .finally(() => setBusy(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stale, brand.id]);
+  }, [stale, brand.id, kwAt]);
 
   return { data, ads, trends, busy, err, at: saved?.created_at };
 }

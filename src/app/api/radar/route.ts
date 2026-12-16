@@ -13,7 +13,7 @@ async function handlePOST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as Partial<RadarInput>;
   if (!body.brand?.name) return NextResponse.json({ error: "Falta a marca." }, { status: 400 });
   try {
-    return NextResponse.json(await buildRadar({ brand: body.brand, tags: body.tags ?? [], ads: body.ads ?? [], rising: body.rising ?? [] }));
+    return NextResponse.json(await buildRadar({ brand: body.brand, tags: body.tags ?? [], kwTags: body.kwTags ?? [], ads: body.ads ?? [], rising: body.rising ?? [] }));
   } catch (e) {
     const { error, status } = apiError(e);
     return NextResponse.json({ error }, { status });

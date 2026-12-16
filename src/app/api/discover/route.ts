@@ -41,7 +41,7 @@ async function handlePOST(req: Request) {
     }
     if (!body.plan) return NextResponse.json({ error: "Falta o plano de pesquisa." }, { status: 400 });
     if (phase === "search") return NextResponse.json(await phaseSearch(brand, body.plan, body.round ?? 1, body.exclude ?? [], body.related ?? []));
-    if (phase === "verify") return NextResponse.json(await phaseVerify(brand, body.candidates ?? []));
+    if (phase === "verify") return NextResponse.json(await phaseVerify(brand, body.candidates ?? [], body.plan?.core ?? []));
     if (phase === "judge") return NextResponse.json({ competitors: await phaseJudge(brand, body.plan, body.checked ?? [], body.adPages ?? [], body.fbFound ?? []) });
     return NextResponse.json({ error: "Etapa desconhecida." }, { status: 400 });
   } catch (e) {

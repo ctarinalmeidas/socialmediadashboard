@@ -1,4 +1,5 @@
 import "server-only";
+import { keywordsOf, sharedKw, type BrandKeyword } from "./keywords-shared";
 import { brandContext } from "./brand-context";
 import { structured } from "./claude-run";
 import { fbPagesIn, googleSearch, igHandlesIn, instagramFull, instagramSearchUsers, metaAds, secondsLeft, type IgFull } from "./apify";
@@ -37,12 +38,16 @@ const WEIGHT: Record<Src, number> = { rel1: 4, rel2: 2.5, igsearch: 2, google: 1
 const DAY = 864e5;
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
 
-export interface Plan { sector: string; broader: string; terms: string[]; igTerms: string[]; products: string[]; category: string; related: string[]; own: string }
+export interface Plan { sector: string; broader: string; terms: string[]; igTerms: string[]; products: string[]; category: string; related: string[]; own: string;
+  /** Núcleo das palavras-chave da marca: cada concorrente tem de partilhar pelo menos 3 (ou 2 com menos de 6 no núcleo). */
+  core?: string[] }
 export interface Candidate { handle: string; src: Src[] }
 /** Perfil confirmado (só o que o juízo e a lista precisam). */
 export interface Checked {
   handle: string; name: string; bio: string; category: string; followers: number | null; website: string; picture: string; fbPage: string;
   business: boolean; captions: string[]; related: string[]; countryProof: string[]; countrySure: boolean; confirmed: boolean; src: Src[];
+  /** Palavras do núcleo da marca que a conta usa (nome, categoria, bio, site e últimas legendas). */
+  shared?: string[];
 }
 export interface Rival {
   name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string; source: string;
@@ -78,6 +83,15 @@ export async function phasePlan(brand: Partial<Brand>): Promise<Plan> {
     own ? timed(instagramFull([own]).then((r) => r[0] ?? null), 120_000, null) : Promise.resolve(null),
   ]);
   const base = planR ?? fallbackPlan(brand, seed);
+  // Palavras-chave da marca (núcleo): passam a ser os termos de procura. Categoria primeiro, produtos depois.
+  const kwAll = keywordsOf(brand as Brand).filter((x) => x.on && x.tier === "nucleo");
+  if (kwAll.length >= 3) {
+    const rank = (a: BrandKeyword, z: BrandKeyword) => Number(!!z.own) - Number(!!a.own) || z.n - a.n;
+    const cat = kwAll.filter((x) => /categ/i.test(x.group)).sort(rank).map((x) => x.k);
+    const prod = kwAll.filter((x) => !/categ/i.test(x.group)).sort(rank).map((x) => x.k);
+    const all = [...cat, ...prod];
+    return { ...base, terms: all.slice(0, 4), igTerms: all.filter((k) => k.split(" ").length <= 2).slice(0, 4), products: (prod.length ? prod : all).slice(0, 4), category: seed?.category ?? "", related: seed?.related ?? [], own, core: all };
+  }
   return { ...base, category: seed?.category ?? "", related: seed?.related ?? [], own };
 }
 
@@ -107,7 +121,7 @@ export async function phaseSearch(brand: Partial<Brand>, plan: Plan, round = 1, 
   for (const h of related) add(h, "rel2");
 
   // Termos de cada ronda: 1 = setor e termos; 2 = produtos; 3 = setor mais largo e "marcas portuguesas de…"
-  const base = round === 1 ? [plan.sector, ...plan.terms] : round === 2 ? plan.products : [plan.broader, ...plan.products.slice(0, 2)];
+  const base = plan.core?.length ? (round === 1 ? plan.terms : round === 2 ? plan.products : [...plan.core.slice(4, 7), plan.sector]) : round === 1 ? [plan.sector, ...plan.terms] : round === 2 ? plan.products : [plan.broader, ...plan.products.slice(0, 2)];
   const terms = [...new Set(base.map((t) => t.trim()).filter(Boolean))].slice(0, 3);
   const ig = round === 1 ? plan.igTerms : terms;
   const igTerms = [...new Set([...ig.slice(0, 2).map((x) => `${x} ${where}`), ...ig])].slice(0, 4);
@@ -144,7 +158,7 @@ export async function phaseSearch(brand: Partial<Brand>, plan: Plan, round = 1, 
 
 /* ---------- 3. Confirmação ---------- */
 
-export async function phaseVerify(brand: Partial<Brand>, candidates: Candidate[]): Promise<{ checked: Checked[]; rejected: { handle: string; reason: string }[] }> {
+export async function phaseVerify(brand: Partial<Brand>, candidates: Candidate[], core: string[] = []): Promise<{ checked: Checked[]; rejected: { handle: string; reason: string }[] }> {
   const cc = (brand.country || "PT").toUpperCase();
   const list = candidates.slice(0, 20);
   const profiles = await timed(instagramFull(list.map((c) => c.handle), true), leftMs(15), [] as IgFull[]);
@@ -162,6 +176,7 @@ export async function phaseVerify(brand: Partial<Brand>, candidates: Candidate[]
       handle: p.handle, name: p.name, bio: p.bio, category: p.category, followers: p.followers, website: p.website, picture: p.picture, fbPage: p.fbPage,
       business: p.business, captions: p.captions.slice(0, 3), related: p.related.slice(0, 12),
       countryProof: v.reasons, countrySure: v.verdict === "sim", confirmed: v.confirmed, src: c.src,
+      shared: sharedKw(core, [p.name, p.category, p.bio, p.website, ...p.captions].join(" \n ")),
     });
   }
   return { checked, rejected };
@@ -173,7 +188,7 @@ export async function phaseJudge(brand: Partial<Brand>, plan: Plan, checked: Che
   const cc = (brand.country || "PT").toUpperCase();
   const where = countryName(cc);
   if (!checked.length) return [];
-  const lines = checked.map((p, i) => `[${i}] @${p.handle} · ${p.name} · ${p.category || "sem categoria"} · ${p.followers ?? "?"} seguidores · sinais do país: ${p.countryProof.join(", ") || "nenhum"} · site: ${p.website || "?"} · bio: ${p.bio.replace(/\s+/g, " ").slice(0, 180)} · legendas: ${p.captions.slice(0, 2).join(" | ")}`).join("\n");
+  const lines = checked.map((p, i) => `[${i}] @${p.handle} · ${p.name} · ${p.category || "sem categoria"}${p.shared?.length ? ` · palavras-chave da marca em comum: ${p.shared.join(", ")}` : ""} · ${p.followers ?? "?"} seguidores · sinais do país: ${p.countryProof.join(", ") || "nenhum"} · site: ${p.website || "?"} · bio: ${p.bio.replace(/\s+/g, " ").slice(0, 180)} · legendas: ${p.captions.slice(0, 2).join(" | ")}`).join("\n");
   const judgedR = await timed(structured<{ items: { index: number; kind: "marca" | "revendedor" | "media" | "influenciador" | "outro"; sameOffer: boolean; country: "sim" | "nao" | "incerto"; why: string }[] }>(
     `Marca: ${brand.name} (${plan.sector}, ${where}).\n${brandContext(brand)}\n\nContas encontradas:\n${lines}\n\n` +
     `Para cada conta diz: "kind" (marca = marca ou produtor com produto próprio; revendedor = loja ou supermercado que vende muitas marcas; media = jornal, revista, blogue ou página de receitas; influenciador = pessoa sem produto próprio; outro), ` +
@@ -183,20 +198,28 @@ export async function phaseJudge(brand: Partial<Brand>, plan: Plan, checked: Che
   ), leftMs(10), null);
   const judged = judgedR ?? { items: checked.map((p, index) => ({ index, kind: looksPerson(p) || !p.business ? "outro" as const : "marca" as const, sameOffer: true, country: p.countrySure ? "sim" as const : "incerto" as const, why: `${p.category || "Conta"} encontrada na pesquisa pelo setor (${plan.sector}).` })) };
 
+  const df = new Map<string, number>();
+  for (const p of checked) for (const k of p.shared ?? []) df.set(k, (df.get(k) ?? 0) + 1);
   const out: Rival[] = [];
   for (const j of judged.items) {
     const p = checked[j.index];
     if (!p || j.kind !== "marca" || !j.sameOffer || j.country === "nao") continue;
     // País: tem de haver prova medida (Sobre esta conta, site, telefone, cidade). Só com a língua, precisa também do juízo do modelo.
     if (!p.confirmed && !p.countrySure && !(p.countryProof.length && j.country === "sim")) continue;
+    // Especificidade: tem de partilhar o núcleo das palavras-chave da marca (as mais raras entre as candidatas pesam mais).
+    const core = plan.core ?? [];
+    const shared = p.shared ?? [];
+    if (core.length >= 3 && shared.length < (core.length >= 6 ? 3 : 2)) continue;
+    const kwScore = shared.reduce((a, k) => a + 1 + Math.log((checked.length + 1) / (1 + (df.get(k) ?? 0))), 0);
     const country: Rival["country"] = p.confirmed ? "confirmado" : "provável";
     const sameCat = Boolean(plan.category && p.category && plan.category === p.category);
     const ads = adPages.some((n) => norm(n) && (norm(n) === norm(p.name) || norm(p.name).includes(norm(n)) || norm(n).includes(norm(p.handle))));
     const src = new Set<Src>(p.src); if (ads) src.add("ads");
     const evidence = [...src].sort((a, b) => WEIGHT[b] - WEIGHT[a]).map((k) => SRC_LABEL[k]);
+    if (shared.length) evidence.unshift(`Partilha ${shared.length}${core.length ? ` de ${core.length}` : ""} palavras-chave: ${shared.slice(0, 5).join(", ")}`);
     if (sameCat) evidence.push(`Mesma categoria no Instagram (${p.category})`);
     evidence.push(...p.countryProof.slice(0, 2));
-    const score = [...src].reduce((a, k) => a + WEIGHT[k], 0) + (src.size - 1) * 1.5 + (sameCat ? 2 : 0) + (p.confirmed ? 2 : 0) + Math.min(2, p.countryProof.length * 0.5);
+    const score = kwScore * 1.5 + [...src].reduce((a, k) => a + WEIGHT[k], 0) + (src.size - 1) * 1.5 + (sameCat ? 2 : 0) + (p.confirmed ? 2 : 0) + Math.min(2, p.countryProof.length * 0.5);
     const fb = p.fbPage ? `https://www.facebook.com/${p.fbPage.replace(/^.*facebook\.com\//, "")}` : fbFound.find((u) => norm(u).includes(norm(p.handle).slice(0, 10))) ?? "";
     out.push({
       name: p.name || p.handle, instagram: p.handle, tiktok: "", facebook: fb, website: p.website && !/linktr|instagram|linkin\.bio|bio\.link/.test(p.website) ? p.website : "",
