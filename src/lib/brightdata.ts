@@ -62,6 +62,8 @@ const rowsOf = (j: unknown): Item[] => (Array.isArray(j) ? (j as Item[]) : j && 
 /** Registos devolvidos desde o arranque do pedido (para `bdSpend`). */
 let spentNow = 0;
 export const bdTake = () => { const n = spentNow; spentNow = 0; return n; };
+/** Para recolhas do Bright Data feitas fora deste ficheiro (Tendências, `trends-alt.ts`): somam ao mesmo contador. */
+export const bdCount = (n: number) => { spentNow += n; };
 async function scrape(dataset: string, input: Item[], extra = ""): Promise<Item[]> {
   const rows = await scrapeRaw(dataset, input, extra);
   spentNow += rows.length;
