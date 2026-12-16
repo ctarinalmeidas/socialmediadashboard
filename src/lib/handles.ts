@@ -24,3 +24,7 @@ export function fbKey(v = ""): string {
 export const isRival = (c: { kind: string; instagram?: string; facebook?: string; tiktok?: string }) => c.kind === "concorrente" && Boolean(c.instagram || c.facebook || c.tiktok);
 /** Conta acompanhada que aparece no painel: a própria marca ou um concorrente com redes. */
 export const isShown = (c: { kind: string; instagram?: string; facebook?: string; tiktok?: string }) => c.kind === "marca" || isRival(c);
+
+/** Concorrente acrescentado à mão pela equipa: a escolha da pessoa manda, não é retirado pela verificação automática de país. */
+export const MANUAL = "Acrescentado pela equipa.";
+export const isManual = (c: { notes?: string | null }) => (c.notes ?? "").startsWith(MANUAL);

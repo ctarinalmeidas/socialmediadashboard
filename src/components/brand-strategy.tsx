@@ -8,7 +8,7 @@ import { PlatformIcon } from "./platform-icon";
 import { fmt } from "@/lib/metrics";
 import { relTime, uid } from "@/lib/format";
 import { isLive, LIVE_HINT, postApi } from "@/lib/api-client";
-import { fbUrl, igHandle, isRival, ttHandle } from "@/lib/handles";
+import { fbUrl, igHandle, isRival, MANUAL, ttHandle } from "@/lib/handles";
 import { scorePosts } from "@/lib/outliers";
 import { emptyJourney } from "@/lib/seed";
 import { stratOf } from "@/lib/strategy";
@@ -245,7 +245,7 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
     const c: Competitor = {
       id: uid("c_"), brand_id: brand.id, kind: "concorrente", name: x.name.trim() || igHandle(x.instagram) || ttHandle(x.tiktok),
       instagram: igHandle(x.instagram), tiktok: ttHandle(x.tiktok), facebook: x.facebook ? fbUrl(x.facebook) : "", website: x.website ?? "",
-      notes: "", why: "evidence" in x ? whyWithEvidence(x as Proposed) : x.why ?? "", followers: null, tiktok_followers: null, media_count: null, synced_at: "", sync_error: "", created_at: new Date().toISOString(),
+      notes: "evidence" in x ? "" : MANUAL, why: "evidence" in x ? whyWithEvidence(x as Proposed) : x.why ?? "", followers: null, tiktok_followers: null, media_count: null, synced_at: "", sync_error: "", created_at: new Date().toISOString(),
     };
     upsert("competitors", c);
   };
