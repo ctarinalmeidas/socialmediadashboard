@@ -8,12 +8,13 @@ import "server-only";
 import { apifyCanSpend, apifyOut, apifyReady, instagramHashtagPosts, secondsLeft, tiktokRadar, tiktokTagVideos, type IgTagPost } from "./apify";
 import { brandContext } from "./brand-context";
 import { keywordNets } from "./keyword-nets";
-import { bdIgHashtag, bdTiktokKeyword, bdTrendsReady, youtubeTrending } from "./trends-alt";
+import { bdIgHashtag, bdTiktokKeyword, bdTrendsReady } from "./trends-alt";
 import { bdSpend, bdTake } from "./brightdata";
 import { asTag } from "./keywords-shared";
 import { structured, aiReady } from "./claude-run";
 import { persistImage, needsCopy } from "./persist-media";
-import { summariseTag, type GoogleNow, type RadarData, type RadarIdea } from "./radar-shared";
+import { isNicheTag, isNicheText, looksPT, nicheStems, summariseTag, type GoogleNow, type RadarData, type RadarIdea } from "./radar-shared";
+import { igHandle } from "./handles";
 import type { Brand } from "./types";
 import { activeKw } from "./keywords-shared";
 
@@ -87,7 +88,7 @@ export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads 
   // Cada fonte tem o seu limite de tempo: uma fonte lenta nunca deita abaixo a página inteira.
   const cap = Math.max(20_000, (Math.min(secondsLeft(), 280) - 80) * 1000);
   type KwVideos = NonNullable<RadarData["tiktok"]["keyword"]>;
-  const [tk, now, ig, tkKw, ytNow] = await Promise.all([
+  const [tk0, now0, ig, tkKw0] = await Promise.all([
     !paid && prev ? Promise.resolve({ hashtags: prev.tiktok.hashtags, sounds: prev.tiktok.sounds, creators: prev.tiktok.creators, errors: [] as string[] }) :
     paid ? timed(tiktokRadar(country), cap, { hashtags: [], sounds: [], creators: [], errors: ["TikTok: sem resposta a tempo, fica para a próxima recolha."] }) : Promise.resolve({ hashtags: [], sounds: [], creators: [], errors: [apifyReady ? "TikTok: sem crédito do Apify, fica para quando houver." : "Sem APIFY_TOKEN: TikTok por recolher."] }),
     googleNow(country).catch((e) => { errors.push(`Google em alta: ${e instanceof Error ? e.message : "erro"}`); return [] as GoogleNow[]; }),
@@ -97,16 +98,24 @@ export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads 
     bdDue && kwPairs.length ? timed(bdTiktokKeyword(kwPairs, country).then((r) => (r.length ? r : prev?.tiktok.keyword ?? [])).catch((e) => { errors.push(`TikTok (Bright Data): ${e instanceof Error ? e.message : "erro"}`); return prev?.tiktok.keyword ?? [] as KwVideos; }), cap, prev?.tiktok.keyword ?? [] as KwVideos) :
     !paid && prev ? Promise.resolve(prev.tiktok.keyword ?? [] as KwVideos) :
     paid && kwTags.length ? timed(tiktokTagVideos(kwTags).catch((e) => { errors.push(`TikTok por palavra-chave: ${e instanceof Error ? e.message : "erro"}`); return [] as KwVideos; }), cap, [] as KwVideos) : Promise.resolve([] as KwVideos),
-    youtubeTrending(country).catch(() => []),
   ]);
-  if (ytNow.length) sources.push("YouTube em alta");
+  // Regra do nicho (igual para todas as marcas): só fica o que tem uma raiz das palavras-chave (núcleo e nicho),
+  // nunca hashtags genéricas nem da própria marca, e só publicações em português de Portugal.
+  const stems = nicheStems([...keywords, ...(brand.strat ? activeKw(brand as Brand, ["nicho"], 12) : []), ...kwTags]);
+  const own = igHandle(brand.links?.instagram || brand.handle || "");
+  const niche = (t: string) => (stems.length ? isNicheTag(t, stems, brand.name ?? "") : false);
+  const tk = { ...tk0, hashtags: tk0.hashtags.filter((h) => niche(h.name)), sounds: [] as typeof tk0.sounds, creators: tk0.creators.filter((c) => stems.length && isNicheText(`${c.bio} ${c.category}`, stems)) };
+  const now = now0.filter((g) => stems.length && isNicheText(`${g.title} ${g.news.map((n) => n.title).join(" ")}`, stems));
+  const tkKw = tkKw0.map((x) => ({ ...x, videos: x.videos.filter((v) => looksPT(v.caption) && v.author.toLowerCase() !== own) })).filter((x) => x.videos.length);
   errors.push(...tk.errors);
   // Palavras-chave da marca em cada rede (Instagram, TikTok, Facebook, Pinterest, YouTube).
   const kn = keywords.length && secondsLeft() > 60 ? await keywordNets(keywords, country, Math.max(20_000, (Math.min(secondsLeft(), 280) - 60) * 1000), tkKw, { paid, bdAds: bdDue, prev: prev?.networks ?? [] }).catch(() => ({ nets: [], errors: [] })) : { nets: [], errors: [] };
   errors.push(...kn.errors);
-  const igTags = ig === null ? (prev?.instagram.tags ?? []) : Object.entries(ig).map(([t, posts]) => summariseTag(t, posts)).filter((t) => t.posts.length);
+  const igTags = (ig === null ? (prev?.instagram.tags ?? []) : Object.entries(ig).map(([t, posts]) => summariseTag(t, posts.filter((p) => looksPT(p.caption) && p.owner.toLowerCase() !== own))))
+    .filter((t) => t.posts.length && (!stems.length || niche(t.tag)))
+    .map((t) => ({ ...t, related: t.related.filter((r) => niche(r.tag)) }));
   if (ig !== null && brand.id && secondsLeft() > 40) await keepImages(brand.id, igTags).catch(() => undefined);
-  if (kn.nets.some((x) => x.youtube.length || x.pinterest.length)) sources.push("sugestões do YouTube e do Pinterest");
+  if (kn.nets.some((x) => x.google?.searches.length || x.pinterest.length)) sources.push("pesquisas do Google e do Pinterest");
 
   let ideas: RadarIdea[] = [];
   const names = new Set<string>();
@@ -117,6 +126,8 @@ export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads 
   tk.sounds.slice(0, 12).forEach((x) => add("TikTok", x.name, x.author ? ` (som de ${x.author})` : " (som)"));
   now.slice(0, 15).forEach((g) => add("Google", g.title, g.traffic ? ` · ${g.traffic} pesquisas` : ""));
   rising.slice(0, 10).forEach((q) => add("Google", q, " (pesquisa do setor a subir)"));
+  kn.nets.forEach((n) => [...(n.google?.questions ?? []).slice(0, 3), ...(n.google?.searches ?? []).slice(0, 3)].forEach((q) => add("Google", q, ` (pesquisado no Google com "${n.k}")`)));
+  kn.nets.forEach((n) => { if (n.facebook?.ads) add("Anúncios", n.k, ` · ${n.facebook.capped ? "10 ou mais" : n.facebook.ads} anúncios ativos com a palavra${n.facebook.pages.length ? `, de ${n.facebook.pages.join(", ")}` : ""}`); });
   igTags.forEach((t) => add("Instagram", `#${t.tag}`, ` · ${t.posts.length} publicações de topo${t.related.length ? ` · usadas com ${t.related.slice(0, 4).map((r) => `#${r.tag}`).join(", ")}` : ""}`));
   ads.slice(0, 10).forEach((a) => add("Anúncios", a.pageName, ` · anúncio novo de ${a.started}: "${a.body.slice(0, 120).replace(/\s+/g, " ")}"`));
 
@@ -124,14 +135,14 @@ export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads 
     const schema = { type: "object", additionalProperties: false, required: ["ideas"], properties: { ideas: { type: "array", items: { type: "object", additionalProperties: false, required: ["source", "trend", "why", "idea", "format"], properties: { source: { type: "string", enum: ["TikTok", "Google", "Instagram", "Anúncios"] }, trend: { type: "string" }, why: { type: "string" }, idea: { type: "string" }, format: { type: "string" } } } } } };
     const out = await timed(structured<{ ideas: RadarIdea[] }>(
       `${brandContext(brand)}\n\nTENDÊNCIAS RECOLHIDAS (${country})\n${lines.join("\n")}\n\n` +
-      "Escolhe no máximo 6 tendências desta lista que fazem sentido para esta marca e para o público dela (ignora as que não têm ligação: desporto, política ou celebridades sem relação com o setor). " +
-      "Para cada uma: source e trend exatamente como na lista (o nome tal e qual), why numa frase com a ligação à marca (sem números que não estejam na lista), idea com a publicação concreta numa frase, na voz da marca e sem travessões, format (Reel, Carrossel, Imagem ou Stories). Se nenhuma fizer sentido, devolve a lista vazia.",
+      "Escolhe no máximo 6 tendências desta lista que são do nicho desta marca (os produtos e o processo dela, não o setor alimentar em geral nem temas gerais). " +
+      "Para cada uma: source e trend exatamente como na lista (o nome tal e qual), why numa frase que cita o dado da lista (visualizações, publicações, anúncios ou a pesquisa) e a ligação à marca, sem números que não estejam na lista, idea com a publicação concreta numa frase, na voz da marca e sem travessões, format (Reel, Carrossel, Imagem ou Stories). Se nenhuma fizer sentido, devolve a lista vazia.",
       schema,
     ).catch((e) => { errors.push(`Leitura: ${e instanceof Error ? e.message : "erro"}`); return { ideas: [] as RadarIdea[] }; }), (Math.min(secondsLeft(), 280) - 15) * 1000, { ideas: [] as RadarIdea[] });
     ideas = out.ideas.filter((i) => names.has(i.trend.toLowerCase())).slice(0, 6);
   }
   if (brand.id) await bdSpend(brand.id, bdTake()).catch(() => undefined); // registos do Bright Data desta recolha
-  return { country, fetched_at: new Date().toISOString(), tiktok: { hashtags: tk.hashtags, sounds: tk.sounds, creators: tk.creators, keyword: tkKw }, google: { now }, instagram: { tags: igTags }, networks: kn.nets, ideas, errors, paid_at: paid ? new Date().toISOString() : prev?.paid_at ?? prev?.fetched_at, bd_at: bdDue ? new Date().toISOString() : prev?.bd_at, youtube: { trending: ytNow.length ? ytNow : prev?.youtube?.trending ?? [] }, sources };
+  return { country, fetched_at: new Date().toISOString(), tiktok: { hashtags: tk.hashtags, sounds: tk.sounds, creators: tk.creators, keyword: tkKw }, google: { now }, instagram: { tags: igTags }, networks: kn.nets, ideas, errors, paid_at: paid ? new Date().toISOString() : prev?.paid_at ?? prev?.fetched_at, bd_at: bdDue ? new Date().toISOString() : prev?.bd_at, youtube: { trending: [] }, sources };
 }
 
 /** Recolha no servidor (cron da manhã): lê as hashtags, os anúncios e as pesquisas a subir já guardados e grava insights kind = 'radar'. */

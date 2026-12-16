@@ -25,15 +25,6 @@ async function suggest(q: string, cc: string): Promise<string[]> {
   } catch { return []; }
 }
 
-/** Sugestões do YouTube (o que se procura em vídeo), da mesma fonte pública e gratuita. */
-async function suggestYt(q: string, cc: string): Promise<string[]> {
-  try {
-    const r = await fetch(`https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=${cc === "pt" ? "pt-PT" : cc}&gl=${cc}&q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(8000), cache: "no-store", headers: { "User-Agent": "Mozilla/5.0" } });
-    if (!r.ok) return [];
-    const j = (await r.json()) as [string, string[]];
-    return (j[1] ?? []).filter((x) => x.toLowerCase() !== q.toLowerCase()).slice(0, 10);
-  } catch { return []; }
-}
 
 async function timed<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   let t: ReturnType<typeof setTimeout> | undefined;
@@ -81,12 +72,11 @@ async function handlePOST(req: Request) {
     }
     const gen = terms.filter((t) => t.toLowerCase() !== brand.name!.toLowerCase());
     const ask = [...new Set([...(core.length ? core : gen.length ? gen : terms)])].slice(0, 4);
-    const yt = core.length ? [...core.slice(0, 4), ...niche.slice(0, 2)] : terms.slice(0, 4);
     const [trends, serps, wheels, youtube] = await Promise.all([
       timed(googleTrends(terms, cc.toUpperCase()).catch((e) => { errors.push(`Google Trends: ${e instanceof Error ? e.message : "erro"}`); return [] as TrendTerm[]; }), 200_000, [] as TrendTerm[]),
       body.ideas === false ? Promise.resolve([]) : timed(googleSearch(ask, cc.toUpperCase()).catch((e) => { errors.push(`Pesquisa Google: ${e instanceof Error ? e.message : "erro"}`); return []; }), 150_000, []),
       Promise.all(ask.map((t) => wheel(t, cc))),
-      Promise.all(yt.map(async (t) => ({ term: t, items: await suggestYt(t, cc) }))),
+      Promise.resolve([] as { term: string; items: string[] }[]), // YouTube retirado das Tendências (Cat, 16/12)
     ]);
     const asked = serps.flatMap((x) => x.questions).filter((q, i, a) => a.findIndex((y) => y.question === q.question) === i).slice(0, 16);
     const related = [...new Set(serps.flatMap((x) => x.related))].slice(0, 20);

@@ -190,22 +190,6 @@ export function Trends({ brand }: StepProps) {
             </div>
           )}
 
-          {(data.youtube ?? []).length > 0 && (
-            <div className="col" style={{ gap: 8 }}>
-              <span className="cmp-h">O que se procura no YouTube</span>
-              <div className="tr-yt">
-                {(data.youtube ?? []).map((y) => (
-                  <div key={y.term} className="tr-card">
-                    <span className="tiny muted">{y.term}</span>
-                    <ul className="tr-list">{y.items.slice(0, 6).map((q) => (
-                      <li key={q}><span className="small">{q}</span><button className="btn ghost sm icon-btn" aria-label={`Criar ideia a partir de ${q}`} onClick={() => toIdea(`Vídeo: ${q}`, `Pesquisa sugerida pelo YouTube para "${y.term}".`, "Reel")}><Lightbulb /></button></li>
-                    ))}</ul>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           {data.asked.length > 0 && (
             <details className="tr-asked">
               <summary className="cmp-h">Outras perguntas que o Google mostra ({data.asked.length})</summary>

@@ -2,13 +2,14 @@ import "server-only";
 /**
  * Palavras-chave da marca em cada rede (pedido da Cat a 16/12): para as palavras do núcleo, o que existe de facto em
  * Instagram (publicações da hashtag e hashtags relacionadas), TikTok (vídeos de topo da hashtag), Facebook (anúncios
- * ativos com a palavra na Biblioteca de Anúncios do país), Pinterest e YouTube (pesquisas sugeridas). Só dados recolhidos;
+ * ativos com a palavra na Biblioteca de Anúncios do país), Google (frases e perguntas pesquisadas) e Pinterest. Só dados recolhidos;
  * uma fonte sem resposta fica vazia e diz-se porquê.
  */
 import { apifyReady, instagramTagStats, metaAds } from "./apify";
 import { asTag } from "./keywords-shared";
 import type { KwNet } from "./radar-shared";
-import { bdAdsKeyword, redditThreads, youtubeSearch } from "./trends-alt";
+import { bdAdsKeyword, redditThreads } from "./trends-alt";
+import { googleLongTail } from "./niche-search";
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36";
 
@@ -17,15 +18,6 @@ async function timed<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   const out = await Promise.race([p.catch(() => fallback), new Promise<T>((r) => { t = setTimeout(() => r(fallback), Math.max(0, ms)); })]);
   if (t) clearTimeout(t);
   return out;
-}
-
-async function ytSuggest(q: string, cc: string): Promise<string[]> {
-  try {
-    const r = await fetch(`https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=${cc === "pt" ? "pt-PT" : cc}&gl=${cc}&q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(8000), cache: "no-store", headers: { "User-Agent": UA } });
-    if (!r.ok) return [];
-    const j = (await r.json()) as [string, string[]];
-    return (j[1] ?? []).filter((x) => x.toLowerCase() !== q.toLowerCase()).slice(0, 8);
-  } catch { return []; }
 }
 
 /** Pesquisas sugeridas do Pinterest (a mesma caixa de pesquisa do site, sem conta). Devolve [] se o Pinterest fechar o pedido. */
@@ -50,13 +42,12 @@ export async function keywordNets(keywords: string[], country: string, budgetMs:
   const tags = kws.map(asTag);
   const paid = opts.paid ?? apifyReady;
   const adsUrl = (k: string) => `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${cc.toUpperCase()}&q=${encodeURIComponent(k)}&search_type=keyword_unordered`;
-  const [ig, fb, yt, pin, red, ytv, bdFb] = await Promise.all([
+  const [ig, fb, gl, pin, red, bdFb] = await Promise.all([
     paid ? timed(instagramTagStats(tags).catch((e) => { errors.push(`Instagram (hashtags): ${e instanceof Error ? e.message : "erro"}`); return []; }), budgetMs, []) : Promise.resolve([]),
     paid ? Promise.all(kws.slice(0, 4).map((k) => timed(metaAds("", `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${cc.toUpperCase()}&q=${encodeURIComponent(k)}&search_type=keyword_unordered`, true, 10), Math.min(budgetMs, 95_000), null))) : Promise.resolve(kws.map(() => null)),
-    Promise.all(kws.map((k) => ytSuggest(k, cc))),
+    Promise.all(kws.map((k) => timed(googleLongTail(k, cc), 20_000, { searches: [], questions: [] }))),
     Promise.all(kws.map((k) => pinSuggest(k, cc))),
     Promise.all(kws.slice(0, 4).map((k) => timed(redditThreads(k, cc), 35_000, []))),
-    Promise.all(kws.map((k) => timed(youtubeSearch(k, cc), 12_000, []))),
     // Sem Apify: anúncios ativos por palavra-chave pelo Bright Data (até 10 por palavra, uma vez por semana).
     opts.bdAds && !paid ? Promise.all(kws.slice(0, 4).map((k) => timed(bdAdsKeyword(k, cc).catch(() => null), Math.min(budgetMs, 110_000), null))) : Promise.resolve(kws.map(() => null)),
   ]);
@@ -72,10 +63,10 @@ export async function keywordNets(keywords: string[], country: string, budgetMs:
       k, tag,
       instagram: !paid && old?.instagram ? old.instagram : g ? { posts: g.posts, related: g.related.map((r) => r.tag).filter((r) => r !== tag).slice(0, 6), url: `https://www.instagram.com/explore/tags/${tag}/` } : undefined,
       tiktok: !t && old?.tiktok ? old.tiktok : t ? { videos: t.videos.length, topViews: t.videos[0]?.views ?? null, url: `https://www.tiktok.com/tag/${tag}` } : undefined,
-      facebook: bd ? { ads: bd.ads, capped: bd.ads >= 10, pages: bd.pages, url: adsUrl(k) } : !paid && old?.facebook ? old.facebook : ads ? { ads: ads.length, capped: ads.length >= 10, pages: [...new Set(ads.map((a) => a.pageName).filter(Boolean))].slice(0, 4), url: `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${cc.toUpperCase()}&q=${encodeURIComponent(k)}&search_type=keyword_unordered` } : undefined,
-      pinterest: pin[i], youtube: yt[i],
+      facebook: bd ? { ads: bd.ads, capped: bd.ads >= 10, pages: bd.pages, url: adsUrl(k), samples: bd.samples } : !paid && old?.facebook ? old.facebook : ads ? { ads: ads.length, capped: ads.length >= 10, pages: [...new Set(ads.map((a) => a.pageName).filter(Boolean))].slice(0, 4), url: adsUrl(k), samples: ads.slice(0, 4).map((a) => ({ page: a.pageName, body: a.body.replace(/<[^>]+>/g, " ").slice(0, 200), image: a.image, url: a.libraryUrl, started: a.started })) } : undefined,
+      pinterest: pin[i], youtube: [],
       reddit: red[i]?.length ? red[i] : old?.reddit ?? [],
-      ytVideos: ytv[i].length ? ytv[i] : old?.ytVideos ?? [],
+      google: gl[i].searches.length || gl[i].questions.length ? gl[i] : old?.google,
     };
   });
   return { nets, errors };
