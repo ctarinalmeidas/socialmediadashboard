@@ -61,9 +61,32 @@ async function call(prompt: string | Part[], opts: { system?: string; schema?: R
 }
 
 export async function geminiStructured<T>(prompt: string, schema: Record<string, unknown>, opts: { system?: string; maxTokens?: number; light?: boolean } = {}): Promise<T> {
-  const text = await call(prompt, { ...opts, schema });
-  const a = text.indexOf("{"), b = text.lastIndexOf("}");
-  return JSON.parse(text.slice(a, b + 1)) as T;
+  const parse = (text: string) => { const a = text.indexOf("{"), b = text.lastIndexOf("}"); return JSON.parse(text.slice(a, b + 1)) as T; };
+  try { return parse(await call(prompt, { ...opts, schema })); }
+  // JSON cortado ou mal formado (acontece em respostas longas): uma segunda tentativa, com mais espaço para a resposta.
+  catch (e) { if (!(e instanceof SyntaxError)) throw e; return parse(await call(prompt, { ...opts, schema, maxTokens: Math.max(opts.maxTokens ?? 8192, 16384) })); }
+}
+
+/**
+ * Pesquisa Google dentro do Gemini ("Grounding with Google Search"). Só existe com faturação ativa no projeto da chave
+ * (5000 pedidos por mês grátis nos modelos Gemini 3, depois 14 USD por 1000). Sem faturação ou com erro devolve "" e
+ * quem chama segue pelas outras fontes. A resposta é só uma pista: as contas são sempre abertas e confirmadas depois.
+ */
+export async function geminiGrounded(prompt: string): Promise<string> {
+  if (!geminiReady() || process.env.GEMINI_GROUNDING === "0") return "";
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELS[0]}:generateContent`, {
+      method: "POST", cache: "no-store", signal: AbortSignal.timeout(45000),
+      headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
+      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { maxOutputTokens: 2048 } }),
+    });
+    if (!r.ok) return "";
+    const j = await r.json() as { candidates?: { content?: { parts?: { text?: string }[] }; groundingMetadata?: { groundingChunks?: { web?: { uri?: string; title?: string } }[] } }[] };
+    const c = j.candidates?.[0];
+    const text = (c?.content?.parts ?? []).map((p) => p.text ?? "").join("");
+    const titles = (c?.groundingMetadata?.groundingChunks ?? []).map((g) => g.web?.title ?? "").filter(Boolean);
+    return `${text}\n${titles.join("\n")}`;
+  } catch { return ""; }
 }
 
 /** Pedido com imagens (o Gemini lê-as diretamente): texto e imagens intercalados, resposta pelo esquema. */

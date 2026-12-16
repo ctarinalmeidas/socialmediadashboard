@@ -1,6 +1,7 @@
 import "server-only";
 import { fbPagesIn, googleSearch, igHandlesIn, instagramFull, instagramSearchUsers, type IgFull } from "./apify";
 import { exaSearch } from "./web-reach";
+import { geminiGrounded } from "./gemini";
 import { countryOf } from "./country-check";
 import type { Competitor } from "./types";
 
@@ -49,6 +50,39 @@ async function siteHtml(url: string): Promise<string> {
   } catch { return ""; }
 }
 
+const WD_COUNTRY: Record<string, string> = { PT: "Q45", ES: "Q29", BR: "Q155", FR: "Q142", GB: "Q145", US: "Q30" };
+const WD_UA = { "User-Agent": "PainelSocialMedia/1.0 (https://socialmediadashboard-jet.vercel.app)" };
+
+/**
+ * Wikidata (grátis, sem chave): muitas marcas têm lá o @ do Instagram (P2003), a página de Facebook (P2013),
+ * o TikTok (P7085), o site (P856) e o país (P17), escritos por pessoas. Só aceita entradas do país da marca.
+ */
+export async function wikidataSocials(name: string, cc = "PT"): Promise<{ instagram: string; facebook: string; tiktok: string; website: string }> {
+  const none = { instagram: "", facebook: "", tiktok: "", website: "" };
+  try {
+    const q = await fetch(`https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&limit=7&language=pt&uselang=pt&search=${encodeURIComponent(name)}`, { headers: WD_UA, signal: AbortSignal.timeout(10000), cache: "no-store" });
+    if (!q.ok) return none;
+    const ids = (((await q.json()) as { search?: { id: string }[] }).search ?? []).map((x) => x.id).slice(0, 7);
+    if (!ids.length) return none;
+    const e = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=claims|labels&languages=pt|en&ids=${ids.join("|")}`, { headers: WD_UA, signal: AbortSignal.timeout(10000), cache: "no-store" });
+    if (!e.ok) return none;
+    type Claim = { mainsnak?: { datavalue?: { value?: unknown } } };
+    const ents = (((await e.json()) as { entities?: Record<string, { claims?: Record<string, Claim[]>; labels?: Record<string, { value: string }> }> }).entities) ?? {};
+    const val = (c: Claim[] | undefined) => { const v = c?.[0]?.mainsnak?.datavalue?.value; return typeof v === "string" ? v : (v && typeof v === "object" && "id" in v ? String((v as { id: string }).id) : ""); };
+    for (const id of ids) {
+      const x = ents[id];
+      if (!x?.claims) continue;
+      const label = x.labels?.pt?.value ?? x.labels?.en?.value ?? "";
+      const country = (x.claims.P17 ?? []).map((c) => val([c]));
+      if (!country.includes(WD_COUNTRY[cc] ?? "")) continue;
+      if (!matches(name, label) && !matches(label, name)) continue;
+      const ig = val(x.claims.P2003), fb = val(x.claims.P2013), tt = val(x.claims.P7085), site = val(x.claims.P856);
+      if (ig || fb || tt) return { instagram: ig.toLowerCase(), facebook: fb ? `https://www.facebook.com/${fb}` : "", tiktok: tt.toLowerCase(), website: site };
+    }
+  } catch { /* sem resposta: seguem as outras fontes */ }
+  return none;
+}
+
 export interface FoundSocials { instagram: string; facebook: string; tiktok: string; website: string; source: string; proof: string[] }
 
 const SECTOR_STOP = new Set(["produtos", "produto", "marca", "marcas", "servicos", "serviços", "empresa", "loja", "online", "artesanal", "portuguesa", "portugues", "português", "nacional", "premium"]);
@@ -73,6 +107,13 @@ export async function findSocials(c: Pick<Competitor, "name" | "website" | "inst
   const sector = sw.slice(0, 2).join(" ");
   const igCands = new Set<string>();
 
+  // 0. Wikidata: redes escritas por pessoas, só de entradas do país da marca (o Instagram é confirmado à mesma no passo 4)
+  const wd = await wikidataSocials(name, country);
+  if (wd.instagram && !found.instagram) igCands.add(wd.instagram);
+  if (wd.facebook && !found.facebook) { found.facebook = wd.facebook; found.proof.push("Facebook indicado na Wikidata"); found.source ||= "wikidata"; }
+  if (wd.tiktok && !found.tiktok) { found.tiktok = wd.tiktok; found.proof.push("TikTok indicado na Wikidata"); found.source ||= "wikidata"; }
+  if (wd.website && !found.website) found.website = wd.website;
+
   // 1. Links no site da marca
   if (c.website) {
     const html = await siteHtml(c.website);
@@ -92,11 +133,16 @@ export async function findSocials(c: Pick<Competitor, "name" | "website" | "inst
       ...(!found.tiktok ? [`site:tiktok.com ${variants[variants.length - 1]}`] : []),
       ...(!found.website ? [`${name} site oficial`] : []),
     ];
-    const [serps, igSearch, web] = await Promise.all([
+    const [serps, igSearch, web, grounded] = await Promise.all([
       googleSearch(queries, country).catch(() => []),
       !found.instagram && !igCands.size ? instagramSearchUsers([core, sector ? `${core} ${sector}` : ""].filter(Boolean), 8).catch(() => []) : Promise.resolve([]),
       !found.instagram && !igCands.size ? exaSearch(`${name} ${sector} instagram oficial`, 6).catch(() => []) : Promise.resolve([]),
+      // Pesquisa Google do Gemini (só com faturação ativa na chave; senão devolve vazio)
+      geminiGrounded(`Quais são as contas oficiais de Instagram, Facebook e TikTok da marca "${name}"${sector ? ` (${sector})` : ""} em ${country}? Responde só com os links completos dos perfis, um por linha. Se não tiveres a certeza, não respondas.`),
     ]);
+    for (const h of igHandlesIn(grounded)) igCands.add(h);
+    if (!found.facebook) { const fb = fbPagesIn(grounded).find((u) => matches(name, u.split("/").pop() ?? "") || matches(core, u.split("/").pop() ?? "")); if (fb) { found.facebook = fb; found.proof.push("Facebook encontrado na pesquisa Google"); } }
+    if (!found.tiktok) { const tt = tiktokHandlesIn(grounded).find((h) => matches(name, h) || matches(core, h)); if (tt) { found.tiktok = tt; found.proof.push("TikTok encontrado na pesquisa Google"); } }
     const res = serps.flatMap((s) => s.organic);
     if (!found.website) {
       const site = res.find((r) => !/instagram|facebook|tiktok|linkedin|youtube|wikipedia|pinterest|twitter|x\.com|racius|einforma|infoempresas|cbinsights|crunchbase/.test(r.url) && (matches(name, r.url) || matches(core, r.url)));

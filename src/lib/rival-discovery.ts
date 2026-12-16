@@ -3,6 +3,7 @@ import { brandContext } from "./brand-context";
 import { structured } from "./claude-run";
 import { fbPagesIn, googleSearch, igHandlesIn, instagramFull, instagramSearchUsers, metaAds, secondsLeft, type IgFull } from "./apify";
 import { exaSearch } from "./web-reach";
+import { geminiGrounded } from "./gemini";
 import { igHandle } from "./handles";
 import { countryName, countryOf } from "./country-check";
 import type { Brand } from "./types";
@@ -22,7 +23,7 @@ import type { Brand } from "./types";
  * Nunca se adivinha um @: todas as contas vêm de uma fonte e são abertas antes de entrar.
  */
 
-export type Src = "rel1" | "rel2" | "igsearch" | "google" | "web" | "ads";
+export type Src = "rel1" | "rel2" | "igsearch" | "google" | "web" | "ads" | "gsearch";
 export const SRC_LABEL: Record<Src, string> = {
   rel1: "Sugerida pelo Instagram como semelhante à marca",
   rel2: "Sugerida pelo Instagram a partir de outra concorrente",
@@ -30,8 +31,9 @@ export const SRC_LABEL: Record<Src, string> = {
   google: "Aparece na pesquisa do Google pelo setor",
   web: "Aparece na pesquisa na web pelo setor",
   ads: "Anuncia no mesmo setor (Meta Ad Library)",
+  gsearch: "Indicada pela pesquisa Google do Gemini",
 };
-const WEIGHT: Record<Src, number> = { rel1: 4, rel2: 2.5, igsearch: 2, google: 1.5, web: 1.5, ads: 1.5 };
+const WEIGHT: Record<Src, number> = { rel1: 4, rel2: 2.5, igsearch: 2, google: 1.5, web: 1.5, ads: 1.5, gsearch: 2 };
 const DAY = 864e5;
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
 
@@ -118,12 +120,14 @@ export async function phaseSearch(brand: Partial<Brand>, plan: Plan, round = 1, 
   ];
   const adsUrl = `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${cc}&q=${encodeURIComponent(terms[0] ?? "")}&search_type=keyword_unordered`;
   const budget = leftMs(30);
-  const [igR, serps, web, ads] = await Promise.all([
+  const [igR, serps, web, ads, grounded] = await Promise.all([
     timed(instagramSearchUsers(igTerms, 15), budget, []),
     timed(googleSearch(queries, cc), budget, []),
     timed(Promise.all(terms.slice(0, 2).map((t) => exaSearch(`marcas ${adj}s de ${t} no instagram`, 8))).then((x) => x.flat()), Math.min(budget, 45_000), []),
     round === 1 && secondsLeft() > 200 ? timed(metaAds("", adsUrl, true, 20), Math.min(budget, 100_000), []) : Promise.resolve([]),
+    timed(geminiGrounded(`Lista até 15 marcas de ${where} que vendem ${terms.join(", ")} e têm conta no Instagram. Só marcas com produto próprio (não lojas, revistas ou influenciadores), sediadas em ${where}. Para cada uma escreve o link completo do Instagram (https://www.instagram.com/...), um por linha.`), 50_000, ""),
   ]);
+  for (const h of igHandlesIn(grounded)) add(h, "gsearch");
   for (const x of igR) add(x.handle, "igsearch");
   const results = serps.flatMap((x) => x.organic);
   for (const r of results) {
