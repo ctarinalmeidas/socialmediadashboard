@@ -94,7 +94,12 @@ export async function reviewRivals(brandId: string): Promise<ReviewResult> {
   const { found } = await resolveBare(b, list, checked);
   await writeLog(brandId, checked);
 
-  const valid = list.filter((c) => c.kind === "concorrente" && hasSocial(c));
+  // Só conta quem já tem publicações recolhidas (ou entrou há menos de 3 dias e ainda espera a primeira recolha):
+  // concorrentes com redes mas sem publicações não aparecem no painel, por isso a procura continua.
+  const { data: postRows } = await sb.from("competitor_posts").select("competitor_id").eq("brand_id", brandId).limit(5000);
+  const withPosts = new Set((postRows ?? []).map((r: { competitor_id: string }) => r.competitor_id));
+  const fresh = (c: Competitor) => Date.now() - Date.parse(c.created_at || "") < 3 * 864e5;
+  const valid = list.filter((c) => c.kind === "concorrente" && hasSocial(c) && (withPosts.has(c.id) || fresh(c)));
   const have = [...new Set(list.flatMap((c) => [c.name.toLowerCase(), igHandle(c.instagram)]).filter(Boolean))];
   return { valid: valid.length, pending: list.filter((c) => !hasSocial(c) && c.kind !== "excluido").length, excluded, found, have };
 }

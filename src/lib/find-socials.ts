@@ -38,7 +38,7 @@ function tiktokHandlesIn(text: string): string[] {
   return [...out];
 }
 
-async function siteHtml(url: string): Promise<string> {
+export async function siteHtml(url: string): Promise<string> {
   const u = url.startsWith("http") ? url : `https://${url}`;
   try {
     const r = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36" }, signal: AbortSignal.timeout(15000), cache: "no-store" });
