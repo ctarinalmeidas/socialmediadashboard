@@ -3,6 +3,8 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { BrandKeywords, SiteKnowledgeCard } from "@/components/brand-keywords";
 import { Globe, Plus, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
+import { isLive, postApi } from "@/lib/api-client";
+import type { TableName } from "@/lib/types";
 import { AutoText } from "@/components/brief";
 import { BrandAvatar, ConfirmButton, Modal, Seg } from "@/components/ui";
 import { IntegrationsPanel } from "@/components/integrations";
@@ -32,7 +34,34 @@ const SECTIONS = [
 ];
 
 export default function BrandPage() {
-  const { brand, db, setBrandId, upsert, remove, upload } = useStore();
+  const { brand, db, setBrandId, upsert, remove, upload, toast } = useStore();
+
+  /** Apaga a marca e tudo o que está ligado a ela (dados, registo e ficheiros), sem deixar memória. */
+  const deleteBrand = async () => {
+    if (!brand) return;
+    const id = brand.id;
+    if (isLive) {
+      try {
+        const r = await postApi<{ brand: string; rows: Record<string, number>; files: number }>("/api/brands/delete", { brand_id: id });
+        const total = Object.values(r.rows).reduce((a, b) => a + b, 0);
+        toast(`${r.brand} apagada: ${total} registos e ${r.files} ficheiros.`);
+        setBrandId("all");
+        window.location.assign("/");
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "Não foi possível apagar a marca.");
+      }
+      return;
+    }
+    const postIds = new Set(db.posts.filter((p) => p.brand_id === id).map((p) => p.id));
+    for (const t of Object.keys(db) as TableName[]) {
+      if (t === "brands" || t === "log") continue;
+      for (const r of db[t] as { id: string; brand_id?: string; post_id?: string }[]) {
+        if (r.brand_id === id || (r.post_id && postIds.has(r.post_id))) await remove(t, r.id);
+      }
+    }
+    await remove("brands", id);
+    setBrandId("all");
+  };
   const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [tab, setTabState] = useState<Tab>("ficha");
@@ -130,7 +159,7 @@ export default function BrandPage() {
       <div className="row">
         <span className="spacer" />
         <button className="btn" onClick={() => setCreating(true)}><Plus /> Nova marca</button>
-        <ConfirmButton className="btn danger" confirmLabel="Apagar a marca e tudo o que tem?" onConfirm={() => { db.posts.filter((p) => p.brand_id === brand.id).forEach((p) => remove("posts", p.id)); remove("brands", brand.id); setBrandId("all"); }}><Trash2 /> Apagar marca</ConfirmButton>
+        <ConfirmButton className="btn danger" confirmLabel="Apagar a marca e tudo o que tem?" onConfirm={deleteBrand}><Trash2 /> Apagar marca</ConfirmButton>
       </div>
       {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => router.push("/estrategia?passo=auditoria&auto=1")} />}
     </>
