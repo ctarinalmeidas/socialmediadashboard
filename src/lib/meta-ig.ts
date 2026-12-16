@@ -10,7 +10,7 @@ import type { Profile } from "./apify";
 
 export const metaIgReady = Boolean(process.env.META_IG_TOKEN && process.env.META_IG_USER_ID);
 
-const VERSION = process.env.META_GRAPH_VERSION || "v24.0";
+const VERSION = process.env.META_GRAPH_VERSION || "v27.0";
 type Post = Omit<CompetitorPost, "competitor_id" | "brand_id" | "fetched_at">;
 type Media = {
   id: string; caption?: string; media_type?: string; media_product_type?: string; media_url?: string; thumbnail_url?: string;
