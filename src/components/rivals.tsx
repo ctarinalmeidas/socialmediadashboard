@@ -2,7 +2,7 @@
 /**
  * Concorrentes > Orgânico: tudo a partir das publicações públicas recolhidas (marca e concorrentes).
  * Período 7, 14 ou 30 dias; contas lado a lado; o que funcionou excecionalmente bem (vezes a mediana da própria conta);
- * pilares de cada marca (temas medidos nas publicações); como comunicam (réguas do tom de voz); a diferença para a marca.
+ * pilares de cada marca (temas medidos nas publicações); como comunicam (réguas do tom de voz). Só concorrentes com publicações; a própria marca não aparece.
  * Os temas e o tom refazem-se sozinhos quando entram publicações novas que ainda não foram lidas.
  */
 import { useEffect, useMemo, useState } from "react";
@@ -112,7 +112,9 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
     return { c, posts: cur.map((s) => s.post), scored: cur, med: median(cur.map((s) => s.total)), best: Math.max(0, ...cur.map((s) => s.ratio)), followers: c.followers ?? c.tiktok_followers ?? null };
   });
   const maxMed = Math.max(1, ...stats.map((s) => s.med));
-  const rivals = stats.filter((s) => s.c.kind !== "marca");
+  // Só concorrentes com publicações recolhidas: a própria marca e contas sem publicações não aparecem.
+  const hasPosts = new Set(all.map((p) => p.competitor_id));
+  const rivals = stats.filter((s) => s.c.kind !== "marca" && hasPosts.has(s.c.id));
   const self = stats.find((s) => s.c.kind === "marca");
 
   // O que funcionou excecionalmente bem: concorrentes, no período, pelo menos 2,5× a mediana da própria conta.
@@ -131,29 +133,6 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
     return { total, parts: themes.map((t) => ({ name: t.name, n: counts.get(t.name) ?? 0 })).filter((x) => x.n).map((x) => ({ ...x, pct: total ? x.n / total : 0 })) };
   };
 
-  // A diferença para a marca, tema a tema, no período.
-  const diff = themes.map((t) => {
-    const mineN = self ? self.posts.filter((p) => themeOf.get(p.id) === t.name).length : 0;
-    const rivalScored = rivals.flatMap((s) => s.scored).filter((s) => themeOf.get(s.post.id) === t.name);
-    const who = [...new Set(rivalScored.map((s) => accounts.find((c) => c.id === s.post.competitor_id)?.name ?? ""))].filter(Boolean);
-    const perf = rivalScored.length ? median(rivalScored.filter((s) => s.ratio > 0).map((s) => s.ratio)) : 0;
-    const minePerf = self ? median(self.scored.filter((s) => themeOf.get(s.post.id) === t.name && s.ratio > 0).map((s) => s.ratio)) : 0;
-    return { name: t.name, mineN, rivalsN: rivalScored.length, who, perf, minePerf };
-  });
-  const theyDo = diff.filter((d) => d.rivalsN >= 2 && d.mineN === 0).sort((a, b) => b.perf - a.perf).slice(0, 4);
-  const onlyUs = diff.filter((d) => d.mineN > 0 && d.rivalsN === 0).slice(0, 4);
-  // Novo neste período: tema ou formato que um concorrente usa agora e não usava antes (com histórico para comparar).
-  const fresh = rivals.flatMap((s) => {
-    const before = all.filter((p) => p.competitor_id === s.c.id && !inRange(p));
-    if (before.length < 4) return [];
-    const oldThemes = new Set(before.map((p) => themeOf.get(p.id)).filter(Boolean));
-    const oldFormats = new Set(before.map((p) => p.media_type));
-    const out: { who: string; what: string }[] = [];
-    for (const t of new Set(s.posts.map((p) => themeOf.get(p.id)).filter((x): x is string => Boolean(x)))) if (!oldThemes.has(t)) out.push({ who: s.c.name, what: `Começou a publicar sobre "${t}"` });
-    for (const f of new Set(s.posts.map((p) => p.media_type))) if (f && !oldFormats.has(f)) out.push({ who: s.c.name, what: `Passou a usar ${FORMAT_PT[f] ?? f}` });
-    return out;
-  }).slice(0, 5);
-
   const saveIdea = (s: Scored) => {
     const who = accounts.find((c) => c.id === s.post.competitor_id)?.name ?? "concorrente";
     upsert("ideas", { id: uid("i_"), brand_id: brand.id, title: firstLine(s.post.caption) || `Publicação de ${who}`, source: "Concorrência", pillar: themeOf.get(s.post.id) ?? "", format: FORMAT_PT[s.post.media_type] ?? s.post.media_type, link: s.post.url, notes: `${who}: ${times(s.ratio)} a interação habitual da conta (${fmt(s.total)} interações).${st.why?.[s.post.id]?.replicate ? ` Como usar: ${st.why[s.post.id].replicate}` : ""}`, used: false, created_at: new Date().toISOString() });
@@ -163,7 +142,7 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
   const voice = st.voice?.measured ?? [];
   const opened = stats.find((s) => s.c.id === open);
   // Todas as publicações do período, de uma marca ou de todos os concorrentes.
-  const feed = stats.filter((s) => (who ? s.c.id === who : s.c.kind !== "marca")).flatMap((s) => s.scored)
+  const feed = rivals.filter((s) => (who ? s.c.id === who : true)).flatMap((s) => s.scored)
     .sort((a, b) => (order === "melhores" ? b.ratio - a.ratio || b.total - a.total : b.post.posted_at.localeCompare(a.post.posted_at)));
   const detailPost = scoredAll.find((x) => x.post.id === detail);
   const nameOf = (id: string) => accounts.find((c) => c.id === id)?.name ?? "";
@@ -182,9 +161,9 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
         {(busy.themesBusy || busy.voiceBusy) && <span className="tiny muted">A ler as publicações novas…</span>}
       </div>
 
-      {!accounts.length ? <div className="card pad"><Placeholder kind="tiles" note="Os concorrentes aparecem aqui depois da auditoria inicial da marca" /></div> : (
+      {!rivals.length ? <div className="card pad"><Placeholder kind="tiles" note="Os concorrentes aparecem aqui quando as publicações deles forem recolhidas" /></div> : (
         <div className="rv-accounts">
-          {stats.map((s) => (
+          {rivals.map((s) => (
             <button key={s.c.id} className={`rv-acc ${s.c.kind === "marca" ? "me" : ""}`} onClick={() => setOpen(s.c.id)} aria-label={`Abrir a ficha de ${s.c.name}`}>
               <span className="row" style={{ gap: 8 }}>
                 <span className="rv-avatar" aria-hidden>{s.c.name.slice(0, 1)}</span>
@@ -241,7 +220,7 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
         <div className="row wrap" style={{ gap: 8 }}>
           <div className="rv-who" role="tablist" aria-label="Marca">
             <button role="tab" aria-selected={!who} className={!who ? "on" : ""} onClick={() => setWho("")}>Todos os concorrentes</button>
-            {accounts.map((c) => <button key={c.id} role="tab" aria-selected={who === c.id} className={who === c.id ? "on" : ""} onClick={() => setWho(c.id)}>{c.name}{c.kind === "marca" ? " (a marca)" : ""}</button>)}
+            {rivals.map(({ c }) => <button key={c.id} role="tab" aria-selected={who === c.id} className={who === c.id ? "on" : ""} onClick={() => setWho(c.id)}>{c.name}</button>)}
           </div>
           <span className="spacer" />
           {who && <button className="btn sm" onClick={() => setOpen(who)}>Comparar {nameOf(who)} com a {brand.name}</button>}
@@ -267,7 +246,7 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
           {!themes.length ? <Placeholder kind="hbars" note={busy.themesBusy ? "A agrupar as publicações em temas" : "Aparece depois de as publicações serem lidas"} /> : (
             <>
               <div className="col" style={{ gap: 10 }}>
-                {stats.map((s) => {
+                {rivals.map((s) => {
                   const sh = shareOf(s);
                   return (
                     <div key={s.c.id} className="rv-pillar-row">
@@ -296,34 +275,14 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
                 <div key={a} className="col" style={{ gap: 6 }}>
                   <div className="row tiny muted"><span>{a}</span><span className="spacer" /><span>{b}</span></div>
                   <div className="rv-axis">
-                    {voice.map((m) => <i key={m.id} className={m.kind === "marca" ? "me" : ""} style={{ left: `${m.axes[i]}%` }} title={`${m.name}: ${m.axes[i]}`} aria-label={`${m.name}: ${m.axes[i]} em 100`} />)}
+                    {voice.filter((m) => m.kind !== "marca" && hasPosts.has(m.id)).map((m) => <i key={m.id} className={m.kind === "marca" ? "me" : ""} style={{ left: `${m.axes[i]}%` }} title={`${m.name}: ${m.axes[i]}`} aria-label={`${m.name}: ${m.axes[i]} em 100`} />)}
                   </div>
                 </div>
               ))}
-              <div className="row wrap tiny muted" style={{ gap: 12 }}><span className="row" style={{ gap: 5 }}><i className="rv-dot me" aria-hidden />{brand.name}</span><span className="row" style={{ gap: 5 }}><i className="rv-dot" aria-hidden />concorrentes (passe o rato para ver o nome)</span></div>
+              <div className="row wrap tiny muted" style={{ gap: 12 }}><span className="row" style={{ gap: 5 }}><i className="rv-dot" aria-hidden />cada ponto é um concorrente (passe o rato para ver o nome)</span></div>
             </div>
           )}
         </div>
-      </div>
-
-      <div className="card pad col" style={{ gap: 12 }}>
-        <div className="section-title"><h2>A diferença para a {brand.name}</h2><span className="tiny muted">no período escolhido</span></div>
-        {!themes.length ? <Placeholder kind="text" note="Aparece depois de as publicações serem lidas" /> : (
-          <div className="grid g3">
-            <div className="rv-diff peach">
-              <b className="small">Eles fazem e nós não</b>
-              {theyDo.length ? theyDo.map((d) => <span key={d.name} className="small"><b>{d.name}</b> · {d.who.join(", ")}{d.perf ? ` · ${times(d.perf)} a mediana deles` : ""}</span>) : <span className="small muted">Nenhum tema dos concorrentes ficou de fora.</span>}
-            </div>
-            <div className="rv-diff sage">
-              <b className="small">Só nós fazemos</b>
-              {onlyUs.length ? onlyUs.map((d) => <span key={d.name} className="small"><b>{d.name}</b> · {d.mineN} {d.mineN === 1 ? "publicação" : "publicações"}{d.minePerf ? ` · ${times(d.minePerf)} a nossa mediana` : ""}</span>) : <span className="small muted">Neste período não há temas só da marca.</span>}
-            </div>
-            <div className="rv-diff rose">
-              <b className="small">Novo neste período</b>
-              {fresh.length ? fresh.map((f, i) => <span key={i} className="small"><b>{f.who}</b> · {f.what}</span>) : <span className="small muted">Nada de novo face ao histórico recolhido.</span>}
-            </div>
-          </div>
-        )}
       </div>
 
       {opened && <RivalSheet s={opened} me={opened.c.kind === "marca" ? undefined : self} days={days} brand={brand} onClose={() => setOpen("")} onPost={(id) => { setOpen(""); setDetail(id); }} themeOf={themeOf} color={color} voice={voice.find((m) => m.id === opened.c.id)?.axes} myVoice={voice.find((m) => m.kind === "marca")?.axes} shareOf={shareOf} />}

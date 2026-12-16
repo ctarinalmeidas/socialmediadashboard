@@ -24,8 +24,9 @@ import type { Brand } from "./types";
  * Nunca se adivinha um @: todas as contas vêm de uma fonte e são abertas antes de entrar.
  */
 
-export type Src = "rel1" | "rel2" | "igsearch" | "google" | "web" | "ads" | "gsearch";
+export type Src = "site" | "rel1" | "rel2" | "igsearch" | "google" | "web" | "ads" | "gsearch";
 export const SRC_LABEL: Record<Src, string> = {
+  site: "Site encontrado na pesquisa pelo nicho, com as redes ligadas",
   rel1: "Sugerida pelo Instagram como semelhante à marca",
   rel2: "Sugerida pelo Instagram a partir de outra concorrente",
   igsearch: "Aparece na pesquisa do Instagram pelo setor",
@@ -34,7 +35,7 @@ export const SRC_LABEL: Record<Src, string> = {
   ads: "Anuncia no mesmo setor (Meta Ad Library)",
   gsearch: "Indicada pela pesquisa Google do Gemini",
 };
-const WEIGHT: Record<Src, number> = { rel1: 4, rel2: 2.5, igsearch: 2, google: 1.5, web: 1.5, ads: 1.5, gsearch: 2 };
+const WEIGHT: Record<Src, number> = { site: 4, rel1: 4, rel2: 2.5, igsearch: 2, google: 1.5, web: 1.5, ads: 1.5, gsearch: 2 };
 const DAY = 864e5;
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
 
@@ -48,6 +49,9 @@ export interface Checked {
   business: boolean; captions: string[]; related: string[]; countryProof: string[]; countrySure: boolean; confirmed: boolean; src: Src[];
   /** Palavras do núcleo da marca que a conta usa (nome, categoria, bio, site e últimas legendas). */
   shared?: string[];
+  /** Pesquisas em que o site apareceu (procura pelos sites). */
+  queries?: string[];
+  tiktok?: string;
 }
 export interface Rival {
   name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string; source: string;
@@ -188,7 +192,7 @@ export async function phaseJudge(brand: Partial<Brand>, plan: Plan, checked: Che
   const cc = (brand.country || "PT").toUpperCase();
   const where = countryName(cc);
   if (!checked.length) return [];
-  const lines = checked.map((p, i) => `[${i}] @${p.handle} · ${p.name} · ${p.category || "sem categoria"}${p.shared?.length ? ` · palavras-chave da marca em comum: ${p.shared.join(", ")}` : ""} · ${p.followers ?? "?"} seguidores · sinais do país: ${p.countryProof.join(", ") || "nenhum"} · site: ${p.website || "?"} · bio: ${p.bio.replace(/\s+/g, " ").slice(0, 180)} · legendas: ${p.captions.slice(0, 2).join(" | ")}`).join("\n");
+  const lines = checked.map((p, i) => `[${i}] ${p.handle ? `@${p.handle}` : p.fbPage || p.website} · ${p.name} · ${p.category || "sem categoria"}${p.shared?.length ? ` · palavras-chave da marca em comum: ${p.shared.join(", ")}` : ""} · ${p.followers ?? "?"} seguidores · sinais do país: ${p.countryProof.join(", ") || "nenhum"} · site: ${p.website || "?"} · bio: ${p.bio.replace(/\s+/g, " ").slice(0, 180)} · legendas: ${p.captions.slice(0, 2).join(" | ")}`).join("\n");
   const judgedR = await timed(structured<{ items: { index: number; kind: "marca" | "revendedor" | "media" | "influenciador" | "outro"; sameOffer: boolean; country: "sim" | "nao" | "incerto"; why: string }[] }>(
     `Marca: ${brand.name} (${plan.sector}, ${where}).\n${brandContext(brand)}\n\nContas encontradas:\n${lines}\n\n` +
     `Para cada conta diz: "kind" (marca = marca ou produtor com produto próprio; revendedor = loja ou supermercado que vende muitas marcas; media = jornal, revista, blogue ou página de receitas; influenciador = pessoa sem produto próprio; outro), ` +
@@ -216,14 +220,15 @@ export async function phaseJudge(brand: Partial<Brand>, plan: Plan, checked: Che
     const ads = adPages.some((n) => norm(n) && (norm(n) === norm(p.name) || norm(p.name).includes(norm(n)) || norm(n).includes(norm(p.handle))));
     const src = new Set<Src>(p.src); if (ads) src.add("ads");
     const evidence = [...src].sort((a, b) => WEIGHT[b] - WEIGHT[a]).map((k) => SRC_LABEL[k]);
+    if (p.queries?.length) evidence.unshift(`Aparece no Google em "${p.queries[0]}"${p.queries.length > 1 ? ` e mais ${p.queries.length - 1} pesquisas` : ""}`);
     if (shared.length) evidence.unshift(`Partilha ${shared.length}${core.length ? ` de ${core.length}` : ""} palavras-chave: ${shared.slice(0, 5).join(", ")}`);
     if (sameCat) evidence.push(`Mesma categoria no Instagram (${p.category})`);
     evidence.push(...p.countryProof.slice(0, 2));
     const score = kwScore * 1.5 + [...src].reduce((a, k) => a + WEIGHT[k], 0) + (src.size - 1) * 1.5 + (sameCat ? 2 : 0) + (p.confirmed ? 2 : 0) + Math.min(2, p.countryProof.length * 0.5);
-    const fb = p.fbPage ? `https://www.facebook.com/${p.fbPage.replace(/^.*facebook\.com\//, "")}` : fbFound.find((u) => norm(u).includes(norm(p.handle).slice(0, 10))) ?? "";
+    const fb = p.fbPage ? `https://www.facebook.com/${p.fbPage.replace(/^.*facebook\.com\//, "")}` : (p.handle && fbFound.find((u) => norm(u).includes(norm(p.handle).slice(0, 10)))) || "";
     out.push({
-      name: p.name || p.handle, instagram: p.handle, tiktok: "", facebook: fb, website: p.website && !/linktr|instagram|linkin\.bio|bio\.link/.test(p.website) ? p.website : "",
-      why: j.why, source: `https://www.instagram.com/${p.handle}/`, followers: p.followers, picture: p.picture, category: p.category, evidence, country, score,
+      name: p.name || p.handle, instagram: p.handle, tiktok: p.tiktok ?? "", facebook: fb, website: p.website && !/linktr|instagram|linkin\.bio|bio\.link/.test(p.website) ? p.website : "",
+      why: j.why, source: p.handle ? `https://www.instagram.com/${p.handle}/` : p.website || fb, followers: p.followers, picture: p.picture, category: p.category, evidence, country, score,
     });
   }
   out.sort((a, b) => b.score - a.score || (b.followers ?? 0) - (a.followers ?? 0));

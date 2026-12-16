@@ -1,4 +1,6 @@
-import { withBudget, apifyReady } from "@/lib/apify";
+import { withBudget } from "@/lib/apify";
+import { phaseConfirm, phaseSiteCheck, phaseSites, type SiteFound, type SiteHit } from "@/lib/rival-sites";
+import { bdSpend, bdTake } from "@/lib/brightdata";
 import { NextResponse } from "next/server";
 import { requireTeam } from "@/lib/server";
 import { apiError, aiReady, NO_AI } from "@/lib/claude-run";
@@ -11,7 +13,8 @@ export const maxDuration = 300;
 export type Proposed = Rival;
 
 interface Body {
-  phase?: "review" | "plan" | "search" | "verify" | "judge";
+  phase?: "review" | "plan" | "sites" | "sitecheck" | "confirm" | "search" | "verify" | "judge";
+  sites?: SiteHit[]; found?: SiteFound[];
   brand?: Partial<Brand>; brand_id?: string;
   plan?: Plan; round?: number; exclude?: string[]; related?: string[];
   candidates?: Candidate[]; checked?: Checked[]; adPages?: string[]; fbFound?: string[];
@@ -19,12 +22,12 @@ interface Body {
 
 /**
  * Concorrentes nas redes, uma etapa por pedido (ver `src/lib/rival-discovery.ts` e `src/lib/rivals-review.ts`).
- * O painel encadeia as etapas em `src/lib/rivals-client.ts`: review → plan → search → verify → judge, em rondas até haver concorrentes.
+ * O painel encadeia as etapas em `src/lib/rivals-client.ts`: review → plan → sites → sitecheck → confirm → judge (procura pelos sites do nicho),
+ * e só se faltarem concorrentes, search → verify → judge (contas do Instagram). Em rondas até haver concorrentes.
  */
 async function handlePOST(req: Request) {
   const auth = await requireTeam(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
-  if (!apifyReady) return NextResponse.json({ error: "Falta o APIFY_TOKEN para pesquisar concorrentes." }, { status: 503 });
   const body = (await req.json().catch(() => ({}))) as Body;
   const phase = body.phase ?? "review";
   try {
@@ -40,6 +43,10 @@ async function handlePOST(req: Request) {
       return NextResponse.json({ plan: await phasePlan(brand) });
     }
     if (!body.plan) return NextResponse.json({ error: "Falta o plano de pesquisa." }, { status: 400 });
+    const spent = async <T,>(x: T) => { if (brand.id) await bdSpend(brand.id, bdTake()).catch(() => undefined); return NextResponse.json(x); };
+    if (phase === "sites") return spent(await phaseSites(brand, body.plan, body.round ?? 1, body.exclude ?? []));
+    if (phase === "sitecheck") return spent(await phaseSiteCheck(brand, body.plan, body.sites ?? []));
+    if (phase === "confirm") return spent(await phaseConfirm(brand, body.plan, body.found ?? []));
     if (phase === "search") return NextResponse.json(await phaseSearch(brand, body.plan, body.round ?? 1, body.exclude ?? [], body.related ?? []));
     if (phase === "verify") return NextResponse.json(await phaseVerify(brand, body.candidates ?? [], body.plan?.core ?? []));
     if (phase === "judge") return NextResponse.json({ competitors: await phaseJudge(brand, body.plan, body.checked ?? [], body.adPages ?? [], body.fbFound ?? []) });
