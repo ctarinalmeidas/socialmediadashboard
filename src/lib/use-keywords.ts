@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { isLive, postApi } from "./api-client";
 import { mergeKeywords, keywordsOf, type BrandKeyword, type BrandKeywords } from "./keywords-shared";
 import { stratOf } from "./strategy";
-import type { Brand } from "./types";
+import type { Brand, SiteKnowledge } from "./types";
 
 /** Dias até as palavras-chave se refazerem (as escolhas da equipa ficam). */
 export const KEYWORDS_EVERY = 30;
@@ -11,10 +11,11 @@ export const KEYWORDS_EVERY = 30;
 /** Extrai as palavras-chave no servidor e guarda-as na marca, juntando-as às escolhas anteriores. Devolve a marca atualizada. */
 export async function refreshKeywords(brand: Brand, save: (b: Brand) => void): Promise<Brand> {
   if (typeof sessionStorage !== "undefined") sessionStorage.setItem(`smd-kw-${brand.id}`, "1");
-  const r = await postApi<{ list: BrandKeyword[]; sources: string[]; errors: string[]; at: string }>("/api/keywords", { brand_id: brand.id, brand });
-  if (!r.list.length) throw new Error(r.errors[0] ?? "Não foi possível ler o site nem as redes da marca.");
+  const r = await postApi<{ list: BrandKeyword[]; sources: string[]; errors: string[]; at: string; knowledge?: SiteKnowledge | null }>("/api/keywords", { brand_id: brand.id, brand });
+  if (!r.list.length && !r.knowledge) throw new Error(r.errors[0] ?? "Não foi possível ler o site nem as redes da marca.");
   const keywords: BrandKeywords = { list: mergeKeywords(keywordsOf(brand), r.list), at: r.at, sources: r.sources };
-  const next = { ...brand, strat: { ...stratOf(brand), keywords } };
+  const st = stratOf(brand);
+  const next = { ...brand, strat: { ...st, keywords: r.list.length ? keywords : st.keywords, siteKnowledge: r.knowledge ?? st.siteKnowledge } };
   save(next);
   return next;
 }
@@ -24,7 +25,8 @@ export function useKeywords(brand: Brand, save: (b: Brand) => void, auto = true)
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const at = stratOf(brand).keywords?.at;
-  const stale = !at || Date.now() - Date.parse(at) > KEYWORDS_EVERY * 864e5;
+  const noSite = !!brand.links?.site && !stratOf(brand).siteKnowledge;
+  const stale = !at || noSite || Date.now() - Date.parse(at) > KEYWORDS_EVERY * 864e5;
   const run = () => {
     setBusy(true); setErr("");
     return refreshKeywords(brand, save).catch((e) => { setErr(e instanceof Error ? e.message : "Não foi possível extrair as palavras-chave."); return brand; }).finally(() => setBusy(false));

@@ -62,6 +62,37 @@ export async function readPage(url: string, max = 12000): Promise<{ text: string
   return { text: shell, log: { url, status, chars: shell.length, kind: "pagina" } };
 }
 
+/** Páginas de dentro do site que dizem quem é a marca: sobre, história, valores, produtos, categorias, lojas, perguntas, prémios.
+ *  Lidas do menu e das ligações da página inicial (mesmo domínio), por ordem de utilidade. */
+export async function sitePages(root: string, max = 10): Promise<string[]> {
+  let host = "";
+  try { host = new URL(root).hostname.replace(/^www\./, ""); } catch { return []; }
+  let raw = "";
+  try {
+    const r = await fetch(root, { headers: { "User-Agent": UA, "Accept-Language": "pt-PT,pt;q=0.9" }, signal: AbortSignal.timeout(12000), cache: "no-store" });
+    raw = r.ok ? (await r.text()).slice(0, 800_000) : "";
+  } catch { /* sem página inicial: tenta só o leitor */ }
+  if (!raw) {
+    try { const r = await fetch(`https://r.jina.ai/${root}`, { headers: { "User-Agent": UA, "X-With-Links-Summary": "true" }, signal: AbortSignal.timeout(25000), cache: "no-store" }); raw = r.ok ? await r.text() : ""; } catch { /* nada */ }
+  }
+  const RANK: [RegExp, number][] = [
+    [/sobre|about|quem-somos|quem_somos|historia|history|nossa-historia|missao|valores|empresa|a-marca|our-story/i, 1],
+    [/produt|categor|colec|gama|catalog|loja|shop|store|menu/i, 2],
+    [/faq|perguntas|onde-comprar|pontos-de-venda|lojas|revendedor|premio|award|certific|sustentab|receit|blog/i, 3],
+  ];
+  const found = new Map<string, number>();
+  for (const m of raw.matchAll(/(?:href=["']|\]\()([^"'#?)\s]+)/gi)) {
+    let u = "";
+    try { u = new URL(m[1], root).toString().replace(/\/$/, ""); } catch { continue; }
+    let h = "";
+    try { h = new URL(u).hostname.replace(/^www\./, ""); } catch { continue; }
+    if (h !== host || u === root.replace(/\/$/, "") || /\.(jpg|jpeg|png|gif|webp|svg|pdf|css|js|xml|ico|woff2?)$/i.test(u) || /carrinho|cart|checkout|login|conta|account|politica|privacy|cookies|termos|terms|wp-json|feed/i.test(u)) continue;
+    const rank = RANK.find(([re]) => re.test(new URL(u).pathname))?.[1];
+    if (rank && (!found.has(u) || found.get(u)! > rank)) found.set(u, rank);
+  }
+  return [...found.entries()].sort((a, b) => a[1] - b[1] || a[0].length - b[0].length).map(([u]) => u).slice(0, max);
+}
+
 export interface WebHit { title: string; url: string; text: string }
 
 /** Pesquisa na web pelo MCP público e gratuito do Exa (sem chave). Devolve [] se não houver resposta reconhecível. */

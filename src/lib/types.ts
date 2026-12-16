@@ -188,6 +188,7 @@ export interface Reach {
   hooks: string[];
   proof: string;
 }
+export interface SiteKnowledge { at: string; sources: string[]; facts: { area: string; text: string; url: string }[] }
 export interface StrategyState {
   audit?: Audit;
   /** Datas em que a estratégia mudou, para comparar o antes e o depois na Analítica. */
@@ -219,6 +220,8 @@ export interface StrategyState {
   handled?: Record<string, "apply" | "test" | "skip">;
   /** Oportunidades de conteúdo já tratadas: concluída ou descartada (as restantes estão abertas). */
   opps?: Record<string, "feita" | "descartada">;
+  /** O que o site diz da marca (sobre, história, produtos…), por área, com a página de origem. Entra no contexto do modelo. */
+  siteKnowledge?: SiteKnowledge;
   /** Palavras-chave específicas do nicho, da auditoria inicial (`keywords-shared.ts`). */
   keywords?: import("./keywords-shared").BrandKeywords;
   /** Propostas da leitura da manhã (Visão geral): aplicada ao plano ou continuar como está. Chave = título. */

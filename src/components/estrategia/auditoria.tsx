@@ -123,7 +123,7 @@ export function Auditoria({ brand, save, go }: StepProps) {
   // público, tom de voz, pilares, tendências e a ficha proposta. Cada etapa da Estratégia abre já com o resultado.
   type AutoStep = "palavras" | "concorrentes" | "posts" | "imagens" | "comentarios" | "auditoria" | "ficha" | "temas" | "publico" | "voz" | "pilares" | "tendencias";
   const AUTO_STEPS: [AutoStep, string][] = [
-    ["palavras", "Palavras-chave do nicho, do site e das redes"],
+    ["palavras", "Site completo (sobre, história, produtos) e palavras-chave do nicho"],
     ["concorrentes", "Concorrentes diretos no mesmo país, com as palavras-chave em comum"],
     ["posts", "Publicações públicas da marca e dos concorrentes (Instagram e Facebook)"],
     ["imagens", "Logótipo, ícone, favicon e imagens"],
