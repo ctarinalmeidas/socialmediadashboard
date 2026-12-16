@@ -1,5 +1,6 @@
 "use client";
 import { useStore } from "@/lib/store";
+import { isRival } from "@/lib/handles";
 import { AutoText } from "./brief";
 import { profileOf } from "./brand-profile";
 import type { Brand, Competitor } from "@/lib/types";
@@ -21,7 +22,7 @@ const FIELDS: [BriefKey, string, string][] = [
  */
 export function CompetitiveBriefs({ brand }: { brand: Brand }) {
   const { db, upsert } = useStore();
-  const rivals = db.competitors.filter((c) => c.brand_id === brand.id && c.kind !== "marca");
+  const rivals = db.competitors.filter((c) => c.brand_id === brand.id && isRival(c));
   const pr = profileOf(brand);
   const setP = (p: Partial<typeof pr>) => upsert("brands", { ...brand, profile: { ...pr, ...p } });
   if (!rivals.length) return null;

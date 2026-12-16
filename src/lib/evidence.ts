@@ -4,6 +4,7 @@
  * Tudo vem dos dados guardados no painel; o que não existe fica de fora (nunca se inventa).
  */
 import type { Brand, Comment, Competitor, CompetitorPost, Insight, Post, BrandIntel } from "./types";
+import { isShown } from "./handles";
 import { interactions, scorePosts } from "./outliers";
 import { hasResults, num } from "./metrics";
 
@@ -21,7 +22,7 @@ export function buildEvidence(db: EvidenceDb, brand: Brand): Evidence {
   const intel = db.brand_intel.filter((i) => i.brand_id === brand.id).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   if (intel?.summary) out.push(`## Pesquisa da marca (${intel.created_at.slice(0, 10)})\n${intel.summary.slice(0, 6000)}`);
 
-  const accounts = db.competitors.filter((c) => c.brand_id === brand.id);
+  const accounts = db.competitors.filter((c) => c.brand_id === brand.id && isShown(c));
   const pub = db.competitor_posts.filter((p) => p.brand_id === brand.id);
   const scored = scorePosts(pub);
   const rivals = accounts.filter((c) => c.kind !== "marca");

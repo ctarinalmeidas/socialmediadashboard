@@ -41,12 +41,13 @@ export function Trends({ brand }: StepProps) {
     finally { setBusy(false); }
   };
   // Sozinho: quando ainda não há dados ou têm mais de uma semana (uma vez por sessão).
-  const stale = !saved || Date.now() - new Date(saved.created_at).getTime() > 7 * 86400000;
+  // Também quando os termos ainda não incluem a marca (recolhas antigas): o gráfico mostra a marca ao lado do setor.
+  const stale = !saved || Date.now() - new Date(saved.created_at).getTime() > 7 * 86400000 || !(data?.terms ?? []).some((t) => t.toLowerCase() === brand.name.toLowerCase());
   useEffect(() => {
     const flag = `smd-trends-${brand.id}`;
     if (!stale || !isLive || busy || sessionStorage.getItem(flag)) return;
     sessionStorage.setItem(flag, "1");
-    void fetchTrends(data?.terms);
+    void fetchTrends(data?.terms?.some((t) => t.toLowerCase() === brand.name.toLowerCase()) ? data.terms : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stale, brand.id]);
 
@@ -179,6 +180,22 @@ export function Trends({ brand }: StepProps) {
                     ))}
                   </ul>
                 )}
+              </div>
+            </div>
+          )}
+
+          {(data.youtube ?? []).length > 0 && (
+            <div className="col" style={{ gap: 8 }}>
+              <span className="cmp-h">O que se procura no YouTube</span>
+              <div className="tr-yt">
+                {(data.youtube ?? []).map((y) => (
+                  <div key={y.term} className="tr-card">
+                    <span className="tiny muted">{y.term}</span>
+                    <ul className="tr-list">{y.items.slice(0, 6).map((q) => (
+                      <li key={q}><span className="small">{q}</span><button className="btn ghost sm icon-btn" aria-label={`Criar ideia a partir de ${q}`} onClick={() => toIdea(`Vídeo: ${q}`, `Pesquisa sugerida pelo YouTube para "${y.term}".`, "Reel")}><Lightbulb /></button></li>
+                    ))}</ul>
+                  </div>
+                ))}
               </div>
             </div>
           )}

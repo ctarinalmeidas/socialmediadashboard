@@ -4,6 +4,7 @@
  * Usado no cliente (Visão geral) e no servidor (leitura da manhã, para o modelo partir dos mesmos números).
  */
 import type { Brand, Competitor, CompetitorPost, Post } from "./types";
+import { isRival } from "./handles";
 import { scorePosts, type Scored } from "./outliers";
 import { median, themePoints } from "./strategy";
 import { analyse, change, insights } from "./analytics";
@@ -45,7 +46,7 @@ export interface SectorHeat { days: number; formats: FormatHeat[]; top: Scored[]
 
 /** Publicações dos concorrentes face ao habitual de cada conta. A própria marca fica sempre de fora. */
 export function sectorHeat(competitors: Competitor[], posts: CompetitorPost[], brandId: string): SectorHeat {
-  const rivals = new Set(competitors.filter((c) => c.brand_id === brandId && c.kind !== "marca").map((c) => c.id));
+  const rivals = new Set(competitors.filter((c) => c.brand_id === brandId && isRival(c)).map((c) => c.id));
   const scored = scorePosts(posts.filter((p) => p.brand_id === brandId && rivals.has(p.competitor_id) && !p.competitor_id.startsWith("self-")));
   for (const days of [14, 30]) {
     const recent = scored.filter((s) => s.ratio > 0 && s.post.posted_at >= since(days));
@@ -62,8 +63,8 @@ export function sectorHeat(competitors: Competitor[], posts: CompetitorPost[], b
 
 /** Porque é que o setor ainda não tem leitura: concorrentes, quantos têm redes e quantas publicações há. */
 export function sectorStatus(competitors: Competitor[], posts: CompetitorPost[], brandId: string) {
-  const rivals = competitors.filter((c) => c.brand_id === brandId && c.kind !== "marca");
-  const withSocial = rivals.filter((c) => c.instagram || c.facebook || c.tiktok);
+  const rivals = competitors.filter((c) => c.brand_id === brandId && (c.kind === "concorrente" || c.kind === "pendente"));
+  const withSocial = rivals.filter(isRival);
   const ids = new Set(rivals.map((c) => c.id));
   const recent = posts.filter((p) => ids.has(p.competitor_id) && p.posted_at >= since(30)).length;
   return { rivals: rivals.length, withSocial: withSocial.length, recent };

@@ -1,5 +1,7 @@
 import "server-only";
-import { fbPagesIn, googleSearch, igHandlesIn, instagramProfiles } from "./apify";
+import { fbPagesIn, googleSearch, igHandlesIn, instagramFull, instagramSearchUsers, type IgFull } from "./apify";
+import { exaSearch } from "./web-reach";
+import { countryOf } from "./country-check";
 import type { Competitor } from "./types";
 
 /**
@@ -47,53 +49,104 @@ async function siteHtml(url: string): Promise<string> {
   } catch { return ""; }
 }
 
-export interface FoundSocials { instagram: string; facebook: string; tiktok: string; website: string; source: string }
+export interface FoundSocials { instagram: string; facebook: string; tiktok: string; website: string; source: string; proof: string[] }
 
-export async function findSocials(c: Pick<Competitor, "name" | "website" | "instagram" | "facebook" | "tiktok">, country = "PT"): Promise<FoundSocials> {
-  const found: FoundSocials = { instagram: c.instagram || "", facebook: c.facebook || "", tiktok: c.tiktok || "", website: c.website || "", source: "" };
+const SECTOR_STOP = new Set(["produtos", "produto", "marca", "marcas", "servicos", "serviços", "empresa", "loja", "online", "artesanal", "portuguesa", "portugues", "português", "nacional", "premium"]);
+const sectorWords = (hints: string[]) => [...new Set(hints.join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z]+/).filter((w) => w.length >= 5 && !SECTOR_STOP.has(w)))].slice(0, 8);
+
+/**
+ * Encontra e confirma as redes de um concorrente só com nome (ou nome e site). Várias fontes, por ordem:
+ * 1. o site da marca (as redes estão no rodapé); sem site, procura o site oficial pelo nome;
+ * 2. Google só no Instagram, Facebook e TikTok, com o nome completo E com o nome curto + o setor
+ *    (ex.: "Grupo Primor" tem as redes como "Primor Charcutaria");
+ * 3. pesquisa de contas no próprio Instagram e pesquisa na web (Exa, grátis);
+ * 4. cada conta do Instagram é aberta e confirmada: o nome ou o @ têm de bater, não pode ser privada
+ *    e tem de ser do país da marca (`countryOf`); entre várias, ganha a que bate com o site e com o setor.
+ * O Facebook vem primeiro da página ligada ao Instagram confirmado. Nunca se adivinha um @.
+ */
+export async function findSocials(c: Pick<Competitor, "name" | "website" | "instagram" | "facebook" | "tiktok">, country = "PT", hints: string[] = []): Promise<FoundSocials> {
+  const found: FoundSocials = { instagram: c.instagram || "", facebook: c.facebook || "", tiktok: c.tiktok || "", website: c.website || "", source: "", proof: [] };
   const name = c.name.replace(/\(teste\)/i, "").trim();
+  const key = keyOf(name);
+  const core = key.words.join(" ") || name;
+  const sw = sectorWords(hints);
+  const sector = sw.slice(0, 2).join(" ");
+  const igCands = new Set<string>();
 
   // 1. Links no site da marca
   if (c.website) {
     const html = await siteHtml(c.website);
-    if (!found.instagram) found.instagram = igHandlesIn(html)[0] ?? "";
-    if (!found.facebook) found.facebook = fbPagesIn(html)[0] ?? "";
+    const ig = igHandlesIn(html);
+    if (!found.instagram && ig.length) { ig.slice(0, 3).forEach((h) => igCands.add(h)); }
+    if (!found.facebook) found.facebook = fbPagesIn(html).find((u) => !/sharer|share\.php|plugins/.test(u)) ?? "";
     if (!found.tiktok) found.tiktok = tiktokHandlesIn(html)[0] ?? "";
-    if (found.instagram || found.facebook || found.tiktok) found.source = "site";
+    if (ig.length || found.facebook || found.tiktok) { found.source = "site"; found.proof.push("Links no site oficial"); }
   }
 
-  // 2. Pesquisa no Google só nas redes, pelo nome
+  // 2 e 3. Pesquisas (Google nas redes, contas do Instagram, web)
   if (!found.instagram || !found.facebook || !found.tiktok) {
-    const q = `"${name}"`;
+    const variants = [...new Set([`"${name}"`, core !== name.toLowerCase() ? `"${core}"` : "", sector ? `${core} ${sector}` : ""].filter(Boolean))];
     const queries = [
-      !found.instagram && `site:instagram.com ${q}`,
-      !found.facebook && `site:facebook.com ${q}`,
-      !found.tiktok && `site:tiktok.com ${q}`,
-    ].filter(Boolean) as string[];
-    const serps = await googleSearch(queries, country).catch(() => []);
+      ...(!found.instagram && !igCands.size ? variants.map((v) => `site:instagram.com ${v}`) : []),
+      ...(!found.facebook ? variants.slice(0, 2).map((v) => `site:facebook.com ${v}`) : []),
+      ...(!found.tiktok ? [`site:tiktok.com ${variants[variants.length - 1]}`] : []),
+      ...(!found.website ? [`${name} site oficial`] : []),
+    ];
+    const [serps, igSearch, web] = await Promise.all([
+      googleSearch(queries, country).catch(() => []),
+      !found.instagram && !igCands.size ? instagramSearchUsers([core, sector ? `${core} ${sector}` : ""].filter(Boolean), 8).catch(() => []) : Promise.resolve([]),
+      !found.instagram && !igCands.size ? exaSearch(`${name} ${sector} instagram oficial`, 6).catch(() => []) : Promise.resolve([]),
+    ]);
     const res = serps.flatMap((s) => s.organic);
     if (!found.website) {
-      const web = res.find((r) => !/instagram|facebook|tiktok|linkedin|youtube|wikipedia/.test(r.url) && matches(name, r.url));
-      if (web) found.website = web.url.split("/").slice(0, 3).join("/");
+      const site = res.find((r) => !/instagram|facebook|tiktok|linkedin|youtube|wikipedia|pinterest|twitter|x\.com|racius|einforma|infoempresas|cbinsights|crunchbase/.test(r.url) && (matches(name, r.url) || matches(core, r.url)));
+      if (site) found.website = site.url.split("/").slice(0, 3).join("/");
     }
-    if (!found.instagram) {
-      const cands = new Set<string>();
-      for (const r of res) {
-        for (const h of igHandlesIn(r.url)) cands.add(h);
-        for (const m of r.title.matchAll(/\(@([A-Za-z0-9._]{2,30})\)/g)) cands.add(m[1].toLowerCase());
-      }
-      const list = [...cands].slice(0, 5);
-      const profiles = list.length ? await instagramProfiles(list).catch(() => []) : [];
-      const ok = profiles.find((p) => matches(name, p.handle, found.website) || matches(name, p.name, found.website) || (found.website && p.website && norm(p.website).includes(norm(found.website.replace(/^https?:\/\/(www\.)?/, "").split("/")[0]))));
-      if (ok) { found.instagram = ok.handle; found.source ||= "pesquisa"; }
+    for (const r of res) {
+      for (const h of igHandlesIn(r.url)) igCands.add(h);
+      for (const m of r.title.matchAll(/\(@([A-Za-z0-9._]{2,30})\)/g)) igCands.add(m[1].toLowerCase());
+    }
+    for (const x of igSearch) igCands.add(x.handle);
+    for (const w of web) for (const h of igHandlesIn(w.url)) igCands.add(h);
+    // Site encontrado pela pesquisa: ler as redes que lá estão
+    if (found.website && !c.website && (!found.facebook || !igCands.size)) {
+      const html = await siteHtml(found.website);
+      igHandlesIn(html).slice(0, 3).forEach((h) => igCands.add(h));
+      if (!found.facebook) found.facebook = fbPagesIn(html).find((u) => !/sharer|share\.php|plugins/.test(u)) ?? "";
+      if (!found.tiktok) found.tiktok = tiktokHandlesIn(html)[0] ?? "";
     }
     if (!found.facebook) {
-      const page = res.flatMap((r) => fbPagesIn(r.url).map((u) => ({ u, title: r.title }))).find((p) => matches(name, p.u.split("/").pop() ?? "") || matches(name, p.title));
-      if (page) { found.facebook = page.u; found.source ||= "pesquisa"; }
+      const page = res.flatMap((r) => fbPagesIn(r.url).map((u) => ({ u, title: r.title }))).find((p) => matches(name, p.u.split("/").pop() ?? "") || matches(name, p.title) || matches(core, p.title));
+      if (page) { found.facebook = page.u; found.source ||= "pesquisa"; found.proof.push("Página de Facebook com o mesmo nome"); }
     }
     if (!found.tiktok) {
-      const tt = res.flatMap((r) => tiktokHandlesIn(r.url).map((h) => ({ h, title: r.title }))).find((p) => matches(name, p.h) || matches(name, p.title));
-      if (tt) { found.tiktok = tt.h; found.source ||= "pesquisa"; }
+      const tt = res.flatMap((r) => tiktokHandlesIn(r.url).map((h) => ({ h, title: r.title }))).find((p) => matches(name, p.h) || matches(name, p.title) || matches(core, p.h));
+      if (tt) { found.tiktok = tt.h; found.source ||= "pesquisa"; found.proof.push("Conta de TikTok com o mesmo nome"); }
+    }
+  }
+
+  // 4. Confirmar o Instagram: abrir cada candidata e escolher a que bate com o nome, o país, o site e o setor
+  if (!found.instagram && igCands.size) {
+    const dom = found.website.replace(/^https?:\/\/(www\.)?/, "").split("/")[0];
+    const profiles = await instagramFull([...igCands].slice(0, 10), true).catch(() => [] as IgFull[]);
+    const scored = profiles.map((p) => {
+      const nameOk = matches(name, p.handle, found.website) || matches(name, p.name, found.website) || matches(core, p.handle) || matches(core, p.name);
+      const siteOk = Boolean(dom && p.website && norm(p.website).includes(norm(dom)));
+      const v = countryOf(p, country);
+      const text = norm(`${p.name} ${p.bio} ${p.category} ${p.handle}`);
+      const sec = sw.filter((w) => text.includes(norm(w))).length;
+      const ok = !p.private && (nameOk || siteOk) && v.verdict !== "nao";
+      const score = (siteOk ? 6 : 0) + (nameOk ? 3 : 0) + Math.min(4, sec * 2) + (v.confirmed ? 3 : v.verdict === "sim" ? 2 : 0) + Math.log10((p.followers ?? 0) + 1) * 0.5 + (p.business ? 1 : 0);
+      return { p, ok, score, v, siteOk, sec };
+    }).filter((x) => x.ok).sort((a, b) => b.score - a.score);
+    const best = scored[0];
+    if (best) {
+      found.instagram = best.p.handle;
+      found.source ||= "pesquisa";
+      found.proof.push(best.siteOk ? "Instagram ligado ao site oficial" : "Instagram com o mesmo nome", ...best.v.reasons.slice(0, 1));
+      if (best.sec) found.proof.push("Bio e categoria do mesmo setor");
+      if (!found.facebook && best.p.fbPage) found.facebook = `https://www.facebook.com/${best.p.fbPage.replace(/^.*facebook\.com\//, "")}`;
+      if (!found.website && best.p.website && !/linktr|instagram|linkin\.bio|bio\.link/.test(best.p.website)) found.website = best.p.website;
     }
   }
   return found;

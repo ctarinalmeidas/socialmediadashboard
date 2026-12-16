@@ -2,184 +2,207 @@ import "server-only";
 import { brandContext } from "./brand-context";
 import { structured } from "./claude-run";
 import { fbPagesIn, googleSearch, igHandlesIn, instagramFull, instagramSearchUsers, metaAds, secondsLeft, type IgFull } from "./apify";
+import { exaSearch } from "./web-reach";
 import { igHandle } from "./handles";
+import { countryName, countryOf } from "./country-check";
 import type { Brand } from "./types";
 
 /**
- * Procura de concorrentes nas redes, sem adivinhar contas, com quatro fontes cruzadas:
- * 1. as contas que o próprio Instagram sugere como semelhantes à marca (e às semelhantes mais fortes);
- * 2. a pesquisa de perfis do Instagram com os termos do setor;
- * 3. a pesquisa no Google (também só no Instagram e no Facebook);
- * 4. os anunciantes do mesmo setor na Meta Ad Library.
- * Depois confirma cada conta (país, categoria, atividade, tipo de conta) e ordena pela força das provas.
+ * Procura de concorrentes nas redes, em etapas curtas (cada uma é um pedido próprio, para nunca passar dos 300 s da Vercel):
+ *
+ * 1. `plan`    setor, termos de pesquisa (na língua do país) e produtos; perfil da marca com as contas que o Instagram sugere.
+ * 2. `search`  candidatas de 5 fontes: sugeridas pelo Instagram, pesquisa de contas no Instagram, Google (só Instagram,
+ *              Facebook e TikTok), pesquisa na web (Exa, grátis) e anunciantes do setor na Meta Ad Library.
+ *              A ronda 2 usa os produtos e a ronda 3 o setor mais largo, para haver sempre concorrentes.
+ * 3. `verify`  perfil público de cada candidata: tem de ser pública, ativa (publicação nos últimos 60 dias) e do mesmo país
+ *              (`countryOf`: "Sobre esta conta", site, telefone, cidades, língua). Contas de outro país saem logo.
+ * 4. `judge`   o modelo só diz o que não se mede: se é marca com produto próprio e se vende o mesmo ao mesmo cliente.
+ *              Sem modelo, passam só contas de empresa com sinais do país.
+ *
+ * Nunca se adivinha um @: todas as contas vêm de uma fonte e são abertas antes de entrar.
  */
 
+export type Src = "rel1" | "rel2" | "igsearch" | "google" | "web" | "ads";
+export const SRC_LABEL: Record<Src, string> = {
+  rel1: "Sugerida pelo Instagram como semelhante à marca",
+  rel2: "Sugerida pelo Instagram a partir de outra concorrente",
+  igsearch: "Aparece na pesquisa do Instagram pelo setor",
+  google: "Aparece na pesquisa do Google pelo setor",
+  web: "Aparece na pesquisa na web pelo setor",
+  ads: "Anuncia no mesmo setor (Meta Ad Library)",
+};
+const WEIGHT: Record<Src, number> = { rel1: 4, rel2: 2.5, igsearch: 2, google: 1.5, web: 1.5, ads: 1.5 };
+const DAY = 864e5;
+const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
+
+export interface Plan { sector: string; broader: string; terms: string[]; igTerms: string[]; products: string[]; category: string; related: string[]; own: string }
+export interface Candidate { handle: string; src: Src[] }
+/** Perfil confirmado (só o que o juízo e a lista precisam). */
+export interface Checked {
+  handle: string; name: string; bio: string; category: string; followers: number | null; website: string; picture: string; fbPage: string;
+  business: boolean; captions: string[]; related: string[]; countryProof: string[]; countrySure: boolean; confirmed: boolean; src: Src[];
+}
 export interface Rival {
   name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string; source: string;
   followers?: number | null; picture?: string; category?: string;
   /** Provas por ordem de força, em frases curtas para mostrar. */
   evidence: string[];
-  /** "confirmado" = país de "Sobre esta conta"; "provável" = pela língua, morada ou locais das publicações. */
+  /** "confirmado" = país de "Sobre esta conta"; "provável" = pelo site, telefone, morada, locais e língua. */
   country: "confirmado" | "provável";
   score: number;
 }
 
-const COUNTRY: Record<string, { name: string; en: string }> = {
-  PT: { name: "Portugal", en: "portugal" }, ES: { name: "Espanha", en: "spain" }, BR: { name: "Brasil", en: "brazil" },
-  FR: { name: "França", en: "france" }, GB: { name: "Reino Unido", en: "united kingdom" }, US: { name: "Estados Unidos", en: "united states" },
-};
-const DAY = 864e5;
+/** Corre uma promessa com limite de tempo; devolve `fallback` se não couber. */
+async function timed<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  if (ms <= 0) return fallback;
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const out = await Promise.race([p.catch(() => fallback), new Promise<T>((r) => { t = setTimeout(() => r(fallback), ms); })]);
+  if (t) clearTimeout(t);
+  return out;
+}
+const leftMs = (reserve = 20) => Math.max(0, (Math.min(secondsLeft(), 280) - reserve) * 1000);
 
-type Src = "rel1" | "rel2" | "igsearch" | "google" | "ads";
-const LABEL: Record<Src, string> = {
-  rel1: "Sugerida pelo Instagram como semelhante à marca",
-  rel2: "Sugerida pelo Instagram a partir de outra concorrente",
-  igsearch: "Aparece na pesquisa do Instagram pelo setor",
-  google: "Aparece na pesquisa do Google pelo setor",
-  ads: "Anuncia no mesmo setor (Meta Ad Library)",
-};
-const WEIGHT: Record<Src, number> = { rel1: 4, rel2: 2, igsearch: 2, google: 1.5, ads: 1.5 };
-const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
+/* ---------- 1. Plano ---------- */
 
-export async function discoverRivals(brand: Partial<Brand>, exclude: string[] = []): Promise<{ rivals: Rival[]; sector: string; checked: number; sources: Record<Src, number> }> {
+export async function phasePlan(brand: Partial<Brand>): Promise<Plan> {
   const cc = (brand.country || "PT").toUpperCase();
-  const where = COUNTRY[cc]?.name ?? cc;
+  const where = countryName(cc);
   const own = igHandle(brand.links?.instagram || brand.handle || "");
-  const excluded = new Set(exclude.map((x) => norm(x)));
-
-  // 0. Setor e termos (o modelo), e o perfil da própria marca com as sugeridas pelo Instagram
   const [planR, seed] = await Promise.all([
-    structured<{ sector: string; terms: string[]; igTerms: string[]; products: string[] }>(
-      `Marca a analisar:\n${brandContext(brand)}\n\nDiz o setor exato desta marca em poucas palavras (ex.: "charcutaria artesanal"), 3 termos curtos que um cliente em ${where} escreveria no Google para encontrar marcas iguais (sem o nome da marca), 3 termos de 1 ou 2 palavras para pesquisar contas no Instagram em ${where} (na língua local, sem pontuação) e 3 produtos principais.`,
-      { type: "object", additionalProperties: false, required: ["sector", "terms", "igTerms", "products"], properties: { sector: { type: "string" }, terms: { type: "array", items: { type: "string" } }, igTerms: { type: "array", items: { type: "string" } }, products: { type: "array", items: { type: "string" } } } },
-    ).then((x) => x, () => null),
-    own ? instagramFull([own]).then((r) => r[0] ?? null).catch(() => null) : Promise.resolve(null),
+    timed(structured<{ sector: string; broader: string; terms: string[]; igTerms: string[]; products: string[] }>(
+      `Marca a analisar:\n${brandContext(brand)}\n\nDiz:\n- "sector": o setor exato desta marca em poucas palavras (ex.: "charcutaria artesanal");\n- "broader": o setor mais largo a que pertence (ex.: "produtos alimentares de carne");\n- "terms": 4 termos curtos que um cliente em ${where} escreveria no Google para encontrar marcas iguais (sem o nome da marca);\n- "igTerms": 4 termos de 1 ou 2 palavras para pesquisar contas de marcas no Instagram em ${where}, na língua de ${where} (sem pontuação);\n- "products": 4 produtos ou categorias de produto principais, em 1 a 3 palavras.`,
+      { type: "object", additionalProperties: false, required: ["sector", "broader", "terms", "igTerms", "products"], properties: { sector: { type: "string" }, broader: { type: "string" }, terms: { type: "array", items: { type: "string" } }, igTerms: { type: "array", items: { type: "string" } }, products: { type: "array", items: { type: "string" } } } },
+    ), 70_000, null),
+    own ? timed(instagramFull([own]).then((r) => r[0] ?? null), 120_000, null) : Promise.resolve(null),
   ]);
-  // Sem resposta do modelo, a procura continua com o que a marca já diz de si (setor da ficha, categoria do Instagram, palavras da bio).
-  const plan = planR ?? fallbackPlan(brand, seed);
-  // Termos de pesquisa no Instagram com o país, para não trazer contas de outros países com a mesma língua.
-  const igTerms = [...new Set([...(plan.igTerms.length ? plan.igTerms : plan.terms).slice(0, 2).map((x) => `${x} ${where}`), ...(plan.igTerms.length ? plan.igTerms : plan.terms)])].slice(0, 4);
+  const base = planR ?? fallbackPlan(brand, seed);
+  return { ...base, category: seed?.category ?? "", related: seed?.related ?? [], own };
+}
 
+/** Plano sem o modelo: setor da ficha, categoria do Instagram e termos da bio da marca. */
+function fallbackPlan(brand: Partial<Brand>, seed: IgFull | null) {
+  const sector = (brand.sector || seed?.category || brand.name || "").trim();
+  const ws = `${brand.sector ?? ""} ${seed?.bio ?? ""}`.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").match(/[a-z]{5,}/g) ?? [];
+  const stop = new Set(["somos", "nossa", "nosso", "nossos", "nossas", "todos", "todas", "sobre", "online", "loja", "www", "https", "contacto", "encomendas", "desde"]);
+  const top = [...new Set(ws.filter((w) => !stop.has(w)))].slice(0, 4);
+  const terms = [sector, ...top].filter(Boolean).slice(0, 4);
+  return { sector, broader: seed?.category || sector, terms, igTerms: terms, products: top };
+}
+
+/* ---------- 2. Candidatas ---------- */
+
+export async function phaseSearch(brand: Partial<Brand>, plan: Plan, round = 1, exclude: string[] = [], related: string[] = []): Promise<{ candidates: Candidate[]; adPages: string[]; fbFound: string[] }> {
+  const cc = (brand.country || "PT").toUpperCase();
+  const where = countryName(cc);
   const hits = new Map<string, Set<Src>>();
+  const skip = new Set([plan.own, ...exclude.map((x) => x.toLowerCase().replace(/^@/, ""))].filter(Boolean));
   const add = (h: string, src: Src) => {
-    const k = h.toLowerCase().replace(/^@/, "");
-    if (!k || k === own) return;
+    const k = h.toLowerCase().replace(/^@/, "").replace(/\.+$/, "");
+    if (!k || skip.has(k) || k.length < 3) return;
     hits.set(k, (hits.get(k) ?? new Set()).add(src));
   };
-  for (const h of seed?.related ?? []) add(h, "rel1");
+  if (round === 1) for (const h of plan.related) add(h, "rel1");
+  for (const h of related) add(h, "rel2");
 
-  // 1-4. Fontes em paralelo (cada uma pode falhar sem parar as outras)
-  const terms = [plan.sector, ...plan.terms].filter(Boolean).slice(0, 3);
+  // Termos de cada ronda: 1 = setor e termos; 2 = produtos; 3 = setor mais largo e "marcas portuguesas de…"
+  const base = round === 1 ? [plan.sector, ...plan.terms] : round === 2 ? plan.products : [plan.broader, ...plan.products.slice(0, 2)];
+  const terms = [...new Set(base.map((t) => t.trim()).filter(Boolean))].slice(0, 3);
+  const ig = round === 1 ? plan.igTerms : terms;
+  const igTerms = [...new Set([...ig.slice(0, 2).map((x) => `${x} ${where}`), ...ig])].slice(0, 4);
+  const adj = cc === "PT" ? "portuguesa" : cc === "BR" ? "brasileira" : cc === "ES" ? "española" : where;
   const queries = [
     ...terms.slice(0, 2).map((t) => `site:instagram.com ${t} ${where}`),
-    `site:facebook.com ${terms[0]} ${where}`,
-    ...terms.slice(0, 2).map((t) => `melhores marcas de ${t} ${where}`),
+    `site:facebook.com ${terms[0] ?? plan.sector} ${where}`,
+    `site:tiktok.com ${terms[0] ?? plan.sector} ${where}`,
+    ...terms.slice(0, 2).map((t) => `marca ${adj} de ${t} instagram`),
   ];
   const adsUrl = `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${cc}&q=${encodeURIComponent(terms[0] ?? "")}&search_type=keyword_unordered`;
-  const [ig, serps, ads] = await Promise.allSettled([
-    instagramSearchUsers(igTerms, 15),
-    googleSearch(queries, cc),
-    secondsLeft() > 200 ? metaAds("", adsUrl, true, 20) : Promise.resolve([]),
+  const budget = leftMs(30);
+  const [igR, serps, web, ads] = await Promise.all([
+    timed(instagramSearchUsers(igTerms, 15), budget, []),
+    timed(googleSearch(queries, cc), budget, []),
+    timed(Promise.all(terms.slice(0, 2).map((t) => exaSearch(`marcas ${adj}s de ${t} no instagram`, 8))).then((x) => x.flat()), Math.min(budget, 45_000), []),
+    round === 1 && secondsLeft() > 200 ? timed(metaAds("", adsUrl, true, 20), Math.min(budget, 100_000), []) : Promise.resolve([]),
   ]);
-  if (ig.status === "fulfilled") for (const x of ig.value) add(x.handle, "igsearch");
-  const results = serps.status === "fulfilled" ? serps.value.flatMap((x) => x.organic) : [];
+  for (const x of igR) add(x.handle, "igsearch");
+  const results = serps.flatMap((x) => x.organic);
   for (const r of results) {
     for (const h of igHandlesIn(`${r.url} ${r.description}`)) add(h, "google");
     for (const m of r.title.matchAll(/\(@([A-Za-z0-9._]{2,30})\)/g)) add(m[1], "google");
   }
-  const adPages = ads.status === "fulfilled" ? [...new Set(ads.value.map((a) => a.pageName).filter(Boolean))] : [];
-  const fbFound = results.flatMap((r) => fbPagesIn(r.url));
+  for (const w of web) for (const h of igHandlesIn(`${w.url} ${w.text}`)) add(h, "web");
+  const adPages = [...new Set(ads.map((a) => a.pageName).filter(Boolean))];
+  const fbFound = [...new Set(results.flatMap((r) => fbPagesIn(r.url)))];
+  const score = (s: Set<Src>) => [...s].reduce((a, k) => a + WEIGHT[k], 0) + (s.size - 1) * 1.5;
+  const candidates = [...hits.entries()].sort((a, b) => score(b[1]) - score(a[1])).slice(0, 40).map(([handle, s]) => ({ handle, src: [...s] }));
+  return { candidates, adPages, fbFound };
+}
 
-  // 2.º nível: sugeridas pelo Instagram a partir das candidatas mais fortes
-  const strongest = [...hits.entries()].sort((a, b) => b[1].size - a[1].size || Number(b[1].has("rel1")) - Number(a[1].has("rel1"))).slice(0, 4).map(([h]) => h);
-  const level2 = secondsLeft() > 150 ? await instagramFull(strongest).catch(() => [] as IgFull[]) : [];
-  for (const p of level2) for (const h of p.related.slice(0, 12)) add(h, "rel2");
+/* ---------- 3. Confirmação ---------- */
 
-  // Confirmação: perfil completo com país, até 30 candidatas por força das provas
-  const score0 = (s: Set<Src>) => [...s].reduce((a, k) => a + WEIGHT[k], 0) + (s.size - 1) * 1.5;
-  const ranked = [...hits.entries()].sort((a, b) => score0(b[1]) - score0(a[1])).slice(0, 30);
-  const profiles = secondsLeft() > 90 ? await instagramFull(ranked.map(([h]) => h), true).catch(() => [] as IgFull[]) : [];
-  const recent = Date.now() - 45 * DAY;
-  const alive = profiles.filter((p) => !foreign(p, cc) && !p.private && (p.posts ?? 0) > 3 && p.lastPostAt && Date.parse(p.lastPostAt) >= recent && !excluded.has(norm(p.name || p.handle)) && !excluded.has(norm(p.handle)));
-  for (const p of alive) if (adPages.some((n) => norm(n) && (norm(n) === norm(p.name) || norm(p.name).includes(norm(n)) || norm(n).includes(norm(p.handle))))) add(p.handle, "ads");
-  if (!alive.length) return { rivals: [], sector: plan.sector, checked: profiles.length, sources: countSources(hits) };
+export async function phaseVerify(brand: Partial<Brand>, candidates: Candidate[]): Promise<{ checked: Checked[]; rejected: { handle: string; reason: string }[] }> {
+  const cc = (brand.country || "PT").toUpperCase();
+  const list = candidates.slice(0, 20);
+  const profiles = await timed(instagramFull(list.map((c) => c.handle), true), leftMs(15), [] as IgFull[]);
+  const recent = Date.now() - 60 * DAY;
+  const checked: Checked[] = [], rejected: { handle: string; reason: string }[] = [];
+  const byHandle = new Map(list.map((c) => [c.handle, c]));
+  for (const p of profiles) {
+    const c = byHandle.get(p.handle);
+    if (!c) continue;
+    if (p.private) { rejected.push({ handle: p.handle, reason: "conta privada" }); continue; }
+    if ((p.posts ?? 0) <= 3 || !p.lastPostAt || Date.parse(p.lastPostAt) < recent) { rejected.push({ handle: p.handle, reason: "sem publicações nos últimos 60 dias" }); continue; }
+    const v = countryOf(p, cc);
+    if (v.verdict === "nao") { rejected.push({ handle: p.handle, reason: `conta de ${v.other || "outro país"}` }); continue; }
+    checked.push({
+      handle: p.handle, name: p.name, bio: p.bio, category: p.category, followers: p.followers, website: p.website, picture: p.picture, fbPage: p.fbPage,
+      business: p.business, captions: p.captions.slice(0, 3), related: p.related.slice(0, 12),
+      countryProof: v.reasons, countrySure: v.verdict === "sim", confirmed: v.confirmed, src: c.src,
+    });
+  }
+  return { checked, rejected };
+}
 
-  // O modelo classifica só o que não se mede: o que vende, o tipo de conta e o país quando a conta não o mostra
-  const lines = alive.map((p, i) => `[${i}] @${p.handle} · ${p.name} · ${p.category || "sem categoria"} · ${p.followers ?? "?"} seguidores · país da conta: ${p.country || "não mostra"} · cidade: ${p.city || "?"} · locais das publicações: ${p.locations.join(", ") || "?"} · site: ${p.website || "?"} · bio: ${p.bio.replace(/\s+/g, " ").slice(0, 180)} · legendas: ${p.captions.slice(0, 2).join(" | ")}`).join("\n");
-  const judgedR = await structured<{ items: { index: number; kind: "marca" | "revendedor" | "media" | "influenciador" | "outro"; sameOffer: boolean; country: "sim" | "nao" | "incerto"; why: string }[] }>(
+/* ---------- 4. Juízo ---------- */
+
+export async function phaseJudge(brand: Partial<Brand>, plan: Plan, checked: Checked[], adPages: string[] = [], fbFound: string[] = []): Promise<Rival[]> {
+  const cc = (brand.country || "PT").toUpperCase();
+  const where = countryName(cc);
+  if (!checked.length) return [];
+  const lines = checked.map((p, i) => `[${i}] @${p.handle} · ${p.name} · ${p.category || "sem categoria"} · ${p.followers ?? "?"} seguidores · sinais do país: ${p.countryProof.join(", ") || "nenhum"} · site: ${p.website || "?"} · bio: ${p.bio.replace(/\s+/g, " ").slice(0, 180)} · legendas: ${p.captions.slice(0, 2).join(" | ")}`).join("\n");
+  const judgedR = await timed(structured<{ items: { index: number; kind: "marca" | "revendedor" | "media" | "influenciador" | "outro"; sameOffer: boolean; country: "sim" | "nao" | "incerto"; why: string }[] }>(
     `Marca: ${brand.name} (${plan.sector}, ${where}).\n${brandContext(brand)}\n\nContas encontradas:\n${lines}\n\n` +
-    `Para cada conta diz: "kind" (marca = marca ou produtor com produto próprio; revendedor = loja que vende muitas marcas; media = jornal, revista, blogue ou página de receitas; influenciador = pessoa sem produto próprio; outro), ` +
-    `"sameOffer" (vende o mesmo tipo de produto ao mesmo tipo de cliente que a marca), "country" (a conta é de ${where}? usa o país da conta quando existe; senão a língua das legendas e da bio, a cidade e os locais; atenção a português do Brasil vs. de Portugal; "incerto" se não houver sinais) ` +
+    `Para cada conta diz: "kind" (marca = marca ou produtor com produto próprio; revendedor = loja ou supermercado que vende muitas marcas; media = jornal, revista, blogue ou página de receitas; influenciador = pessoa sem produto próprio; outro), ` +
+    `"sameOffer" (vende o mesmo tipo de produto ao mesmo tipo de cliente que a marca, mesmo que noutra gama de preço), "country" (a conta é de ${where}? usa os sinais do país, a língua das legendas e da bio, a cidade e os locais; atenção a português do Brasil e a espanhol; "incerto" se não houver sinais) ` +
     `e "why" numa frase concreta com o que vende e porque disputa o mesmo cliente. Não inventes nada que não esteja nos dados.`,
     { type: "object", additionalProperties: false, required: ["items"], properties: { items: { type: "array", items: { type: "object", additionalProperties: false, required: ["index", "kind", "sameOffer", "country", "why"], properties: { index: { type: "integer" }, kind: { type: "string", enum: ["marca", "revendedor", "media", "influenciador", "outro"] }, sameOffer: { type: "boolean" }, country: { type: "string", enum: ["sim", "nao", "incerto"] }, why: { type: "string" } } } } } },
-  ).catch(() => null);
-  // Sem o modelo: só passam contas de empresa com sinais locais e sem ar de pessoa, como prováveis.
-  const judged = judgedR ?? { items: alive.map((p, index) => ({ index, kind: looksPerson(p) || !p.business ? "outro" as const : "marca" as const, sameOffer: true, country: localSignal(p, cc) ? "sim" as const : "incerto" as const, why: `${p.category || "Conta"} encontrada na pesquisa pelo setor (${plan.sector}).` })) };
+  ), leftMs(10), null);
+  const judged = judgedR ?? { items: checked.map((p, index) => ({ index, kind: looksPerson(p) || !p.business ? "outro" as const : "marca" as const, sameOffer: true, country: p.countrySure ? "sim" as const : "incerto" as const, why: `${p.category || "Conta"} encontrada na pesquisa pelo setor (${plan.sector}).` })) };
 
   const out: Rival[] = [];
   for (const j of judged.items) {
-    const p = alive[j.index];
-    if (!p || j.kind !== "marca" || !j.sameOffer) continue;
-    // País: o de "Sobre esta conta" manda; sem ele, o juízo do modelo com pelo menos um sinal local
-    const shown = p.country.toLowerCase();
-    let country: Rival["country"] | null = null;
-    if (shown) country = shown.includes(where.toLowerCase()) || shown.includes(COUNTRY[cc]?.en ?? "#") || shown === cc.toLowerCase() ? "confirmado" : null;
-    else if (j.country === "sim") country = "provável";
-    if (!country) continue;
-    const src = hits.get(p.handle) ?? new Set<Src>();
-    const sameCat = Boolean(seed?.category && p.category && seed.category === p.category);
-    const evidence = [...src].sort((a, b) => WEIGHT[b] - WEIGHT[a]).map((k) => LABEL[k]);
+    const p = checked[j.index];
+    if (!p || j.kind !== "marca" || !j.sameOffer || j.country === "nao") continue;
+    // País: tem de haver prova medida (Sobre esta conta, site, telefone, cidade). Só com a língua, precisa também do juízo do modelo.
+    if (!p.confirmed && !p.countrySure && !(p.countryProof.length && j.country === "sim")) continue;
+    const country: Rival["country"] = p.confirmed ? "confirmado" : "provável";
+    const sameCat = Boolean(plan.category && p.category && plan.category === p.category);
+    const ads = adPages.some((n) => norm(n) && (norm(n) === norm(p.name) || norm(p.name).includes(norm(n)) || norm(n).includes(norm(p.handle))));
+    const src = new Set<Src>(p.src); if (ads) src.add("ads");
+    const evidence = [...src].sort((a, b) => WEIGHT[b] - WEIGHT[a]).map((k) => SRC_LABEL[k]);
     if (sameCat) evidence.push(`Mesma categoria no Instagram (${p.category})`);
-    evidence.push(country === "confirmado" ? `Conta de ${where} (indicado pelo Instagram)` : `Conta de ${where} (pela língua e localização)`);
-    const score = score0(src) + (sameCat ? 2 : 0) + (country === "confirmado" ? 2 : 0);
+    evidence.push(...p.countryProof.slice(0, 2));
+    const score = [...src].reduce((a, k) => a + WEIGHT[k], 0) + (src.size - 1) * 1.5 + (sameCat ? 2 : 0) + (p.confirmed ? 2 : 0) + Math.min(2, p.countryProof.length * 0.5);
     const fb = p.fbPage ? `https://www.facebook.com/${p.fbPage.replace(/^.*facebook\.com\//, "")}` : fbFound.find((u) => norm(u).includes(norm(p.handle).slice(0, 10))) ?? "";
     out.push({
-      name: p.name || p.handle, instagram: p.handle, tiktok: "", facebook: fb, website: p.website && !/linktr|instagram/.test(p.website) ? p.website : "",
+      name: p.name || p.handle, instagram: p.handle, tiktok: "", facebook: fb, website: p.website && !/linktr|instagram|linkin\.bio|bio\.link/.test(p.website) ? p.website : "",
       why: j.why, source: `https://www.instagram.com/${p.handle}/`, followers: p.followers, picture: p.picture, category: p.category, evidence, country, score,
     });
   }
   out.sort((a, b) => b.score - a.score || (b.followers ?? 0) - (a.followers ?? 0));
-  return { rivals: out.slice(0, 10), sector: plan.sector, checked: profiles.length, sources: countSources(hits) };
+  return out;
 }
 
-function countSources(hits: Map<string, Set<Src>>): Record<Src, number> {
-  const c: Record<Src, number> = { rel1: 0, rel2: 0, igsearch: 0, google: 0, ads: 0 };
-  for (const s of hits.values()) for (const k of s) c[k]++;
-  return c;
-}
-
-/** Plano de pesquisa sem o modelo: setor da ficha, categoria do Instagram e termos da bio da marca. */
-function fallbackPlan(brand: Partial<Brand>, seed: IgFull | null): { sector: string; terms: string[]; igTerms: string[]; products: string[] } {
-  const sector = (brand.sector || seed?.category || brand.name || "").trim();
-  const words = `${brand.sector ?? ""} ${seed?.bio ?? ""}`.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[a-z]{5,}/g) ?? [];
-  const stop = new Set(["somos", "nossa", "nosso", "nossos", "nossas", "todos", "todas", "sobre", "online", "loja", "www", "https", "contacto", "encomendas"]);
-  const top = [...new Set(words.filter((w) => !stop.has(w)))].slice(0, 3);
-  const terms = [sector, ...top].filter(Boolean).slice(0, 3);
-  return { sector, terms, igTerms: terms.slice(0, 3), products: [] };
-}
-
-/** Domínios de país: o site de uma conta diz muitas vezes de onde ela é. */
-const TLD: Record<string, string> = { br: "BR", ar: "AR", cl: "CL", co: "CO", mx: "MX", pe: "PE", uy: "UY", ve: "VE", es: "ES", fr: "FR", it: "IT", de: "DE", uk: "GB", us: "US", ru: "RU", ua: "UA", pl: "PL", pt: "PT", ao: "AO", mz: "MZ", nl: "NL", be: "BE" };
-function siteCountry(url: string): string {
-  const host = url.toLowerCase().replace(/^https?:\/\//, "").split(/[/?#]/)[0];
-  const tld = host.split(".").pop() ?? "";
-  return TLD[tld] ?? "";
-}
-/** Sinais claros de outro país: site com domínio de outro país, escrita não latina ou registos profissionais de outro país. */
-function foreign(p: IgFull, cc: string): boolean {
-  const sc = siteCountry(p.website);
-  if (sc && sc !== cc) return true;
-  const text = `${p.name} ${p.bio}`;
-  if (/[\u0400-\u04FF\u0590-\u06FF\u3040-\u30FF\u4E00-\u9FFF]/.test(text)) return true;
-  if (cc === "PT" && /\b(CRN|CRM|CREF)[-\s]?\d|\bbrasil\b|\bargentina\b|\bchile\b|\bm[eé]xico\b/i.test(text)) return true;
-  return false;
-}
-function localSignal(p: IgFull, cc: string): boolean {
-  if (siteCountry(p.website) === cc) return true;
-  const where = COUNTRY[cc];
-  const text = `${p.city} ${p.locations.join(" ")} ${p.bio}`.toLowerCase();
-  return Boolean(where && (text.includes(where.name.toLowerCase()) || text.includes(where.en)));
-}
-function looksPerson(p: IgFull): boolean {
-  return /nutricionista|nutritionist|personal|coach|blogger|blog|influenc|creator|criador|trainer|atleta|athlete|m[eé]dic[oa]\b|dr\.?\s/i.test(`${p.name} ${p.category}`);
+function looksPerson(p: Pick<Checked, "name" | "category">): boolean {
+  return /nutricionista|nutritionist|personal|coach|blogger|blog|influenc|creator|criador|trainer|atleta|athlete|m[eé]dic[oa]\b|dr\.?\s|chef\b/i.test(`${p.name} ${p.category}`);
 }

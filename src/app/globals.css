@@ -270,7 +270,8 @@ p { margin: 0; }
 .date-tile .d { font-size: 36px; font-weight: 600; line-height: 1.05; letter-spacing: -0.03em; }
 .date-tile .m { color: var(--muted); font-size: 12.5px; padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 .date-tile .h { font-weight: 600; font-size: 15px; }
-.thumb { width: 116px; height: 140px; border-radius: 12px; flex: none; }
+.thumb { width: 116px; height: auto; aspect-ratio: 4 / 5; border-radius: 12px; flex: none; }
+.thumb.tall { width: 84px; }
 .post-title { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; }
 .caption-clip { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink-2); }
 .hash { color: var(--muted); font-size: 13px; margin-top: 8px; }
@@ -571,7 +572,8 @@ button.chip { border: 0; cursor: pointer; font: inherit; font-size: 12px; font-w
   .date-tile .d { font-size: 26px; }
   .date-tile .wd, .date-tile .m { font-size: 11.5px; }
   .date-tile .h { font-size: 13px; }
-  .thumb { width: 64px; height: 80px; }
+  .thumb { width: 64px; height: auto; }
+  .thumb.tall { width: 46px; }
   .post-title { font-size: 15px; }
   .cal-table tr.post td:first-child { padding-left: 0; }
   .content { padding: 14px; }
@@ -1826,6 +1828,7 @@ a.adlib-cta:hover { background: rgba(0,0,0,.11); }
 .tr-add .input { width: 190px; padding: 6px 10px; font-size: 13px; }
 .tr-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 @media (max-width: 960px) { .tr-cols { grid-template-columns: 1fr; } }
+.tr-yt { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
 .tr-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: rgba(255,255,255,0.7); border: 1px solid var(--line); min-width: 0; }
 .tr-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .tr-facts > div { display: flex; flex-direction: column; gap: 2px; }

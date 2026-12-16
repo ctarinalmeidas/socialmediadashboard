@@ -230,8 +230,9 @@ export interface JourneyStage { stage: string; goal: string; content: string; ch
 export interface Competitor {
   id: string;
   brand_id: string;
-  /** "marca" = conta da própria marca; "concorrente" = conta acompanhada */
-  kind: "marca" | "concorrente";
+  /** "marca" = conta da própria marca; "concorrente" = conta acompanhada (com redes confirmadas);
+   *  "pendente" = concorrente sem redes confirmadas (não aparece); "excluido" = de outro país (não aparece nem volta). */
+  kind: "marca" | "concorrente" | "pendente" | "excluido";
   name: string;
   instagram: string; // username sem @
   tiktok: string;
@@ -297,7 +298,7 @@ export interface Insight {
   id: string;
   brand_id: string;
   /** panorama = leitura das contas públicas; afinar = sugestões a partir dos resultados (dados noutro formato). */
-  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh" | "tool" | "trends" | "radar";
+  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh" | "tool" | "trends" | "radar" | "rivals";
   data: PanoramaData;
   sources: string[];
   created_at: string;

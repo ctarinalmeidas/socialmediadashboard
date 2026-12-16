@@ -16,7 +16,7 @@ import { Competition, OpportunityMap } from "./diagnostico";
 import { Publico } from "./publico";
 import { Voz } from "./voz";
 import { Pilares } from "./pilares";
-import { igHandle, ttHandle, fbUrl } from "@/lib/handles";
+import { igHandle, ttHandle, fbUrl, isRival } from "@/lib/handles";
 import { fetchBrandAssets } from "../brand-assets";
 import Link from "next/link";
 import { NeedData, Quote, Score, found, sourceLabel, n1, saveStrat, x1, type StepId, type StepProps } from "./shared";
@@ -59,7 +59,7 @@ export function Auditoria({ brand, save, go }: StepProps) {
   const [area, setArea] = useState<AuditAreaId | "">("");
 
   const own = db.competitors.find((c) => c.brand_id === brand.id && c.kind === "marca");
-  const rivals = db.competitors.filter((c) => c.brand_id === brand.id && c.kind !== "marca");
+  const rivals = db.competitors.filter((c) => c.brand_id === brand.id && isRival(c));
   const scored = useMemo(() => scorePosts(db.competitor_posts.filter((p) => p.brand_id === brand.id)), [db.competitor_posts, brand.id]);
   const mine = scored.filter((s) => s.post.competitor_id === own?.id);
   const byNet = mine.reduce<Record<string, number>>((a, s) => ({ ...a, [s.post.platform]: (a[s.post.platform] ?? 0) + 1 }), {});

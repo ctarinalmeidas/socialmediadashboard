@@ -19,3 +19,8 @@ export function fbKey(v = ""): string {
   if (id) return `facebook.com/profile.php?id=${id[1]}`;
   return u.replace(/[?#].*$/, "").replace(/\/$/, "");
 }
+
+/** Concorrente que conta: acompanhado e com pelo menos uma rede confirmada (pendentes e de outro país não aparecem). */
+export const isRival = (c: { kind: string; instagram?: string; facebook?: string; tiktok?: string }) => c.kind === "concorrente" && Boolean(c.instagram || c.facebook || c.tiktok);
+/** Conta acompanhada que aparece no painel: a própria marca ou um concorrente com redes. */
+export const isShown = (c: { kind: string; instagram?: string; facebook?: string; tiktok?: string }) => c.kind === "marca" || isRival(c);

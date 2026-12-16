@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import { isShown } from "@/lib/handles";
 import { ExternalLink, Layers } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
@@ -34,7 +35,7 @@ export function PaidMedia({ brand }: { brand: Brand }) {
   const country = brand.country || "PT";
 
   const accounts = useMemo(() => {
-    const list = db.competitors.filter((c) => c.brand_id === brand.id).sort((a, b) => (a.kind === "marca" ? -1 : b.kind === "marca" ? 1 : 0));
+    const list = db.competitors.filter((c) => c.brand_id === brand.id && isShown(c)).sort((a, b) => (a.kind === "marca" ? -1 : b.kind === "marca" ? 1 : 0));
     if (!list.some((c) => c.kind === "marca")) list.unshift({ id: `self-${brand.id}`, brand_id: brand.id, kind: "marca", name: brand.name, instagram: "", tiktok: "", facebook: brand.links.facebook ?? "", website: brand.links.site ?? "" } as (typeof list)[number]);
     return list;
   }, [db.competitors, brand]);

@@ -15,7 +15,7 @@ import { stratOf } from "@/lib/strategy";
 import { fmt, pct } from "@/lib/metrics";
 import { ReadLine } from "./analytics-visual";
 import { BRAND_FORMAT, diagnosis, isLate, verified, sectorHeat, sectorStatus, situation, times } from "@/lib/overview";
-import { fbUrl, igHandle, ttHandle } from "@/lib/handles";
+import { countryName } from "@/lib/country-check";
 import type { Brand, Competitor, Insight, PanoramaItem, Post } from "@/lib/types";
 
 const FORMAT_LABEL: Record<string, string> = { Reel: "Reels", Carrossel: "Carrosséis", Imagem: "Imagem única", Vídeo: "Vídeos" };
@@ -228,26 +228,24 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
     const st = stratOf(brand);
     const stale = !st.rivalsAt || Date.now() - Date.parse(st.rivalsAt) > RIVALS_EVERY * 864e5;
     const short = status.withSocial < RIVALS_TARGET;
-    const bare = status.withSocial < status.rivals;
-    if (!(stale && short) && !bare && !(stale && status.withSocial === 0)) return;
+    const pending = status.withSocial < status.rivals;
+    if (!stale && !short && !pending) return;
     const key = `rivals-${brand.id}`;
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");
     setFinding(true);
     (async () => {
-      if (stale && short) {
-        await findAndTrackRivals(brand, db.competitors, upsert, st.rivalsRemoved ?? []).catch(() => 0);
-        upsert("brands", { ...brand, strat: { ...st, rivalsAt: new Date().toISOString() } });
-      }
+      // Revê os que existem (país e redes) e procura até haver 6 concorrentes do país da marca com redes confirmadas.
+      await findAndTrackRivals(brand, db.competitors, upsert, st.rivalsRemoved ?? []).catch(() => 0);
+      upsert("brands", { ...brand, strat: { ...st, rivalsAt: new Date().toISOString() } });
       await postApi("/api/competitors/sync", { brand_id: brand.id }).catch(() => undefined);
     })().finally(() => setFinding(false));
   }, [brand, status, finding, db.competitors, upsert]);
-  const missing = db.competitors.filter((c) => c.brand_id === brand.id && c.kind !== "marca" && !c.instagram && !c.facebook && !c.tiktok);
   const why = useMemo(() => {
     if (!empty) return "";
     const s = sectorStatus(db.competitors, db.competitor_posts, brand.id);
     if (!s.rivals) return finding ? "A procurar concorrentes nas redes: contas que o Instagram sugere como semelhantes, pesquisa do Instagram e do Google e anunciantes do setor. Demora alguns minutos." : "Ainda não há concorrentes acompanhados.";
-    if (!s.withSocial) return finding ? `A procurar concorrentes nas redes e a recolher as publicações. Demora alguns minutos.` : "Não foi possível encontrar as redes destes concorrentes pelo nome nem no site.";
+    if (!s.withSocial) return finding ? `A procurar concorrentes de ${countryName(brand.country || "PT")} nas redes e a confirmar cada conta. Demora alguns minutos.` : "Ainda não há concorrentes com redes confirmadas. A procura repete-se na próxima vez que abrir a página.";
     if (!s.recent) return `${s.withSocial} de ${s.rivals} concorrentes têm redes associadas, mas ainda não há publicações recolhidas dos últimos 30 dias.`;
     return `Há ${s.recent} publicações recentes de outras marcas, mas nenhuma ficou acima de 1,5× o habitual da própria conta.`;
   }, [empty, db.competitors, db.competitor_posts, brand.id, finding]);
@@ -262,12 +260,7 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
       {empty ? (
         <>
           <p className="ov-note">{why}</p>
-          {!finding && missing.length > 0 && <MissingSocials list={missing} onSave={(c, v) => {
-            const val = v.trim();
-            const patch = /tiktok\.com/i.test(val) ? { tiktok: ttHandle(val) } : /facebook\.com|fb\.com/i.test(val) ? { facebook: fbUrl(val) } : { instagram: igHandle(val) };
-            upsert("competitors", { ...c, ...patch, sync_error: "" });
-            toast("Rede associada. As publicações são recolhidas na próxima atualização.");
-          }} />}
+
         </>
       ) : (
         <>
@@ -396,18 +389,3 @@ export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insi
 }
 
 
-/** Só aparece quando a procura automática não encontrou nenhuma rede de um concorrente. */
-function MissingSocials({ list, onSave }: { list: Competitor[]; onSave: (c: Competitor, link: string) => void }) {
-  const [vals, setVals] = useState<Record<string, string>>({});
-  return (
-    <ul className="ov-miss">
-      {list.map((c) => (
-        <li key={c.id}>
-          <b>{c.name}</b>
-          <input className="input" aria-label={`Link do Instagram, Facebook ou TikTok de ${c.name}`} placeholder="Link do Instagram, Facebook ou TikTok" value={vals[c.id] ?? ""} onChange={(e) => setVals({ ...vals, [c.id]: e.target.value })} />
-          <button className="btn sm" disabled={!/instagram\.com|facebook\.com|fb\.com|tiktok\.com|^@?[A-Za-z0-9._]{2,30}$/.test((vals[c.id] ?? "").trim())} onClick={() => onSave(c, vals[c.id] ?? "")}>Associar</button>
-        </li>
-      ))}
-    </ul>
-  );
-}

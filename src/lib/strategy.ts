@@ -4,6 +4,7 @@
  * Sem dados, devolve vazio ou null: nunca se inventa um número.
  */
 import type { Brand, Competitor, CompetitorPost, Post, StrategyState, StratTheme } from "./types";
+import { isShown } from "./handles";
 import { interactions, scorePosts, type Scored } from "./outliers";
 import { hasResults, num } from "./metrics";
 
@@ -30,7 +31,7 @@ export interface AccountStats {
 }
 
 export function accountStats(db: StratDb, brandId: string): AccountStats[] {
-  const accounts = db.competitors.filter((c) => c.brand_id === brandId);
+  const accounts = db.competitors.filter((c) => c.brand_id === brandId && isShown(c));
   return accounts.map((c) => {
     const list = db.competitor_posts.filter((p) => p.competitor_id === c.id);
     const dates = list.map((p) => p.posted_at).filter(Boolean).sort();
@@ -41,7 +42,7 @@ export function accountStats(db: StratDb, brandId: string): AccountStats[] {
     const med = list.length ? median(list.map(interactions)) : null;
     const followers = c.followers ?? null;
     return {
-      id: c.id, name: c.name, kind: c.kind,
+      id: c.id, name: c.name, kind: c.kind === "marca" ? "marca" : "concorrente",
       posts: list.length,
       perWeek: list.length >= 3 && spanDays >= 7 ? (list.length / spanDays) * 7 : null,
       video: list.length ? list.filter((p) => isVideoType(p.media_type) || p.platform === "TikTok").length / list.length : null,

@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import { isRival } from "@/lib/handles";
 import { Flag, Plus, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { addDays, dayMonth, today, uid } from "@/lib/format";
@@ -35,7 +36,7 @@ export function BeforeAfter({ brand }: { brand: Brand }) {
   const m = marks.find((x) => x.id === sel) ?? marks[0];
 
   const own = db.competitors.find((c) => c.brand_id === brand.id && c.kind === "marca");
-  const rivals = db.competitors.filter((c) => c.brand_id === brand.id && c.kind !== "marca");
+  const rivals = db.competitors.filter((c) => c.brand_id === brand.id && isRival(c));
   const posts = db.competitor_posts.filter((p) => p.brand_id === brand.id);
 
   const res = useMemo(() => {
