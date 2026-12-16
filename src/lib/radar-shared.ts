@@ -18,7 +18,13 @@ export interface KwNet {
   tiktok?: { videos: number; topViews: number | null; url: string };
   facebook?: { ads: number; capped: boolean; pages: string[]; url: string };
   pinterest: string[]; youtube: string[];
+  /** Conversas no Reddit com a palavra (pesquisa gratuita do Exa). */
+  reddit?: { title: string; url: string }[];
+  /** Vídeos mais vistos no país com a palavra, últimos 30 dias (YouTube Data API). */
+  ytVideos?: YtVideo[];
 }
+
+export interface YtVideo { title: string; channel: string; url: string; thumb: string; views: number | null; date: string }
 
 export interface RadarData {
   country: string;
@@ -35,6 +41,10 @@ export interface RadarData {
   errors: string[];
   /** Última recolha das fontes pagas (TikTok e Instagram pelo Apify). Nos outros dias reaproveita-se essa parte. */
   paid_at?: string;
+  /** Última recolha pelo Bright Data (TikTok por palavra-chave, hashtags do Instagram, anúncios), uma vez por semana. */
+  bd_at?: string;
+  /** Vídeos em alta no YouTube no país (YouTube Data API, grátis). */
+  youtube?: { trending: YtVideo[] };
   /** Fontes usadas nesta atualização, para mostrar na página. */
   sources?: string[];
 }

@@ -2897,3 +2897,5 @@ a.rd-name:hover { text-decoration: underline; }
 .kn-body b { font-weight: 600; }
 .kn-link { white-space: nowrap; }
 @media (max-width: 640px) { .kn-row { grid-template-columns: 1fr; gap: 4px; } }
+.kn-list { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.kn-list a { color: inherit; }
