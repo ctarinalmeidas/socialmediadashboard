@@ -211,7 +211,7 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
 }
 
 
-/* ---------------- Benchmark da concorrência: 6 publicações recentes acima do habitual, com análise e adaptação ---------------- */
+/* ---------------- Benchmark da concorrência: publicações mais populares de outras marcas nos últimos dias, com análise e adaptação ---------------- */
 
 export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight }) {
   const { db, upsert, toast } = useStore();
@@ -247,7 +247,7 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
     if (!s.rivals) return finding ? "A procurar concorrentes nas redes: contas que o Instagram sugere como semelhantes, pesquisa do Instagram e do Google e anunciantes do setor. Demora alguns minutos." : "Ainda não há concorrentes acompanhados.";
     if (!s.withSocial) return finding ? `A procurar concorrentes de ${countryName(brand.country || "PT")} nas redes e a confirmar cada conta. Demora alguns minutos.` : "Ainda não há concorrentes com redes confirmadas. A procura repete-se na próxima vez que abrir a página.";
     if (!s.recent) return `${s.withSocial} de ${s.rivals} concorrentes têm redes associadas, mas ainda não há publicações recolhidas dos últimos 30 dias.`;
-    return `Há ${s.recent} publicações recentes de outras marcas, mas nenhuma ficou acima de 1,5× o habitual da própria conta.`;
+    return `Há ${s.recent} publicações recentes de outras marcas, ainda sem números de interações recolhidos.`;
   }, [empty, db.competitors, db.competitor_posts, brand.id, finding]);
   const brandData = useMemo(() => diagnosis(brand, db, today()), [brand, db]);
   const save = (title: string, notes: string, format: string, pillar: string, link: string) => {
@@ -256,7 +256,7 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
   };
   return (
     <section className="ov-panel" aria-labelledby="ov-hot">
-      <div className="ov-h"><h2 id="ov-hot">Benchmark da concorrência</h2><span className="ov-meta">{empty ? "Outras marcas" : `as 6 publicações recentes que mais superaram o habitual da própria conta, últimos ${heat.days} dias`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Ver todas as publicações nos Concorrentes</Link></div>
+      <div className="ov-h"><h2 id="ov-hot">Benchmark da concorrência</h2><span className="ov-meta">{empty ? "Outras marcas" : `as publicações com mais interações de outras marcas, últimos ${heat.days} dias`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Ver todas as publicações nos Concorrentes</Link></div>
       {empty ? (
         <>
           <p className="ov-note">{why}</p>
@@ -293,14 +293,14 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
                   <div className="ov-bm-src">
                     <Link href={`/concorrentes?conta=${encodeURIComponent(o.post.competitor_id)}&publicacao=${encodeURIComponent(o.post.id)}`} className="ov-bm-th" aria-label={`Ver a publicação de ${rival} em detalhe nos Concorrentes`}>
                       <Media url={o.post.media_url || undefined} kind="image" seed={o.post.id} className="ov-bm-img" />
-                      <b className="ov-bm-x">{times(o.ratio)}</b>
+                      <b className="ov-bm-x">{o.ratio > 0 ? times(o.ratio) : `${fmt(total)} interações`}</b>
                     </Link>
                     <div className="ov-bm-meta">
                       <div className="ov-bm-who">
                         <Link href={`/concorrentes?conta=${encodeURIComponent(o.post.competitor_id)}`} className="ov-bm-name"><b>{rival}</b></Link>
                         <span><PlatformIcon name={o.post.platform} size={10} /> {BRAND_FORMAT[o.post.media_type] ?? o.post.media_type} · {new Date(o.post.posted_at).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })}</span>
                       </div>
-                      <span className="ov-bm-data">{fmt(total)} interações · {times(o.ratio)} o habitual da conta ({fmt(Math.round(o.median))})</span>
+                      <span className="ov-bm-data">{fmt(total)} interações{o.ratio > 0 ? ` · ${times(o.ratio)} o habitual da conta (${fmt(Math.round(o.median))})` : ""}</span>
                       {hook && <blockquote className="ov-bm-q">{hook}</blockquote>}
                       {why && <p className="ov-bm-t">{why}</p>}
                     </div>
@@ -314,7 +314,7 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
                         <span className="ov-bm-chip"><FormatIcon format={r!.format === "Story" ? "Stories" : r!.format} />{r!.format}</span>
                         {r!.pillar && <span className="ov-bm-chip"><i className="ov-bm-dot" />{r!.pillar}</span>}
                         <span className="spacer" />
-                        <button className="ov-bm-save" disabled={saved} aria-label={saved ? "Ideia guardada" : "Guardar ideia"} onClick={() => save(title, `${r!.adapt} · Referência: ${rival}, ${times(o.ratio)} o habitual (${fmt(total)} interações) · ${ev.map((e) => e.text).join("; ")}`, r!.format, r!.pillar, o.post.url)}>
+                        <button className="ov-bm-save" disabled={saved} aria-label={saved ? "Ideia guardada" : "Guardar ideia"} onClick={() => save(title, `${r!.adapt} · Referência: ${rival}, ${fmt(total)} interações${o.ratio > 0 ? `, ${times(o.ratio)} o habitual` : ""} · ${ev.map((e) => e.text).join("; ")}`, r!.format, r!.pillar, o.post.url)}>
                           {saved ? <BookmarkCheck aria-hidden="true" /> : <Bookmark aria-hidden="true" />}{saved ? "Guardada" : "Guardar ideia"}
                         </button>
                       </div>

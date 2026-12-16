@@ -44,21 +44,33 @@ export function situation(posts: Post[], today: string) {
 export interface FormatHeat { name: string; ratio: number; n: number }
 export interface SectorHeat { days: number; formats: FormatHeat[]; top: Scored[]; accounts: number }
 
-/** Publicações dos concorrentes face ao habitual de cada conta. A própria marca fica sempre de fora. */
+/**
+ * Benchmark: as publicações MAIS POPULARES (mais interações) de outras marcas nos últimos dias (pedido da Cat a 16/12:
+ * sem filtro de "acima do habitual"). Começa nos 7 dias e só alarga para 14 ou 30 quando a semana tem menos de 6.
+ * No máximo 2 por conta, para não ser só uma marca. A própria marca fica sempre de fora.
+ */
 export function sectorHeat(competitors: Competitor[], posts: CompetitorPost[], brandId: string): SectorHeat {
   const rivals = new Set(competitors.filter((c) => c.brand_id === brandId && isRival(c)).map((c) => c.id));
   const scored = scorePosts(posts.filter((p) => p.brand_id === brandId && rivals.has(p.competitor_id) && !p.competitor_id.startsWith("self-")));
-  for (const days of [14, 30]) {
-    const recent = scored.filter((s) => s.ratio > 0 && s.post.posted_at >= since(days));
-    const accounts = new Set(recent.map((s) => s.post.competitor_id)).size;
-    if (recent.length < 4) continue;
+  const pick = (list: Scored[]) => {
+    const per = new Map<string, number>(), out: Scored[] = [];
+    for (const s of [...list].sort((a, b) => b.total - a.total)) {
+      if (out.length >= 6 || (per.get(s.post.competitor_id) ?? 0) >= 2) continue;
+      per.set(s.post.competitor_id, (per.get(s.post.competitor_id) ?? 0) + 1); out.push(s);
+    }
+    return out;
+  };
+  let best: SectorHeat = { days: 30, formats: [], top: [], accounts: 0 };
+  for (const days of [7, 14, 30]) {
+    const recent = scored.filter((s) => s.total > 0 && s.post.posted_at >= since(days));
+    if (!recent.length) continue;
     const by = new Map<string, number[]>();
-    for (const s of recent) by.set(s.post.media_type || "Publicação", [...(by.get(s.post.media_type || "Publicação") ?? []), s.ratio]);
+    for (const s of recent.filter((x) => x.ratio > 0)) by.set(s.post.media_type || "Publicação", [...(by.get(s.post.media_type || "Publicação") ?? []), s.ratio]);
     const formats = [...by.entries()].filter(([, v]) => v.length >= 2).map(([name, v]) => ({ name, ratio: median(v), n: v.length })).sort((a, b) => b.ratio - a.ratio);
-    const top = recent.filter((s) => s.ratio >= 1.5).sort((a, b) => b.ratio - a.ratio).slice(0, 6);
-    return { days, formats, top, accounts };
+    best = { days, formats, top: pick(recent), accounts: new Set(recent.map((s) => s.post.competitor_id)).size };
+    if (best.top.length >= 6) break;
   }
-  return { days: 30, formats: [], top: [], accounts: 0 };
+  return best;
 }
 
 /** Porque é que o setor ainda não tem leitura: concorrentes, quantos têm redes e quantas publicações há. */
