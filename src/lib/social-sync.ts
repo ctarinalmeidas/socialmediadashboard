@@ -1,12 +1,16 @@
 import "server-only";
 import { admin } from "./server";
 import { facebook, facebookPages, instagram, instagramDeep, tiktok } from "./apify";
-import { fbKey, fbUrl, igHandle, ttHandle } from "./handles";
+import { fbKey, fbUrl, igHandle, liKey, liUrl, ttHandle, xHandle } from "./handles";
+import { siteLinkedinX } from "./find-socials";
 import type { Brand, Competitor, CompetitorPost } from "./types";
 import { persistPostMedia } from "./persist-media";
 import { resolveBare } from "./rivals-review";
 import { secondsLeft } from "./apify";
-import { bdFacebook, bdInstagram, brightdataReady } from "./brightdata";
+import { BD_MONTHLY, bdFacebook, bdInstagram, bdLeft, bdLinkedin, bdSpend, bdTake, bdX, brightdataReady } from "./brightdata";
+
+/** LinkedIn e X de cada conta acompanhada (em `insights` `socials-<marca>`, sem migração), com os seguidores. */
+interface ExtraSocials { linkedin?: string; x?: string; li_followers?: number; x_followers?: number; checked?: string }
 import { apifyCredit } from "./apify";
 
 /** Garante que a própria marca tem uma conta acompanhada (kind = "marca"), a partir dos links da ficha. */
@@ -14,7 +18,7 @@ export async function ensureSelf(brand: Brand): Promise<Competitor | null> {
   const ig = igHandle(brand.links?.instagram || brand.handle);
   const tt = ttHandle(brand.links?.tiktok);
   const fb = brand.links?.facebook ? fbUrl(brand.links.facebook) : "";
-  if (!ig && !tt && !fb) return null;
+  if (!ig && !tt && !fb && !brand.links?.linkedin && !brand.links?.x) return null;
   const sb = admin();
   const id = `self-${brand.id}`;
   const { data } = await sb.from("competitors").select("*").eq("id", id).maybeSingle();
@@ -55,8 +59,9 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
   // (a marca continua todos os dias). Sem crédito nenhum, o Apify salta e as outras fontes tentam todas as contas.
   const credit = opts.deep ? null : await apifyCredit();
   const lean = !!credit && !credit.out && credit.share < 0.25 && new Date().getUTCDay() !== 1;
-  list.length = 0; list.push(...(lean ? tracked.filter((c) => c.kind === "marca") : tracked));
-  if (lean) errors.push("Crédito do Apify abaixo de 25%: os concorrentes atualizam-se à segunda-feira.");
+  list.length = 0; list.push(...tracked);
+  // O modo leve só trava o Apify: o Bright Data tem o seu próprio ritmo (ver em baixo).
+  const apifyFor = (c: Competitor) => !lean || c.kind === "marca";
   // Auditoria repetida: as contas com publicações recolhidas nos últimos 3 dias não voltam a ser lidas em profundidade.
   const fresh = new Set<string>();
   if (opts.deep) {
@@ -78,30 +83,118 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
   const up = (id: string, p: Partial<Competitor>) => updates.set(id, { ...(updates.get(id) ?? {}), ...p });
 
   const self = list.find((c) => c.kind === "marca");
+  const fbFollowers = new Map<string, number>();
   const fbSelf = fbList.filter((c) => c.kind === "marca"), fbOthers = fbList.filter((c) => c.kind !== "marca");
+
+  // LinkedIn e X: a marca vem da ficha; os concorrentes, do que o site deles aponta (lido uma vez a cada 30 dias).
+  const extraId = `socials-${brandId}`;
+  const { data: extraRow } = await sb.from("insights").select("data").eq("id", extraId).maybeSingle();
+  const extra = (((extraRow?.data ?? {}) as { accounts?: Record<string, ExtraSocials> }).accounts ?? {});
+  let extraChanged = false;
+  const b = brand as Brand;
+  if (self) { extra[self.id] = { ...(extra[self.id] ?? {}), linkedin: b.links?.linkedin ? liUrl(b.links.linkedin) : "", x: xHandle(b.links?.x) }; extraChanged = true; }
+  const month = 30 * 86400000;
+  for (const c of list.filter((c) => c.kind !== "marca" && c.website && Date.now() - Date.parse(extra[c.id]?.checked ?? "1970") > month).slice(0, 3)) {
+    if (secondsLeft() < 150) break;
+    const f = await siteLinkedinX(c.website).catch(() => ({ linkedin: "", x: "" }));
+    extra[c.id] = { ...(extra[c.id] ?? {}), linkedin: extra[c.id]?.linkedin || f.linkedin, x: extra[c.id]?.x || f.x, checked: now };
+    extraChanged = true;
+  }
+  const liList = list.filter((c) => extra[c.id]?.linkedin);
+  const xList = list.filter((c) => extra[c.id]?.x);
+
+  // 1) Bright Data primeiro (Instagram, Facebook, LinkedIn, X), dentro dos registos que sobram no mês.
+  //    A marca todos os dias; os concorrentes na auditoria, às segundas-feiras e, com mais de metade do mês por gastar,
+  //    também às quintas. Nos outros dias, se houver crédito, o Apify atualiza-os.
+  const bdBudget = brightdataReady && secondsLeft() > 90 ? await bdLeft().catch(() => 0) : 0;
+  const wd = new Date().getUTCDay();
+  const rivalsToday = !!opts.deep || wd === 1 || (wd === 4 && bdBudget >= BD_MONTHLY / 2);
+  const igPer = (c: Competitor) => (opts.deep ? (c.kind === "marca" ? 30 : 20) : c.kind === "marca" ? 8 : 6);
+  const fbPer = (c: Competitor) => (opts.deep ? (c.kind === "marca" ? 20 : 10) : c.kind === "marca" ? 6 : 5);
+  const liDays = (c: Competitor) => (opts.deep ? 90 : c.kind === "marca" ? 4 : 10);
+  type Job = { net: "ig" | "fb" | "li" | "x"; c: Competitor; cost: number };
+  const jobs: Job[] = [];
+  for (const c of list) {
+    if (c.kind !== "marca" && !rivalsToday) continue;
+    if (c.instagram && !(opts.deep && fresh.has(c.id))) jobs.push({ net: "ig", c, cost: 1 + igPer(c) });
+    if (fbList.includes(c)) jobs.push({ net: "fb", c, cost: fbPer(c) });
+    if (extra[c.id]?.linkedin) jobs.push({ net: "li", c, cost: opts.deep ? 20 : 5 });
+    if (extra[c.id]?.x) jobs.push({ net: "x", c, cost: 1 });
+  }
+  jobs.sort((a, z) => Number(z.c.kind === "marca") - Number(a.c.kind === "marca"));
+  const plan: Job[] = [];
+  let planned = 0;
+  for (const j of jobs) if (planned + j.cost <= bdBudget) { plan.push(j); planned += j.cost; }
+  const pick = (net: Job["net"], brandOnly?: boolean) => plan.filter((j) => j.net === net && (brandOnly === undefined || (j.c.kind === "marca") === brandOnly)).map((j) => j.c);
+  const covered = { ig: new Set<string>(), fb: new Set<string>() };
+  const bdErr: string[] = [];
+  if (plan.length) {
+    const igB = pick("ig", true), igR = pick("ig", false), fbB = pick("fb", true), fbR = pick("fb", false);
+    const liC = pick("li"), xC = pick("x");
+    const [bi1, bi2, bf1, bf2, bl, bx] = await Promise.allSettled([
+      bdInstagram(igB.map((c) => igHandle(c.instagram)), igB[0] ? igPer(igB[0]) : 0),
+      bdInstagram(igR.map((c) => igHandle(c.instagram)), igR[0] ? igPer(igR[0]) : 0),
+      bdFacebook(fbB.map(fbSend), fbB[0] ? fbPer(fbB[0]) : 0),
+      bdFacebook(fbR.map(fbSend), fbR[0] ? fbPer(fbR[0]) : 0),
+      // LinkedIn: um pedido por janela de datas (a marca e os concorrentes olham para trás de forma diferente).
+      Promise.all([...new Set(liC.map(liDays))].map((d) => bdLinkedin(liC.filter((c) => liDays(c) === d).map((c) => liUrl(extra[c.id].linkedin!)), d)))
+        .then((rs) => ({ posts: rs.flatMap((r) => r.posts), followers: rs.flatMap((r) => r.followers) })),
+      bdX(xC.map((c) => extra[c.id].x!)),
+    ]);
+    await bdSpend(brandId, bdTake()).catch(() => undefined);
+    for (const bi of [bi1, bi2]) {
+      if (bi.status === "rejected") { bdErr.push(bi.reason instanceof Error ? bi.reason.message : "Bright Data (Instagram) falhou"); continue; }
+      for (const pr of bi.value.profiles) { const c = byIg.get(pr.handle); if (c) up(c.id, { followers: pr.followers, media_count: pr.posts }); }
+      for (const p of bi.value.posts) { const c = byIg.get(p.handle); if (c) { rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now }); covered.ig.add(c.id); } }
+    }
+    for (const [bf, sent] of [[bf1, fbB], [bf2, fbR]] as const) {
+      if (bf.status === "rejected") { bdErr.push(bf.reason instanceof Error ? bf.reason.message : "Bright Data (Facebook) falhou"); continue; }
+      for (const p of bf.value.posts) {
+        const c = sent.find((x) => fbKey(fbSend(x)) === fbKey(p.handle)) ?? (sent.length === 1 ? sent[0] : undefined);
+        if (c) { rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now }); covered.fb.add(c.id); }
+      }
+      for (const f of bf.value.followers) { const c = sent.find((x) => fbKey(fbSend(x)) === fbKey(f.url)); if (c) fbFollowers.set(c.id, f.followers); }
+    }
+    if (bl.status === "fulfilled") {
+      const byLi = (u: string) => liC.find((c) => liKey(extra[c.id].linkedin) === liKey(u)) ?? (liC.length === 1 ? liC[0] : undefined);
+      for (const p of bl.value.posts) { const c = byLi(p.handle); if (c) rows.push({ ...p, handle: liKey(extra[c.id].linkedin), competitor_id: c.id, brand_id: brandId, fetched_at: now }); }
+      for (const f of bl.value.followers) { const c = byLi(f.url); if (c) { extra[c.id] = { ...extra[c.id], li_followers: f.followers }; extraChanged = true; } }
+    } else if (liC.length) bdErr.push(bl.reason instanceof Error ? `LinkedIn: ${bl.reason.message}` : "LinkedIn falhou");
+    if (bx.status === "fulfilled") {
+      for (const pr of bx.value.profiles) { const c = xC.find((x) => extra[x.id].x === pr.handle); if (c && pr.followers != null) { extra[c.id] = { ...extra[c.id], x_followers: pr.followers }; extraChanged = true; } }
+      for (const p of bx.value.posts) { const c = xC.find((x) => extra[x.id].x === p.handle) ?? (xC.length === 1 ? xC[0] : undefined); if (c) rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now }); }
+    } else if (xC.length) bdErr.push(bx.reason instanceof Error ? `X: ${bx.reason.message}` : "X falhou");
+  } else if (brightdataReady && bdBudget <= 0 && jobs.length) errors.push(`Bright Data: os ${BD_MONTHLY} registos grátis do mês acabaram; segue o Apify.`);
+  if (extraChanged) await sb.from("insights").upsert({ id: extraId, brand_id: brandId, kind: "socials", data: { accounts: extra }, sources: [], created_at: now });
+  if (liList.length + xList.length && !brightdataReady) errors.push("LinkedIn e X precisam do Bright Data (falta a chave).");
+
+  // 2) Apify: o TikTok sempre; Instagram e Facebook só das contas que o Bright Data não trouxe.
+  const igLeft = [...byIg.keys()].filter((h) => !covered.ig.has(byIg.get(h)!.id) && apifyFor(byIg.get(h)!));
+  const fbSelfLeft = fbSelf.filter((c) => !covered.fb.has(c.id)), fbOthersLeft = fbOthers.filter((c) => !covered.fb.has(c.id) && apifyFor(c));
+  const ttKeys = [...byTt.keys()].filter((h) => apifyFor(byTt.get(h)!));
+  if (lean && igLeft.length + fbOthersLeft.length + ttKeys.length < byIg.size + fbOthers.length + byTt.size) errors.push("Crédito do Apify abaixo de 25%: os concorrentes atualizam-se à segunda-feira.");
   const [ig, tt, fbA, fbB, deepIg, pages] = await Promise.allSettled([
-    instagram([...byIg.keys()]),
-    tiktok([...byTt.keys()]),
-    facebook(fbSelf.map(fbSend), opts.deep ? 30 : 6),
-    facebook(fbOthers.map(fbSend), opts.deep ? 10 : 5),
-    opts.deep ? Promise.all([instagramDeep([...byIg.keys()].filter((h) => byIg.get(h)?.kind === "marca" && !fresh.has(byIg.get(h)!.id)), 50), instagramDeep([...byIg.keys()].filter((h) => byIg.get(h)?.kind !== "marca" && !fresh.has(byIg.get(h)!.id)), 20).catch(() => [])]).then(([a, b]) => [...a, ...b]) : Promise.resolve([]),
-    facebookPages((opts.deep ? fbList : fbSelf).map(fbSend)),
+    instagram(igLeft),
+    tiktok(ttKeys),
+    facebook(fbSelfLeft.map(fbSend), opts.deep ? 30 : 6),
+    facebook(fbOthersLeft.map(fbSend), opts.deep ? 10 : 5),
+    opts.deep ? Promise.all([instagramDeep(igLeft.filter((h) => byIg.get(h)?.kind === "marca" && !fresh.has(byIg.get(h)!.id)), 50), instagramDeep(igLeft.filter((h) => byIg.get(h)?.kind !== "marca" && !fresh.has(byIg.get(h)!.id)), 20).catch(() => [])]).then(([a, b]) => [...a, ...b]) : Promise.resolve([]),
+    facebookPages((opts.deep ? fbList : fbSelf).filter((c) => !fbFollowers.has(c.id)).map(fbSend)),
   ]);
   const fb: PromiseSettledResult<{ posts: Awaited<ReturnType<typeof facebook>>["posts"] }> =
     fbA.status === "rejected" && fbB.status === "rejected" ? fbA : { status: "fulfilled", value: { posts: [...(fbA.status === "fulfilled" ? fbA.value.posts : []), ...(fbB.status === "fulfilled" ? fbB.value.posts : [])] } };
   if (deepIg.status === "fulfilled") for (const p of deepIg.value) { const c = byIg.get(p.handle); if (c) rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now }); }
-  else errors.push(`Instagram (histórico): ${deepIg.reason instanceof Error ? deepIg.reason.message : "falhou"}`);
-  const fbFollowers = new Map<string, number>();
-  if (pages.status === "fulfilled") for (const pg of pages.value) { const c = byFb.get(fbKey(pg.url)); if (c && pg.followers != null) fbFollowers.set(c.id, pg.followers); }
+  else if (igLeft.length) errors.push(`Instagram (histórico): ${deepIg.reason instanceof Error ? deepIg.reason.message : "falhou"}`);
+  if (pages.status === "fulfilled") for (const pg of pages.value) { const c = byFb.get(fbKey(pg.url)); if (c && pg.followers != null && !fbFollowers.has(c.id)) fbFollowers.set(c.id, pg.followers); }
 
   if (ig.status === "fulfilled") {
     for (const pr of ig.value.profiles) { const c = byIg.get(pr.handle); if (c) up(c.id, { followers: pr.followers, media_count: pr.posts }); }
     for (const p of ig.value.posts) { const c = byIg.get(p.handle); if (c) rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now }); }
-  } else errors.push(ig.reason instanceof Error ? ig.reason.message : "Instagram falhou");
+  } else if (igLeft.length) errors.push(ig.reason instanceof Error ? ig.reason.message : "Instagram falhou");
   if (tt.status === "fulfilled") {
     for (const pr of tt.value.profiles) { const c = byTt.get(pr.handle); if (c) up(c.id, { tiktok_followers: pr.followers }); }
     for (const p of tt.value.posts) { const c = byTt.get(p.handle); if (c) rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now }); }
-  } else errors.push(tt.reason instanceof Error ? tt.reason.message : "TikTok falhou");
+  } else if (ttKeys.length) errors.push(tt.reason instanceof Error ? tt.reason.message : "TikTok falhou");
   if (fb.status === "fulfilled") {
     for (const p of fb.value.posts) {
       const h = fbKey(p.handle);
@@ -109,29 +202,11 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
       const c = byFb.get(key);
       if (c) rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now });
     }
-  } else errors.push(fb.reason instanceof Error ? fb.reason.message : "Facebook falhou");
-
-  // Terceira fonte: o Bright Data recolhe as contas que o Apify não trouxe (falha, conta não devolvida ou sem publicações).
-  if (brightdataReady && secondsLeft() > 75) {
-    const gotIg = new Set(rows.filter((r) => r.platform === "Instagram").map((r) => r.handle));
-    const missIg = [...byIg.keys()].filter((h) => !gotIg.has(h)).slice(0, 8);
-    const gotFb = new Set(rows.filter((r) => r.platform === "Facebook").map((r) => r.competitor_id));
-    const missFb = fbList.filter((c) => !gotFb.has(c.id)).slice(0, 6);
-    const [bi, bf] = await Promise.allSettled([bdInstagram(missIg, opts.deep ? 30 : 12), bdFacebook(missFb.map(fbSend), opts.deep ? 20 : 8)]);
-    if (bi.status === "fulfilled") {
-      for (const pr of bi.value.profiles) { const c = byIg.get(pr.handle); if (c) up(c.id, { followers: pr.followers, media_count: pr.posts }); }
-      for (const p of bi.value.posts) { const c = byIg.get(p.handle); if (c) rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now }); }
-      if (bi.value.posts.length || bi.value.profiles.length) errors.splice(0, errors.length, ...errors.filter((e) => !/instagram/i.test(e)));
-    } else if (missIg.length) errors.push(bi.reason instanceof Error ? bi.reason.message : "Bright Data (Instagram) falhou");
-    if (bf.status === "fulfilled") {
-      for (const p of bf.value.posts) {
-        const i = missFb.findIndex((c) => fbKey(fbSend(c)) === fbKey(p.handle));
-        const c = i >= 0 ? missFb[i] : missFb.length === 1 ? missFb[0] : undefined;
-        if (c) rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now });
-      }
-      for (const f of bf.value.followers) { const c = missFb.find((x) => fbKey(fbSend(x)) === fbKey(f.url)); if (c && !fbFollowers.has(c.id)) fbFollowers.set(c.id, f.followers); }
-      if (bf.value.posts.length) errors.splice(0, errors.length, ...errors.filter((e) => !/facebook/i.test(e)));
-    } else if (missFb.length) errors.push(bf.reason instanceof Error ? bf.reason.message : "Bright Data (Facebook) falhou");
+  } else if (fbSelfLeft.length + fbOthersLeft.length) errors.push(fb.reason instanceof Error ? fb.reason.message : "Facebook falhou");
+  // Erros do Bright Data só contam se o Apify também não trouxe essa rede.
+  for (const e of bdErr) {
+    const net = /linkedin/i.test(e) ? "LinkedIn" : /^X:/.test(e) ? "X" : /facebook/i.test(e) ? "Facebook" : "Instagram";
+    if (!rows.some((r) => r.platform === net)) errors.push(e);
   }
 
   // A mesma publicação pode vir do perfil e do histórico: fica a versão com mais dados.
@@ -161,6 +236,8 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
     mine?.followers != null ? { id: `pub-${brandId}-ig-${day}`, brand_id: brandId, platform: "Instagram", date: day, followers: mine.followers, created_at: now } : null,
     mine?.tiktok_followers != null ? { id: `pub-${brandId}-tt-${day}`, brand_id: brandId, platform: "TikTok", date: day, followers: mine.tiktok_followers, created_at: now } : null,
     fbSelfFollowers != null ? { id: `pub-${brandId}-fb-${day}`, brand_id: brandId, platform: "Facebook", date: day, followers: fbSelfFollowers, created_at: now } : null,
+    self && extra[self.id]?.li_followers != null ? { id: `pub-${brandId}-li-${day}`, brand_id: brandId, platform: "LinkedIn", date: day, followers: extra[self.id].li_followers!, created_at: now } : null,
+    self && extra[self.id]?.x_followers != null ? { id: `pub-${brandId}-x-${day}`, brand_id: brandId, platform: "X", date: day, followers: extra[self.id].x_followers!, created_at: now } : null,
   ].filter((x): x is NonNullable<typeof x> => x !== null);
   if (stats.length) await sb.from("stats").upsert(stats);
 

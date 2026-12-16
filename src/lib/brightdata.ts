@@ -1,11 +1,15 @@
 import "server-only";
 /**
- * Bright Data (Web Scraper API): terceira fonte de dados públicos, só usada quando o Apify falha ou não devolve uma conta.
+ * Bright Data (Web Scraper API): fonte principal das publicações públicas de Instagram, Facebook, LinkedIn e X
+ * (o TikTok continua no Apify, que também serve de reserva quando o Bright Data falha ou o plano do mês acaba).
  * Plano gratuito: 5000 registos por mês, sem cartão. Precisa de BRIGHTDATA_API_KEY; sem ela, nada corre.
+ * Cada registo devolvido conta: o painel soma-os por marca em `insights` (`kind = 'bdusage'`, um por marca e mês)
+ * e só pede o que cabe no que sobra (`bdLeft`). BRIGHTDATA_MONTHLY muda o limite (por defeito 5000).
  * Pedido síncrono (`/datasets/v3/scrape`); se demorar mais de ~1 minuto chega um `snapshot_id`, que se acompanha até ao fim
  * dentro do tempo que sobra ao pedido (`secondsLeft`).
  */
 import { OutOfTime, secondsLeft } from "./apify";
+import { admin } from "./server";
 import type { CompetitorPost } from "./types";
 import type { Profile } from "./apify";
 
@@ -15,7 +19,34 @@ const DS = {
   igProfiles: process.env.BRIGHTDATA_IG_PROFILES || "gd_l1vikfch901nx3by4",
   igPosts: process.env.BRIGHTDATA_IG_POSTS || "gd_lk5ns7kz21pck8jpis",
   fbPosts: process.env.BRIGHTDATA_FB_POSTS || "gd_lkaxegm826bjpoo9m5",
+  liPosts: process.env.BRIGHTDATA_LI_POSTS || "gd_lyy3tktm25m4avu764",
+  xProfiles: process.env.BRIGHTDATA_X_PROFILES || "gd_lwxmeb2u1cniijd7t4",
 };
+
+/* ── Registos do mês ─────────────────────────────────────────────────────────── */
+export const BD_MONTHLY = Number(process.env.BRIGHTDATA_MONTHLY) || 5000;
+const month = () => new Date().toISOString().slice(0, 7);
+let usageCache: { at: number; used: number } = { at: 0, used: 0 };
+/** Registos já usados este mês (todas as marcas), guardado 2 minutos. */
+export async function bdUsed(): Promise<number> {
+  if (Date.now() - usageCache.at < 120_000) return usageCache.used;
+  const { data } = await admin().from("insights").select("data").eq("kind", "bdusage").like("id", `bdusage-${month()}-%`);
+  const used = (data ?? []).reduce((a, r) => a + (Number((r.data as { used?: number })?.used) || 0), 0);
+  usageCache = { at: Date.now(), used };
+  return used;
+}
+/** Registos que ainda sobram este mês. */
+export async function bdLeft(): Promise<number> { return brightdataReady ? Math.max(0, BD_MONTHLY - (await bdUsed())) : 0; }
+/** Soma os registos gastos por uma marca este mês. */
+export async function bdSpend(brandId: string, n: number) {
+  if (!n) return;
+  const sb = admin();
+  const id = `bdusage-${month()}-${brandId}`;
+  const { data } = await sb.from("insights").select("data").eq("id", id).maybeSingle();
+  const prev = Number((data?.data as { used?: number } | undefined)?.used) || 0;
+  await sb.from("insights").upsert({ id, brand_id: brandId, kind: "bdusage", data: { used: prev + n, month: month() }, sources: [], created_at: new Date().toISOString() });
+  usageCache = { at: Date.now(), used: usageCache.used + n };
+}
 const API = "https://api.brightdata.com/datasets/v3";
 
 type Item = Record<string, unknown>;
@@ -28,7 +59,17 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const rowsOf = (j: unknown): Item[] => (Array.isArray(j) ? (j as Item[]) : j && typeof j === "object" && Array.isArray((j as Item).data) ? ((j as Item).data as Item[]) : []).filter((x) => x && typeof x === "object" && !x.error && !x.error_code);
 
 /** Corre um conjunto de dados e devolve os registos (sem erros). */
+/** Registos devolvidos desde o arranque do pedido (para `bdSpend`). */
+let spentNow = 0;
+export const bdTake = () => { const n = spentNow; spentNow = 0; return n; };
+/** Para recolhas do Bright Data feitas fora deste ficheiro (Tendências, `trends-alt.ts`): somam ao mesmo contador. */
+export const bdCount = (n: number) => { spentNow += n; };
 async function scrape(dataset: string, input: Item[], extra = ""): Promise<Item[]> {
+  const rows = await scrapeRaw(dataset, input, extra);
+  spentNow += rows.length;
+  return rows;
+}
+async function scrapeRaw(dataset: string, input: Item[], extra = ""): Promise<Item[]> {
   if (!brightdataReady || !input.length) return [];
   const left = secondsLeft() - 15;
   if (left < 30) throw new OutOfTime();
@@ -112,4 +153,58 @@ export async function bdFacebook(urls: string[], perPage = 10): Promise<{ posts:
     });
   }
   return { posts, followers: [...followers].map(([url, followers]) => ({ url, followers })) };
+}
+
+const shortcode = (u: string) => u.replace(/[?#].*$/, "").replace(/\/$/, "").split("/").pop() ?? "";
+
+/** LinkedIn: publicações das páginas de empresa desde `sinceDays` dias, com os seguidores da página. `handle` = URL pedido. */
+export async function bdLinkedin(urls: string[], sinceDays = 14): Promise<{ posts: Post[]; followers: { url: string; followers: number }[] }> {
+  if (!urls.length) return { posts: [], followers: [] };
+  const start = new Date(Date.now() - sinceDays * 86400000).toISOString();
+  const items = await scrape(DS.liPosts, urls.map((url) => ({ url, start_date: start })), "&type=discover_new&discover_by=company_url");
+  const posts: Post[] = [];
+  const followers = new Map<string, number>();
+  for (const it of items) {
+    const input = s((it.input as Item | undefined)?.url) || s(it.use_url || it.user_url || it.company_url);
+    const f = n(it.user_followers);
+    if (input && f != null) followers.set(input, f);
+    const id = s(it.id || it.post_id) || shortcode(s(it.url));
+    if (!id) continue;
+    const imgs = Array.isArray(it.images) ? it.images : [];
+    const video = Boolean(it.videos && (!Array.isArray(it.videos) || it.videos.length)) || s(it.post_type).toLowerCase().includes("video");
+    const doc = s(it.post_type).toLowerCase().includes("document");
+    posts.push({
+      id: `li_${id}`, platform: "LinkedIn", handle: input, url: s(it.url), caption: s(it.post_text || it.title),
+      media_type: video ? "Vídeo" : doc || imgs.length > 1 ? "Carrossel" : imgs.length ? "Imagem" : "Publicação",
+      media_url: firstUrl(imgs) || s(it.video_thumbnail),
+      posted_at: s(it.date_posted), likes: n(it.num_likes), comments: n(it.num_comments), views: null, shares: n(it.num_shares ?? it.num_reposts),
+    });
+  }
+  return { posts, followers: [...followers].map(([url, followers]) => ({ url, followers })) };
+}
+
+/** X: um registo por perfil, com os seguidores e as publicações mais recentes que o perfil mostra. */
+export async function bdX(handles: string[]): Promise<{ profiles: { handle: string; followers: number | null }[]; posts: Post[] }> {
+  if (!handles.length) return { profiles: [], posts: [] };
+  const items = await scrape(DS.xProfiles, handles.map((h) => ({ url: `https://x.com/${h}` })));
+  const profiles: { handle: string; followers: number | null }[] = [];
+  const posts: Post[] = [];
+  for (const it of items) {
+    const handle = (s(it.id || it.user_name || it.username) || shortcode(s((it.input as Item | undefined)?.url || it.url))).replace(/^@/, "").toLowerCase();
+    if (!handle) continue;
+    profiles.push({ handle, followers: n(it.followers) });
+    for (const p of (Array.isArray(it.posts) ? it.posts : []) as Item[]) {
+      const id = s(p.post_id || p.id) || shortcode(s(p.post_url || p.url));
+      if (!id) continue;
+      const photos = Array.isArray(p.photos) ? p.photos : [];
+      const video = Array.isArray(p.videos) ? p.videos.length > 0 : Boolean(p.videos);
+      posts.push({
+        id: `x_${id}`, platform: "X", handle, url: s(p.post_url || p.url), caption: s(p.description || p.text),
+        media_type: video ? "Vídeo" : photos.length > 1 ? "Carrossel" : photos.length ? "Imagem" : "Publicação",
+        media_url: firstUrl(photos),
+        posted_at: s(p.date_posted), likes: n(p.likes), comments: n(p.replies), views: n(p.views), shares: n(p.reposts),
+      });
+    }
+  }
+  return { profiles, posts };
 }

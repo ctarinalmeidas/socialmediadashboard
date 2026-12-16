@@ -9,6 +9,7 @@ import { apifyCanSpend, apifyOut, apifyReady, instagramHashtagPosts, secondsLeft
 import { brandContext } from "./brand-context";
 import { keywordNets } from "./keyword-nets";
 import { bdIgHashtag, bdTiktokKeyword, bdTrendsReady, youtubeTrending } from "./trends-alt";
+import { bdSpend, bdTake } from "./brightdata";
 import { asTag } from "./keywords-shared";
 import { structured, aiReady } from "./claude-run";
 import { persistImage, needsCopy } from "./persist-media";
@@ -129,6 +130,7 @@ export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads 
     ).catch((e) => { errors.push(`Leitura: ${e instanceof Error ? e.message : "erro"}`); return { ideas: [] as RadarIdea[] }; }), (Math.min(secondsLeft(), 280) - 15) * 1000, { ideas: [] as RadarIdea[] });
     ideas = out.ideas.filter((i) => names.has(i.trend.toLowerCase())).slice(0, 6);
   }
+  if (brand.id) await bdSpend(brand.id, bdTake()).catch(() => undefined); // registos do Bright Data desta recolha
   return { country, fetched_at: new Date().toISOString(), tiktok: { hashtags: tk.hashtags, sounds: tk.sounds, creators: tk.creators, keyword: tkKw }, google: { now }, instagram: { tags: igTags }, networks: kn.nets, ideas, errors, paid_at: paid ? new Date().toISOString() : prev?.paid_at ?? prev?.fetched_at, bd_at: bdDue ? new Date().toISOString() : prev?.bd_at, youtube: { trending: ytNow.length ? ytNow : prev?.youtube?.trending ?? [] }, sources };
 }
 

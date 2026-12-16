@@ -8,7 +8,7 @@ import { isLive, postApi } from "@/lib/api-client";
 
 export interface SourcesState {
   apify: { ready: boolean; out: boolean; credit: { used: number; limit: number; left: number; share: number; resets: string } | null };
-  brightdata: { ready: boolean };
+  brightdata: { ready: boolean; left?: number | null; monthly?: number };
 }
 const KEY = "smd-sources";
 const usd = (v: number) => `${v.toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
@@ -27,11 +27,20 @@ export function useSources(): SourcesState | null {
 /** Frase com a fonte em uso. */
 export function sourcesLine(s: SourcesState): { text: string; warn: boolean } {
   const c = s.apify.credit;
-  const resets = c?.resets ? ` O crédito renova a ${day(c.resets)}.` : "";
-  if (!s.apify.ready) return { text: s.brightdata.ready ? "Fonte das redes: Bright Data (falta a chave do Apify)." : "Sem fonte das redes ligada: falta a chave do Apify.", warn: true };
-  if (s.apify.out) return { text: s.brightdata.ready ? `Apify sem crédito este mês: o Instagram e o Facebook vêm do Bright Data; o TikTok fica com a última recolha.${resets}` : `Apify sem crédito este mês: ficam os últimos dados recolhidos. Para continuar a recolher, falta ligar o Bright Data (grátis).${resets}`, warn: true };
-  if (c) return { text: `Fonte das redes: Apify, ${usd(c.left)} de ${usd(c.limit)} por gastar este mês.${c.share < 0.25 ? " Abaixo de 25%: os concorrentes atualizam-se à segunda-feira." : ""}${s.brightdata.ready ? " Reserva: Bright Data." : ""}`, warn: c.share < 0.25 };
-  return { text: `Fonte das redes: Apify${s.brightdata.ready ? ", com o Bright Data de reserva" : ""}.`, warn: false };
+  const resets = c?.resets ? ` O crédito do Apify renova a ${day(c.resets)}.` : "";
+  const bd = s.brightdata;
+  const num = (v: number) => v.toLocaleString("pt-PT");
+  const apifyPart = !s.apify.ready ? "o TikTok precisa da chave do Apify" : s.apify.out ? `o Apify está sem crédito, por isso o TikTok fica com a última recolha.${resets}` : c ? `o TikTok e a reserva vêm do Apify (${usd(c.left)} de ${usd(c.limit)} por gastar).` : "o TikTok e a reserva vêm do Apify.";
+  if (bd.ready) {
+    const left = bd.left ?? null, total = bd.monthly ?? 5000;
+    if (left !== null && left <= 0) return { text: `Bright Data: os ${num(total)} registos grátis do mês acabaram; Instagram e Facebook passam ao Apify e LinkedIn e X esperam pelo próximo mês. ${apifyPart[0].toUpperCase()}${apifyPart.slice(1)}`, warn: true };
+    const part = left !== null ? `, ${num(left)} de ${num(total)} registos por usar este mês` : "";
+    return { text: `Fonte das redes: Bright Data para Instagram, Facebook, LinkedIn e X${part}; ${apifyPart}`, warn: (left !== null && left < total * 0.15) || s.apify.out };
+  }
+  if (!s.apify.ready) return { text: "Sem fonte das redes ligada: faltam as chaves do Bright Data e do Apify.", warn: true };
+  if (s.apify.out) return { text: `Apify sem crédito este mês: ficam os últimos dados recolhidos. Para continuar a recolher, falta ligar o Bright Data (grátis).${resets}`, warn: true };
+  if (c) return { text: `Fonte das redes: Apify, ${usd(c.left)} de ${usd(c.limit)} por gastar este mês.${c.share < 0.25 ? " Abaixo de 25%: os concorrentes atualizam-se à segunda-feira." : ""} LinkedIn e X precisam do Bright Data.`, warn: c.share < 0.25 };
+  return { text: "Fonte das redes: Apify. LinkedIn e X precisam do Bright Data.", warn: false };
 }
 
 export function SourcesStatus() {

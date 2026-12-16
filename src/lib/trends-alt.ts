@@ -9,6 +9,7 @@ import "server-only";
  * - Reddit: conversas encontradas pela pesquisa gratuita do Exa (sem conta).
  * O que não responde fica vazio: nunca se inventa.
  */
+import { bdCount } from "./brightdata";
 import { OutOfTime, secondsLeft, type IgTagPost } from "./apify";
 import { exaSearch } from "./web-reach";
 import type { YtVideo } from "./radar-shared";
@@ -25,6 +26,11 @@ const first = (v: unknown): string => (Array.isArray(v) ? s(typeof v[0] === "obj
 
 /** Descoberta no Bright Data (type=discover_new), com limite de registos por entrada para não gastar a quota do mês. */
 async function discover(dataset: string, by: string, input: Item[], limit: number, maxSecs = 150): Promise<Item[]> {
+  const out = await discoverRaw(dataset, by, input, limit, maxSecs);
+  bdCount(out.length); // conta nos 5000 registos do mês (`bdSpend` no fim da recolha)
+  return out;
+}
+async function discoverRaw(dataset: string, by: string, input: Item[], limit: number, maxSecs = 150): Promise<Item[]> {
   if (!bdTrendsReady || !input.length) return [];
   const left = secondsLeft() - 15;
   if (left < 30) throw new OutOfTime();
