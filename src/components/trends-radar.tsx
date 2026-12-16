@@ -11,7 +11,7 @@ import { useStore } from "@/lib/store";
 import { uid } from "@/lib/format";
 import { isLive } from "@/lib/api-client";
 import { useRadar } from "@/lib/use-radar";
-import { tagInteractions, type KwNet, type RadarIdea, type RadarData } from "@/lib/radar-shared";
+import { tagInteractions, type KwNet, type RadarIdea, type RadarData, type YtVideo } from "@/lib/radar-shared";
 import type { Brand } from "@/lib/types";
 import { PlatformIcon } from "./platform-icon";
 import { Media, Seg } from "./ui";
@@ -100,7 +100,11 @@ function KeywordNets({ nets, country }: { nets: KwNet[]; country: string }) {
         : <b>Nenhum anúncio ativo em {country} com “{n.k}”</b>
     ) : none },
     { net: "Pinterest", body: n.pinterest.length ? <div className="kn-chips">{n.pinterest.map((q) => <span key={q} className="chip">{q}</span>)}</div> : none },
-    { net: "YouTube", body: n.youtube.length ? <div className="kn-chips">{n.youtube.map((q) => <span key={q} className="chip">{q}</span>)}</div> : none },
+    { net: "YouTube", body: n.youtube.length || n.ytVideos?.length ? (
+      <>{n.ytVideos?.length ? <ol className="kn-list">{n.ytVideos.slice(0, 3).map((v) => <li key={v.url}><a href={v.url} target="_blank" rel="noreferrer">{v.title}</a> <span className="tiny muted">{v.channel}{v.views != null ? ` · ${fmt(v.views)} visualizações` : ""}</span></li>)}</ol> : null}
+        {n.youtube.length ? <div className="kn-chips">{n.youtube.map((q) => <span key={q} className="chip">{q}</span>)}</div> : null}</>
+    ) : none },
+    { net: "Reddit", body: n.reddit?.length ? <ol className="kn-list">{n.reddit.map((r) => <li key={r.url}><a href={r.url} target="_blank" rel="noreferrer">{r.title}</a></li>)}</ol> : none },
   ];
   return (
     <section className="ov-panel" aria-labelledby="rd-kn">
@@ -117,7 +121,25 @@ function KeywordNets({ nets, country }: { nets: KwNet[]; country: string }) {
           </div>
         ))}
       </div>
-      <p className="tiny faint" style={{ margin: 0 }}>Pinterest e YouTube mostram as pesquisas sugeridas por cada rede para a palavra-chave.</p>
+      <p className="tiny faint" style={{ margin: 0 }}>Pinterest e YouTube mostram as pesquisas sugeridas por cada rede; o YouTube mostra também os vídeos mais vistos dos últimos 30 dias no país; o Reddit mostra conversas com a palavra.</p>
+    </section>
+  );
+}
+
+/** Vídeos em alta no YouTube no país (YouTube Data API, grátis). */
+function YoutubeNow({ list, country }: { list: YtVideo[]; country: string }) {
+  return (
+    <section className="ov-panel" aria-labelledby="rd-yt">
+      <div className="ov-h"><h2 id="rd-yt"><PlatformIcon name="YouTube" size={14} /> YouTube</h2><span className="ov-meta">em alta em {country} hoje</span></div>
+      <ol className="rd-list">{list.slice(0, 8).map((v, k) => (
+        <li key={v.url}>
+          <span className="rd-rank">{k + 1}</span>
+          <Media url={v.thumb || undefined} seed={v.url} className="rd-cover" />
+          <span className="rd-two"><a href={v.url} target="_blank" rel="noreferrer" className="rd-name">{v.title}</a><span className="tiny muted">{v.channel}</span></span>
+          <span className="spacer" />
+          <span className="rd-num">{v.views != null ? `${fmt(v.views)} visualizações` : ""}</span>
+        </li>
+      ))}</ol>
     </section>
   );
 }
@@ -131,6 +153,9 @@ export function RadarPage({ brand }: { brand: Brand }) {
   const save = useSaveIdea(brand);
   const country = COUNTRY[data?.country ?? (brand.country || "PT").toUpperCase()] ?? (brand.country || "PT");
   const formal = data?.tiktok.hashtags.some((h) => h.formal);
+  // Sem hashtags do país (por exemplo sem crédito do Apify), abre nas palavras-chave.
+  const noApify = data?.errors.some((e) => /crédito|APIFY_TOKEN/i.test(e)) || data?.sources?.some((x) => /sem crédito/i.test(x)) ? " Só o Apify dá esta lista e está sem crédito; não há fonte gratuita para ela." : "";
+  const tkTab = tk === "hashtag" && !data?.tiktok.hashtags.length && data?.tiktok.keyword?.length ? "palavras" : tk;
   const tag = data?.instagram.tags.find((t) => t.tag === tagSel) ?? data?.instagram.tags[0];
   const rising = useMemo(() => (trends?.trends ?? []).flatMap((t) => t.rising.slice(0, 4).map((r) => ({ ...r, term: t.term }))).slice(0, 8), [trends]);
 
@@ -153,12 +178,14 @@ export function RadarPage({ brand }: { brand: Brand }) {
 
           {data.networks?.length ? <KeywordNets nets={data.networks} country={country} /> : null}
 
+          {data.youtube?.trending.length ? <YoutubeNow list={data.youtube.trending} country={country} /> : null}
+
           <div className="rd-grid">
             <section className="ov-panel" aria-labelledby="rd-tt">
               <div className="ov-h"><h2 id="rd-tt"><PlatformIcon name="TikTok" size={14} /> TikTok</h2><span className="ov-meta">{country}, últimos 7 dias</span><span className="spacer" />
-                <Seg value={tk} onChange={setTk} options={[...(data.tiktok.keyword?.length ? [{ v: "palavras" as const, label: "Palavras-chave" }] : []), { v: "hashtag" as const, label: "Hashtags" }, { v: "som" as const, label: "Sons" }, { v: "criador" as const, label: "Criadores" }]} />
+                <Seg value={tkTab} onChange={setTk} options={[...(data.tiktok.keyword?.length ? [{ v: "palavras" as const, label: "Palavras-chave" }] : []), { v: "hashtag" as const, label: "Hashtags" }, { v: "som" as const, label: "Sons" }, { v: "criador" as const, label: "Criadores" }]} />
               </div>
-              {tk === "palavras" && data.tiktok.keyword?.length ? (() => {
+              {tkTab === "palavras" && data.tiktok.keyword?.length ? (() => {
                 const cur = data.tiktok.keyword.find((x) => x.tag === kwTag) ?? data.tiktok.keyword[0];
                 return (
                   <>
@@ -178,7 +205,7 @@ export function RadarPage({ brand }: { brand: Brand }) {
                   </>
                 );
               })() : null}
-              {tk === "hashtag" && (
+              {tkTab === "hashtag" && (
                 data.tiktok.hashtags.length ? (
                   <>
                     <ol className="rd-list">{data.tiktok.hashtags.slice(0, 12).map((h, k) => (
@@ -193,9 +220,9 @@ export function RadarPage({ brand }: { brand: Brand }) {
                     ))}</ol>
                     {!formal && <p className="tiny muted" style={{ margin: 0 }}>O TikTok Creative Center não tem lista para {country}: estas hashtags vêm do TikTok Explore visto a partir de {country}.</p>}
                   </>
-                ) : <p className="tiny faint">Sem hashtags nesta recolha.</p>
+                ) : <p className="tiny faint">Sem dados de hashtags nesta recolha.{noApify}</p>
               )}
-              {tk === "som" && (
+              {tkTab === "som" && (
                 data.tiktok.sounds.length ? (
                   <ol className="rd-list">{data.tiktok.sounds.slice(0, 12).map((x, k) => (
                     <li key={`${x.name}-${k}`}>
@@ -206,9 +233,9 @@ export function RadarPage({ brand }: { brand: Brand }) {
                       {x.commercial && <span className="rd-stage up">Uso comercial</span>}
                     </li>
                   ))}</ol>
-                ) : <p className="tiny faint">Sem sons nesta recolha.</p>
+                ) : <p className="tiny faint">Sem dados de sons nesta recolha.{noApify}</p>
               )}
-              {tk === "criador" && (
+              {tkTab === "criador" && (
                 data.tiktok.creators.length ? (
                   <ol className="rd-list">{data.tiktok.creators.slice(0, 12).map((c, k) => (
                     <li key={c.handle}>
@@ -219,7 +246,7 @@ export function RadarPage({ brand }: { brand: Brand }) {
                       <span className="rd-num">{c.followers != null ? `${fmt(c.followers)} seguidores` : ""}</span>
                     </li>
                   ))}</ol>
-                ) : <p className="tiny faint">Sem criadores nesta recolha.</p>
+                ) : <p className="tiny faint">Sem dados de criadores nesta recolha.{noApify}</p>
               )}
             </section>
 

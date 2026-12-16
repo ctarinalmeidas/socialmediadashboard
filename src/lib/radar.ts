@@ -8,6 +8,8 @@ import "server-only";
 import { apifyCanSpend, apifyOut, apifyReady, instagramHashtagPosts, secondsLeft, tiktokRadar, tiktokTagVideos, type IgTagPost } from "./apify";
 import { brandContext } from "./brand-context";
 import { keywordNets } from "./keyword-nets";
+import { bdIgHashtag, bdTiktokKeyword, bdTrendsReady, youtubeTrending } from "./trends-alt";
+import { asTag } from "./keywords-shared";
 import { structured, aiReady } from "./claude-run";
 import { persistImage, needsCopy } from "./persist-media";
 import { summariseTag, type GoogleNow, type RadarData, type RadarIdea } from "./radar-shared";
@@ -76,22 +78,30 @@ export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads 
   const paid = await radarPaidToday(prev);
   const sources: string[] = ["Google em alta"];
   if (paid) sources.push("Apify (TikTok, Instagram, anúncios)");
+  // Sem Apify hoje: o Bright Data refaz o TikTok por palavra-chave, as hashtags do Instagram e os anúncios uma vez por semana.
+  const bdDue = !paid && bdTrendsReady && (!prev?.bd_at || Date.now() - Date.parse(prev.bd_at) > 6.5 * 86400000);
+  if (bdDue) sources.push("Bright Data (TikTok, Instagram, anúncios)");
   else if (prev) sources.push(apifyOut() ? "TikTok e Instagram da última recolha (Apify sem crédito)" : "TikTok e Instagram da última recolha");
+  const kwPairs = (keywords.length ? keywords : kwTags).map((k) => ({ k, tag: asTag(k) }));
   // Cada fonte tem o seu limite de tempo: uma fonte lenta nunca deita abaixo a página inteira.
   const cap = Math.max(20_000, (Math.min(secondsLeft(), 280) - 80) * 1000);
   type KwVideos = NonNullable<RadarData["tiktok"]["keyword"]>;
-  const [tk, now, ig, tkKw] = await Promise.all([
+  const [tk, now, ig, tkKw, ytNow] = await Promise.all([
     !paid && prev ? Promise.resolve({ hashtags: prev.tiktok.hashtags, sounds: prev.tiktok.sounds, creators: prev.tiktok.creators, errors: [] as string[] }) :
     paid ? timed(tiktokRadar(country), cap, { hashtags: [], sounds: [], creators: [], errors: ["TikTok: sem resposta a tempo, fica para a próxima recolha."] }) : Promise.resolve({ hashtags: [], sounds: [], creators: [], errors: [apifyReady ? "TikTok: sem crédito do Apify, fica para quando houver." : "Sem APIFY_TOKEN: TikTok por recolher."] }),
     googleNow(country).catch((e) => { errors.push(`Google em alta: ${e instanceof Error ? e.message : "erro"}`); return [] as GoogleNow[]; }),
+    bdDue && tags.length ? timed(bdIgHashtag(tags).then((r) => (Object.keys(r).length ? r : null)).catch((e) => { errors.push(`Instagram (Bright Data): ${e instanceof Error ? e.message : "erro"}`); return null; }), cap, null) :
     !paid && prev ? Promise.resolve(null) :
     paid && tags.length ? timed(instagramHashtagPosts(tags).catch((e) => { errors.push(`Instagram: ${e instanceof Error ? e.message : "erro"}`); return {} as Record<string, IgTagPost[]>; }), cap, {} as Record<string, IgTagPost[]>) : Promise.resolve({} as Record<string, IgTagPost[]>),
+    bdDue && kwPairs.length ? timed(bdTiktokKeyword(kwPairs, country).then((r) => (r.length ? r : prev?.tiktok.keyword ?? [])).catch((e) => { errors.push(`TikTok (Bright Data): ${e instanceof Error ? e.message : "erro"}`); return prev?.tiktok.keyword ?? [] as KwVideos; }), cap, prev?.tiktok.keyword ?? [] as KwVideos) :
     !paid && prev ? Promise.resolve(prev.tiktok.keyword ?? [] as KwVideos) :
     paid && kwTags.length ? timed(tiktokTagVideos(kwTags).catch((e) => { errors.push(`TikTok por palavra-chave: ${e instanceof Error ? e.message : "erro"}`); return [] as KwVideos; }), cap, [] as KwVideos) : Promise.resolve([] as KwVideos),
+    youtubeTrending(country).catch(() => []),
   ]);
+  if (ytNow.length) sources.push("YouTube em alta");
   errors.push(...tk.errors);
   // Palavras-chave da marca em cada rede (Instagram, TikTok, Facebook, Pinterest, YouTube).
-  const kn = keywords.length && secondsLeft() > 60 ? await keywordNets(keywords, country, Math.max(20_000, (Math.min(secondsLeft(), 280) - 60) * 1000), tkKw, { paid, prev: prev?.networks ?? [] }).catch(() => ({ nets: [], errors: [] })) : { nets: [], errors: [] };
+  const kn = keywords.length && secondsLeft() > 60 ? await keywordNets(keywords, country, Math.max(20_000, (Math.min(secondsLeft(), 280) - 60) * 1000), tkKw, { paid, bdAds: bdDue, prev: prev?.networks ?? [] }).catch(() => ({ nets: [], errors: [] })) : { nets: [], errors: [] };
   errors.push(...kn.errors);
   const igTags = ig === null ? (prev?.instagram.tags ?? []) : Object.entries(ig).map(([t, posts]) => summariseTag(t, posts)).filter((t) => t.posts.length);
   if (ig !== null && brand.id && secondsLeft() > 40) await keepImages(brand.id, igTags).catch(() => undefined);
@@ -119,7 +129,7 @@ export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads 
     ).catch((e) => { errors.push(`Leitura: ${e instanceof Error ? e.message : "erro"}`); return { ideas: [] as RadarIdea[] }; }), (Math.min(secondsLeft(), 280) - 15) * 1000, { ideas: [] as RadarIdea[] });
     ideas = out.ideas.filter((i) => names.has(i.trend.toLowerCase())).slice(0, 6);
   }
-  return { country, fetched_at: new Date().toISOString(), tiktok: { hashtags: tk.hashtags, sounds: tk.sounds, creators: tk.creators, keyword: tkKw }, google: { now }, instagram: { tags: igTags }, networks: kn.nets, ideas, errors, paid_at: paid ? new Date().toISOString() : prev?.paid_at ?? prev?.fetched_at, sources };
+  return { country, fetched_at: new Date().toISOString(), tiktok: { hashtags: tk.hashtags, sounds: tk.sounds, creators: tk.creators, keyword: tkKw }, google: { now }, instagram: { tags: igTags }, networks: kn.nets, ideas, errors, paid_at: paid ? new Date().toISOString() : prev?.paid_at ?? prev?.fetched_at, bd_at: bdDue ? new Date().toISOString() : prev?.bd_at, youtube: { trending: ytNow.length ? ytNow : prev?.youtube?.trending ?? [] }, sources };
 }
 
 /** Recolha no servidor (cron da manhã): lê as hashtags, os anúncios e as pesquisas a subir já guardados e grava insights kind = 'radar'. */
