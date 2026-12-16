@@ -16,6 +16,7 @@ import type { Brand } from "@/lib/types";
 import { PlatformIcon } from "./platform-icon";
 import { Media, Seg } from "./ui";
 import { Trends } from "./estrategia/trends";
+import { BrandKeywords } from "./brand-keywords";
 
 const fmt = (v: number | null | undefined) => {
   if (v == null) return "";
@@ -72,7 +73,8 @@ function Status({ busy, err, data }: { busy: boolean; err: string; data?: RadarD
 export function RadarPage({ brand }: { brand: Brand }) {
   const { upsert } = useStore();
   const { data, ads, trends, busy, err } = useRadar(brand);
-  const [tk, setTk] = useState<"hashtag" | "som" | "criador">("hashtag");
+  const [tk, setTk] = useState<"palavras" | "hashtag" | "som" | "criador">("hashtag");
+  const [kwTag, setKwTag] = useState("");
   const [tagSel, setTagSel] = useState("");
   const save = useSaveIdea(brand);
   const country = COUNTRY[data?.country ?? (brand.country || "PT").toUpperCase()] ?? (brand.country || "PT");
@@ -84,6 +86,7 @@ export function RadarPage({ brand }: { brand: Brand }) {
     <div className="rd">
       {/* Google Trends: interesse ao longo de 12 meses da marca e dos termos do setor em Portugal, regiões, mais pesquisadas e a subir;
           sugestões do Google e do YouTube. Fica no topo porque não depende da recolha semanal das redes. */}
+      <BrandKeywords brand={brand} compact />
       <Trends brand={brand} save={(b) => upsert("brands", b)} />
       <Status busy={busy} err={err} data={data} />
 
@@ -99,8 +102,28 @@ export function RadarPage({ brand }: { brand: Brand }) {
           <div className="rd-grid">
             <section className="ov-panel" aria-labelledby="rd-tt">
               <div className="ov-h"><h2 id="rd-tt"><PlatformIcon name="TikTok" size={14} /> TikTok</h2><span className="ov-meta">{country}, últimos 7 dias</span><span className="spacer" />
-                <Seg value={tk} onChange={setTk} options={[{ v: "hashtag" as const, label: "Hashtags" }, { v: "som" as const, label: "Sons" }, { v: "criador" as const, label: "Criadores" }]} />
+                <Seg value={tk} onChange={setTk} options={[...(data.tiktok.keyword?.length ? [{ v: "palavras" as const, label: "Palavras-chave" }] : []), { v: "hashtag" as const, label: "Hashtags" }, { v: "som" as const, label: "Sons" }, { v: "criador" as const, label: "Criadores" }]} />
               </div>
+              {tk === "palavras" && data.tiktok.keyword?.length ? (() => {
+                const cur = data.tiktok.keyword.find((x) => x.tag === kwTag) ?? data.tiktok.keyword[0];
+                return (
+                  <>
+                    <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                      {data.tiktok.keyword.map((x) => <button key={x.tag} className={`chip${x.tag === cur.tag ? " t-peach" : ""}`} aria-pressed={x.tag === cur.tag} onClick={() => setKwTag(x.tag)}>#{x.tag}</button>)}
+                    </div>
+                    <ol className="rd-list">{cur.videos.map((v, k) => (
+                      <li key={v.url}>
+                        <span className="rd-rank">{k + 1}</span>
+                        <Media url={v.cover || undefined} seed={v.url} className="rd-cover" />
+                        <span className="rd-two"><a href={v.url} target="_blank" rel="noreferrer" className="rd-name">{v.caption.split("\n")[0].slice(0, 80) || `@${v.author}`}</a><span className="tiny muted">@{v.author}{v.date ? ` · ${day(v.date)}` : ""}</span></span>
+                        <span className="spacer" />
+                        <span className="rd-num">{v.views != null ? `${fmt(v.views)} visualizações` : ""}</span>
+                      </li>
+                    ))}</ol>
+                    <p className="tiny muted" style={{ margin: 0 }}>Vídeos com mais visualizações nas hashtags das palavras-chave da marca, de qualquer país.</p>
+                  </>
+                );
+              })() : null}
               {tk === "hashtag" && (
                 data.tiktok.hashtags.length ? (
                   <>

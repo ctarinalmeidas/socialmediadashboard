@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { stratOf } from "@/lib/strategy";
 import { useRouter } from "next/navigation";
 import { FileText, Lightbulb, Plus, TrendingUp, X } from "lucide-react";
 import { useStore } from "@/lib/store";
@@ -40,16 +41,17 @@ export function Trends({ brand }: StepProps) {
     } catch (e) { setErr(e instanceof Error ? e.message : "Não foi possível ler as tendências."); }
     finally { setBusy(false); }
   };
-  // Sozinho: quando ainda não há dados ou têm mais de uma semana (uma vez por sessão).
-  // Também quando os termos ainda não incluem a marca (recolhas antigas): o gráfico mostra a marca ao lado do setor.
-  const stale = !saved || Date.now() - new Date(saved.created_at).getTime() > 7 * 86400000 || !(data?.terms ?? []).some((t) => t.toLowerCase() === brand.name.toLowerCase());
+  // Sozinho: quando ainda não há dados, têm mais de uma semana ou as palavras-chave da marca mudaram (uma vez por sessão).
+  // Os termos vêm do núcleo das palavras-chave (o nome da marca não é palavra-chave).
+  const kwAt = stratOf(brand).keywords?.at ?? "";
+  const stale = !saved || Date.now() - new Date(saved.created_at).getTime() > 7 * 86400000 || (!!kwAt && kwAt > saved.created_at);
   useEffect(() => {
-    const flag = `smd-trends-${brand.id}`;
+    const flag = `smd-trends-${brand.id}-${kwAt}`;
     if (!stale || !isLive || busy || sessionStorage.getItem(flag)) return;
     sessionStorage.setItem(flag, "1");
-    void fetchTrends(data?.terms?.some((t) => t.toLowerCase() === brand.name.toLowerCase()) ? data.terms : undefined);
+    void fetchTrends(undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stale, brand.id]);
+  }, [stale, brand.id, kwAt]);
 
   const addTerm = (e: React.FormEvent) => {
     e.preventDefault();

@@ -3,6 +3,7 @@
  * Guardado em insights com kind = 'radar' e refeito todas as semanas.
  */
 import type { TkCreator, TkHashtag, TkSound, IgTagPost } from "./apify";
+import { activeKw, asTag } from "./keywords-shared";
 import type { CompetitorPost } from "./types";
 
 export type { TkCreator, TkHashtag, TkSound, IgTagPost };
@@ -13,7 +14,9 @@ export interface RadarIdea { source: "TikTok" | "Google" | "Instagram" | "Anúnc
 export interface RadarData {
   country: string;
   fetched_at: string;
-  tiktok: { hashtags: TkHashtag[]; sounds: TkSound[]; creators: TkCreator[] };
+  tiktok: { hashtags: TkHashtag[]; sounds: TkSound[]; creators: TkCreator[];
+    /** Vídeos de topo das hashtags das palavras-chave da marca (#enchidos, #fumeiro). */
+    keyword?: { tag: string; videos: { url: string; caption: string; author: string; cover: string; views: number | null; likes: number | null; date: string }[] }[] };
   google: { now: GoogleNow[] };
   instagram: { tags: IgTag[] };
   /** Ideias só para tendências que tocam a marca; cada uma cita a tendência tal como foi recolhida. */
@@ -51,4 +54,12 @@ export function newAds<A extends { started: string; pageName: string; account: s
   const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
   const own = brandName.toLowerCase();
   return ads.filter((a) => a.started >= since && a.account.toLowerCase() !== own && a.pageName.toLowerCase() !== own);
+}
+
+/** Hashtags da recolha: primeiro as palavras-chave da marca (núcleo e nicho), depois as mais usadas nas publicações, sem o nome da marca. */
+export function radarTagsFor(brand: { name: string; strat?: unknown }, posts: Pick<CompetitorPost, "caption" | "posted_at">[], fallbackTerms: string[] = []): { tags: string[]; kwTags: string[] } {
+  const kwTags = [...new Set(activeKw(brand as never, ["nucleo", "nicho"]).map(asTag).filter((t) => t.length >= 4 && t.length <= 28))].slice(0, 6);
+  const own = asTag(brand.name);
+  const fromPosts = radarTags(posts, kwTags.length ? [] : fallbackTerms, 8).filter((t) => t !== own && !t.includes(own));
+  return { tags: [...new Set([...kwTags.slice(0, 4), ...fromPosts])].slice(0, 6), kwTags: kwTags.slice(0, 3) };
 }

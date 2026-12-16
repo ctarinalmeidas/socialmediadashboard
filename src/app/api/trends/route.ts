@@ -5,6 +5,7 @@ import { brandContext } from "@/lib/brand-context";
 import { apiError, structured, aiReady } from "@/lib/claude-run";
 import { apifyReady, googleSearch, googleTrends, type TrendTerm } from "@/lib/apify";
 import type { Brand } from "@/lib/types";
+import { activeKw } from "@/lib/keywords-shared";
 
 export const maxDuration = 300;
 
@@ -63,8 +64,11 @@ async function handlePOST(req: Request) {
   const errors: string[] = [];
   try {
     let terms = (body.terms ?? []).map((t) => t.trim()).filter(Boolean).slice(0, 5);
+    // Palavras-chave da marca (núcleo, depois nicho): base do Google Trends, das perguntas e do YouTube. O nome da marca não entra.
+    const core = activeKw(brand as Brand, ["nucleo"]), niche = activeKw(brand as Brand, ["nicho"]);
+    if (!terms.length && core.length) terms = core.slice(0, 5);
     if (!terms.length) {
-      // O nome da marca entra sempre (pesquisas relacionadas com a marca) e mais 4 termos do setor e dos produtos.
+      // Sem palavras-chave: o nome da marca e mais 4 termos (pesquisas relacionadas com a marca) e mais 4 termos do setor e dos produtos.
       const pick = aiReady() ? await timed(structured<{ terms: string[] }>(
         `${brandContext(brand)}\n\nEscolhe 4 termos de pesquisa curtos (1 a 3 palavras, sem o nome da marca) que as pessoas em ${cc.toUpperCase()} escrevem no Google sobre os produtos ou temas desta marca. Prefere termos com volume (genéricos do setor e dos produtos principais), em português de Portugal.`,
         { type: "object", additionalProperties: false, required: ["terms"], properties: { terms: { type: "array", items: { type: "string" } } } },
@@ -74,12 +78,13 @@ async function handlePOST(req: Request) {
       if (!pick) errors.push("Termos escolhidos a partir da ficha da marca (o modelo não respondeu).");
     }
     const gen = terms.filter((t) => t.toLowerCase() !== brand.name!.toLowerCase());
-    const ask = (gen.length ? gen : terms).slice(0, 3);
+    const ask = [...new Set([...(core.length ? core : gen.length ? gen : terms)])].slice(0, 4);
+    const yt = core.length ? [...core.slice(0, 4), ...niche.slice(0, 2)] : terms.slice(0, 4);
     const [trends, serps, wheels, youtube] = await Promise.all([
       timed(googleTrends(terms, cc.toUpperCase()).catch((e) => { errors.push(`Google Trends: ${e instanceof Error ? e.message : "erro"}`); return [] as TrendTerm[]; }), 200_000, [] as TrendTerm[]),
       body.ideas === false ? Promise.resolve([]) : timed(googleSearch(ask, cc.toUpperCase()).catch((e) => { errors.push(`Pesquisa Google: ${e instanceof Error ? e.message : "erro"}`); return []; }), 150_000, []),
       Promise.all(ask.map((t) => wheel(t, cc))),
-      Promise.all(terms.slice(0, 4).map(async (t) => ({ term: t, items: await suggestYt(t, cc) }))),
+      Promise.all(yt.map(async (t) => ({ term: t, items: await suggestYt(t, cc) }))),
     ]);
     const asked = serps.flatMap((x) => x.questions).filter((q, i, a) => a.findIndex((y) => y.question === q.question) === i).slice(0, 16);
     const related = [...new Set(serps.flatMap((x) => x.related))].slice(0, 20);
