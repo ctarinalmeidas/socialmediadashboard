@@ -6,6 +6,7 @@ import type { Brand, Competitor, CompetitorPost } from "./types";
 import { persistPostMedia } from "./persist-media";
 import { resolveBare } from "./rivals-review";
 import { secondsLeft } from "./apify";
+import { bdFacebook, bdInstagram, brightdataReady } from "./brightdata";
 
 /** Garante que a própria marca tem uma conta acompanhada (kind = "marca"), a partir dos links da ficha. */
 export async function ensureSelf(brand: Brand): Promise<Competitor | null> {
@@ -94,6 +95,29 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
       if (c) rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now });
     }
   } else errors.push(fb.reason instanceof Error ? fb.reason.message : "Facebook falhou");
+
+  // Terceira fonte: o Bright Data recolhe as contas que o Apify não trouxe (falha, conta não devolvida ou sem publicações).
+  if (brightdataReady && secondsLeft() > 75) {
+    const gotIg = new Set(rows.filter((r) => r.platform === "Instagram").map((r) => r.handle));
+    const missIg = [...byIg.keys()].filter((h) => !gotIg.has(h)).slice(0, 8);
+    const gotFb = new Set(rows.filter((r) => r.platform === "Facebook").map((r) => r.competitor_id));
+    const missFb = fbList.filter((c) => !gotFb.has(c.id)).slice(0, 6);
+    const [bi, bf] = await Promise.allSettled([bdInstagram(missIg, opts.deep ? 30 : 12), bdFacebook(missFb.map(fbSend), opts.deep ? 20 : 8)]);
+    if (bi.status === "fulfilled") {
+      for (const pr of bi.value.profiles) { const c = byIg.get(pr.handle); if (c) up(c.id, { followers: pr.followers, media_count: pr.posts }); }
+      for (const p of bi.value.posts) { const c = byIg.get(p.handle); if (c) rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now }); }
+      if (bi.value.posts.length || bi.value.profiles.length) errors.splice(0, errors.length, ...errors.filter((e) => !/instagram/i.test(e)));
+    } else if (missIg.length) errors.push(bi.reason instanceof Error ? bi.reason.message : "Bright Data (Instagram) falhou");
+    if (bf.status === "fulfilled") {
+      for (const p of bf.value.posts) {
+        const i = missFb.findIndex((c) => fbKey(fbSend(c)) === fbKey(p.handle));
+        const c = i >= 0 ? missFb[i] : missFb.length === 1 ? missFb[0] : undefined;
+        if (c) rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now });
+      }
+      for (const f of bf.value.followers) { const c = missFb.find((x) => fbKey(fbSend(x)) === fbKey(f.url)); if (c && !fbFollowers.has(c.id)) fbFollowers.set(c.id, f.followers); }
+      if (bf.value.posts.length) errors.splice(0, errors.length, ...errors.filter((e) => !/facebook/i.test(e)));
+    } else if (missFb.length) errors.push(bf.reason instanceof Error ? bf.reason.message : "Bright Data (Facebook) falhou");
+  }
 
   // A mesma publicação pode vir do perfil e do histórico: fica a versão com mais dados.
   const uniq = new Map<string, CompetitorPost>();
