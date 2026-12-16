@@ -11,6 +11,15 @@ export type { TkCreator, TkHashtag, TkSound, IgTagPost };
 export interface GoogleNow { title: string; traffic: string; started: string; news: { title: string; url: string; source: string }[] }
 export interface IgTag { tag: string; posts: IgTagPost[]; median: number | null; related: { tag: string; n: number }[] }
 export interface RadarIdea { source: "TikTok" | "Google" | "Instagram" | "Anúncios"; trend: string; why: string; idea: string; format: string }
+/** Uma palavra-chave da marca em cada rede (só o que foi recolhido). */
+export interface KwNet {
+  k: string; tag: string;
+  instagram?: { posts: number | null; related: string[]; url: string };
+  tiktok?: { videos: number; topViews: number | null; url: string };
+  facebook?: { ads: number; capped: boolean; pages: string[]; url: string };
+  pinterest: string[]; youtube: string[];
+}
+
 export interface RadarData {
   country: string;
   fetched_at: string;
@@ -19,6 +28,8 @@ export interface RadarData {
     keyword?: { tag: string; videos: { url: string; caption: string; author: string; cover: string; views: number | null; likes: number | null; date: string }[] }[] };
   google: { now: GoogleNow[] };
   instagram: { tags: IgTag[] };
+  /** Palavras-chave da marca em cada rede. */
+  networks?: KwNet[];
   /** Ideias só para tendências que tocam a marca; cada uma cita a tendência tal como foi recolhida. */
   ideas: RadarIdea[];
   errors: string[];

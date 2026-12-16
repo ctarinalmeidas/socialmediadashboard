@@ -7,10 +7,12 @@ import "server-only";
  */
 import { apifyReady, instagramHashtagPosts, secondsLeft, tiktokRadar, tiktokTagVideos, type IgTagPost } from "./apify";
 import { brandContext } from "./brand-context";
+import { keywordNets } from "./keyword-nets";
 import { structured, aiReady } from "./claude-run";
 import { persistImage, needsCopy } from "./persist-media";
 import { summariseTag, type GoogleNow, type RadarData, type RadarIdea } from "./radar-shared";
 import type { Brand } from "./types";
+import { activeKw } from "./keywords-shared";
 
 const tag = (xml: string, name: string) => (xml.match(new RegExp(`<${name}>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${name}>`)) ?? [])[1]?.trim() ?? "";
 const unescape = (t: string) => t.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
@@ -35,7 +37,7 @@ async function timed<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   return out;
 }
 
-export interface RadarInput { brand: Partial<Brand>; tags: string[]; kwTags?: string[]; ads?: { pageName: string; body: string; started: string }[]; rising?: string[] }
+export interface RadarInput { brand: Partial<Brand>; tags: string[]; kwTags?: string[]; keywords?: string[]; ads?: { pageName: string; body: string; started: string }[]; rising?: string[] }
 
 async function keepImages(brandId: string, tags: { tag: string; posts: IgTagPost[] }[]) {
   const jobs: Promise<void>[] = [];
@@ -47,7 +49,7 @@ async function keepImages(brandId: string, tags: { tag: string; posts: IgTagPost
   await Promise.all(jobs);
 }
 
-export async function buildRadar({ brand, tags, kwTags = [], ads = [], rising = [] }: RadarInput): Promise<RadarData> {
+export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads = [], rising = [] }: RadarInput): Promise<RadarData> {
   const country = (brand.country || "PT").toUpperCase();
   const errors: string[] = [];
   // Cada fonte tem o seu limite de tempo: uma fonte lenta nunca deita abaixo a página inteira.
@@ -60,6 +62,9 @@ export async function buildRadar({ brand, tags, kwTags = [], ads = [], rising = 
     apifyReady && kwTags.length ? timed(tiktokTagVideos(kwTags).catch((e) => { errors.push(`TikTok por palavra-chave: ${e instanceof Error ? e.message : "erro"}`); return [] as KwVideos; }), cap, [] as KwVideos) : Promise.resolve([] as KwVideos),
   ]);
   errors.push(...tk.errors);
+  // Palavras-chave da marca em cada rede (Instagram, TikTok, Facebook, Pinterest, YouTube).
+  const kn = keywords.length && secondsLeft() > 60 ? await keywordNets(keywords, country, Math.max(20_000, (Math.min(secondsLeft(), 280) - 60) * 1000), tkKw).catch(() => ({ nets: [], errors: [] })) : { nets: [], errors: [] };
+  errors.push(...kn.errors);
   const igTags = Object.entries(ig).map(([t, posts]) => summariseTag(t, posts)).filter((t) => t.posts.length);
   if (brand.id && secondsLeft() > 40) await keepImages(brand.id, igTags).catch(() => undefined);
 
@@ -85,7 +90,7 @@ export async function buildRadar({ brand, tags, kwTags = [], ads = [], rising = 
     ).catch((e) => { errors.push(`Leitura: ${e instanceof Error ? e.message : "erro"}`); return { ideas: [] as RadarIdea[] }; }), (Math.min(secondsLeft(), 280) - 15) * 1000, { ideas: [] as RadarIdea[] });
     ideas = out.ideas.filter((i) => names.has(i.trend.toLowerCase())).slice(0, 6);
   }
-  return { country, fetched_at: new Date().toISOString(), tiktok: { hashtags: tk.hashtags, sounds: tk.sounds, creators: tk.creators, keyword: tkKw }, google: { now }, instagram: { tags: igTags }, ideas, errors };
+  return { country, fetched_at: new Date().toISOString(), tiktok: { hashtags: tk.hashtags, sounds: tk.sounds, creators: tk.creators, keyword: tkKw }, google: { now }, instagram: { tags: igTags }, networks: kn.nets, ideas, errors };
 }
 
 /** Recolha no servidor (cron da manhã): lê as hashtags, os anúncios e as pesquisas a subir já guardados e grava insights kind = 'radar'. */
@@ -105,6 +110,7 @@ export async function radarForBrand(brandId: string): Promise<void> {
   const data = await buildRadar({
     brand: brand as Brand,
     ...radarTagsFor(brand as Brand, (posts ?? []) as { caption: string; posted_at: string }[], t.terms ?? []),
+    keywords: activeKw(brand as Brand, ["nucleo"], 6),
     ads: newAds(adList, (brand as Brand).name),
     rising: (t.trends ?? []).flatMap((x) => x.rising.map((r) => r.query)).slice(0, 10),
   });

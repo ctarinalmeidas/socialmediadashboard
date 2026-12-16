@@ -2888,3 +2888,12 @@ a.rd-name:hover { text-decoration: underline; }
 .kw-add { display: flex; gap: 8px; flex-wrap: wrap; }
 .kw-add .input:first-child { flex: 1; min-width: 180px; }
 @media (max-width: 640px) { .kw-group { flex-direction: column; gap: 4px; } .kw-group-name { min-width: 0; padding: 0; } }
+
+/* Palavras-chave nas redes (Tendências) */
+.kn-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.kn-rows { display: grid; gap: 0; margin: 12px 0 8px; border-top: 1px solid var(--line, rgba(0,0,0,.08)); }
+.kn-row { display: grid; grid-template-columns: 120px 1fr auto; gap: 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line, rgba(0,0,0,.08)); font-size: 13px; }
+.kn-net { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.kn-body b { font-weight: 600; }
+.kn-link { white-space: nowrap; }
+@media (max-width: 640px) { .kn-row { grid-template-columns: 1fr; gap: 4px; } }

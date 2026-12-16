@@ -11,7 +11,7 @@ import { useStore } from "@/lib/store";
 import { uid } from "@/lib/format";
 import { isLive } from "@/lib/api-client";
 import { useRadar } from "@/lib/use-radar";
-import { tagInteractions, type RadarIdea, type RadarData } from "@/lib/radar-shared";
+import { tagInteractions, type KwNet, type RadarIdea, type RadarData } from "@/lib/radar-shared";
 import type { Brand } from "@/lib/types";
 import { PlatformIcon } from "./platform-icon";
 import { Media, Seg } from "./ui";
@@ -70,6 +70,48 @@ function Status({ busy, err, data }: { busy: boolean; err: string; data?: RadarD
 }
 
 /** Página Tendências. */
+/** Cada palavra-chave do núcleo em cada rede: uma linha por rede, só com o que foi recolhido. */
+function KeywordNets({ nets, country }: { nets: KwNet[]; country: string }) {
+  const [sel, setSel] = useState(nets[0]?.k ?? "");
+  const n = nets.find((x) => x.k === sel) ?? nets[0];
+  const out = (href: string, label: string) => <a className="ov-link" href={href} target="_blank" rel="noreferrer">{label} <ExternalLink size={11} aria-hidden /></a>;
+  const none = <span className="tiny faint">Sem dados nesta recolha.</span>;
+  const rows: { net: string; body: React.ReactNode; link?: React.ReactNode }[] = [
+    { net: "Instagram", link: n.instagram && out(n.instagram.url, `#${n.tag}`), body: n.instagram ? (
+      <>{n.instagram.posts != null ? <b>{fmt(n.instagram.posts)} publicações com #{n.tag}</b> : <span className="tiny faint">Total de publicações não disponível.</span>}
+        {n.instagram.related.length ? <div className="kn-chips">{n.instagram.related.map((r) => <span key={r} className="chip">#{r}</span>)}</div> : null}</>
+    ) : none },
+    { net: "TikTok", link: n.tiktok && out(n.tiktok.url, `#${n.tag}`), body: n.tiktok ? (
+      <b>{n.tiktok.videos} vídeos de topo com #{n.tag}{n.tiktok.topViews != null ? `, o primeiro com ${fmt(n.tiktok.topViews)} visualizações` : ""}</b>
+    ) : none },
+    { net: "Facebook", link: n.facebook && out(n.facebook.url, "Biblioteca de Anúncios"), body: n.facebook ? (
+      n.facebook.ads ? <><b>{n.facebook.capped ? "10 ou mais" : n.facebook.ads} anúncios ativos em {country} com “{n.k}”</b>
+        {n.facebook.pages.length ? <div className="kn-chips">{n.facebook.pages.map((p) => <span key={p} className="chip">{p}</span>)}</div> : null}</>
+        : <b>Nenhum anúncio ativo em {country} com “{n.k}”</b>
+    ) : none },
+    { net: "Pinterest", body: n.pinterest.length ? <div className="kn-chips">{n.pinterest.map((q) => <span key={q} className="chip">{q}</span>)}</div> : none },
+    { net: "YouTube", body: n.youtube.length ? <div className="kn-chips">{n.youtube.map((q) => <span key={q} className="chip">{q}</span>)}</div> : none },
+  ];
+  return (
+    <section className="ov-panel" aria-labelledby="rd-kn">
+      <div className="ov-h"><h2 id="rd-kn">Palavras-chave nas redes</h2><span className="ov-meta">o que existe em cada rede para as palavras do núcleo</span></div>
+      <div className="kn-chips" role="group" aria-label="Palavra-chave">
+        {nets.map((x) => <button key={x.k} className={`chip${x.k === n.k ? " t-peach" : ""}`} aria-pressed={x.k === n.k} onClick={() => setSel(x.k)}>{x.k}</button>)}
+      </div>
+      <div className="kn-rows">
+        {rows.map((r) => (
+          <div key={r.net} className="kn-row">
+            <div className="kn-net"><PlatformIcon name={r.net} size={14} /> {r.net}</div>
+            <div className="kn-body">{r.body}</div>
+            <div className="kn-link">{r.link}</div>
+          </div>
+        ))}
+      </div>
+      <p className="tiny faint" style={{ margin: 0 }}>Pinterest e YouTube mostram as pesquisas sugeridas por cada rede para a palavra-chave.</p>
+    </section>
+  );
+}
+
 export function RadarPage({ brand }: { brand: Brand }) {
   const { upsert } = useStore();
   const { data, ads, trends, busy, err } = useRadar(brand);
@@ -98,6 +140,8 @@ export function RadarPage({ brand }: { brand: Brand }) {
               <div className="rd-ideas">{data.ideas.map((i) => <IdeaCard key={`${i.source}-${i.trend}`} i={i} brand={brand} />)}</div>
             ) : <p className="tiny faint" style={{ margin: 0 }}>Nenhuma tendência desta semana tem ligação clara à marca.</p>}
           </section>
+
+          {data.networks?.length ? <KeywordNets nets={data.networks} country={country} /> : null}
 
           <div className="rd-grid">
             <section className="ov-panel" aria-labelledby="rd-tt">

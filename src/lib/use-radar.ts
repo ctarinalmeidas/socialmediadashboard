@@ -5,6 +5,7 @@ import { isLive, postApi } from "./api-client";
 import { uid } from "./format";
 import { newAds, radarTagsFor, type RadarData } from "./radar-shared";
 import type { Brand } from "./types";
+import { activeKw } from "./keywords-shared";
 import type { MetaAd } from "@/components/paid-media";
 
 /** Dias até as tendências se refazerem sozinhas. */
@@ -35,6 +36,7 @@ export function useRadar(brand: Brand) {
     postApi<RadarData>("/api/radar", {
       brand,
       ...radarTagsFor(brand, posts, trends?.terms ?? []),
+      keywords: activeKw(brand, ["nucleo"], 6),
       ads: ads.slice(0, 10).map((a) => ({ pageName: a.pageName, body: a.body, started: a.started })),
       rising: (trends?.trends ?? []).flatMap((t) => t.rising.map((r) => r.query)).slice(0, 10),
     })
