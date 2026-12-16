@@ -32,6 +32,7 @@ const ACTORS = {
   igSearch: process.env.APIFY_IG_SEARCH_ACTOR || "apify/instagram-search-scraper",
   gtrends: process.env.APIFY_GTRENDS_ACTOR || "apify/google-trends-scraper",
   igHashtag: process.env.APIFY_IG_HASHTAG_ACTOR || "apify/instagram-hashtag-scraper",
+  igTagStats: process.env.APIFY_IG_TAG_STATS_ACTOR || "apify/instagram-hashtag-analytics-scraper",
 };
 
 type Item = Record<string, unknown>;
@@ -117,6 +118,14 @@ export async function tiktok(handles: string[]): Promise<{ profiles: Profile[]; 
     });
   }
   return { profiles: [...profiles.values()], posts };
+}
+
+/** Instagram: total de publicações de cada hashtag e hashtags relacionadas (0,0023 USD por hashtag). */
+export async function instagramTagStats(tags: string[]): Promise<{ tag: string; posts: number | null; related: { tag: string; info: string }[] }[]> {
+  if (!tags.length) return [];
+  const items = await runActor(ACTORS.igTagStats, { hashtags: tags }, 120);
+  const rel = (v: unknown) => ((Array.isArray(v) ? v : []) as Item[]).map((r) => ({ tag: s(r.hash).replace(/^#/, ""), info: s(r.info) })).filter((r) => r.tag);
+  return items.map((it) => ({ tag: s(it.name || it.id || it.searchTerm).replace(/^#/, "").toLowerCase(), posts: n(it.postsCount), related: [...rel(it.related), ...rel(it.frequent)].slice(0, 10) })).filter((x) => x.tag);
 }
 
 /** TikTok por hashtag das palavras-chave da marca: os vídeos com mais visualizações de cada hashtag (dados públicos). */
