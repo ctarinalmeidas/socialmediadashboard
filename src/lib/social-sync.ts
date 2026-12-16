@@ -7,6 +7,7 @@ import { persistPostMedia } from "./persist-media";
 import { resolveBare } from "./rivals-review";
 import { secondsLeft } from "./apify";
 import { bdFacebook, bdInstagram, brightdataReady } from "./brightdata";
+import { metaInstagram } from "./meta-ig";
 
 /** Garante que a própria marca tem uma conta acompanhada (kind = "marca"), a partir dos links da ficha. */
 export async function ensureSelf(brand: Brand): Promise<Competitor | null> {
@@ -64,12 +65,27 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
 
   const self = list.find((c) => c.kind === "marca");
   const fbSelf = fbList.filter((c) => c.kind === "marca"), fbOthers = fbList.filter((c) => c.kind !== "marca");
+  // Instagram oficial primeiro (grátis, contas profissionais); o Apify só recolhe as contas que a Meta não devolve.
+  const igAll = [...byIg.keys()];
+  const isSelf = (h: string) => byIg.get(h)?.kind === "marca";
+  const official = await Promise.allSettled([
+    metaInstagram(igAll.filter(isSelf), opts.deep ? 50 : 12),
+    metaInstagram(igAll.filter((h) => !isSelf(h)), opts.deep ? 20 : 12),
+  ]);
+  const viaMeta = new Set<string>();
+  for (const o of official) {
+    if (o.status === "rejected") { errors.push(o.reason instanceof Error ? o.reason.message : "Instagram oficial falhou"); continue; }
+    for (const pr of o.value.profiles) { const c = byIg.get(pr.handle); if (c) { viaMeta.add(pr.handle); up(c.id, { followers: pr.followers, media_count: pr.posts }); } }
+    for (const p of o.value.posts) { const c = byIg.get(p.handle); if (c) rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now }); }
+  }
+  const igRest = igAll.filter((h) => !viaMeta.has(h));
+
   const [ig, tt, fbA, fbB, deepIg, pages] = await Promise.allSettled([
-    instagram([...byIg.keys()]),
+    instagram(igRest),
     tiktok([...byTt.keys()]),
     facebook(fbSelf.map(fbSend), opts.deep ? 30 : 6),
     facebook(fbOthers.map(fbSend), opts.deep ? 10 : 5),
-    opts.deep ? Promise.all([instagramDeep([...byIg.keys()].filter((h) => byIg.get(h)?.kind === "marca"), 50), instagramDeep([...byIg.keys()].filter((h) => byIg.get(h)?.kind !== "marca"), 20).catch(() => [])]).then(([a, b]) => [...a, ...b]) : Promise.resolve([]),
+    opts.deep ? Promise.all([instagramDeep(igRest.filter(isSelf), 50), instagramDeep(igRest.filter((h) => !isSelf(h)), 20).catch(() => [])]).then(([a, b]) => [...a, ...b]) : Promise.resolve([]),
     facebookPages((opts.deep ? fbList : fbSelf).map(fbSend)),
   ]);
   const fb: PromiseSettledResult<{ posts: Awaited<ReturnType<typeof facebook>>["posts"] }> =
