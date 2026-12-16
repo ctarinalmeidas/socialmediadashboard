@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { requireTeam } from "@/lib/server";
 import { brandContext } from "@/lib/brand-context";
 import { apiError, structured, aiReady } from "@/lib/claude-run";
-import { apifyReady, googleSearch, googleTrends, type TrendTerm } from "@/lib/apify";
+import { apifyCanSpend, apifyReady, googleSearch, googleTrends, type TrendTerm } from "@/lib/apify";
 import type { Brand } from "@/lib/types";
 import { activeKw } from "@/lib/keywords-shared";
 
@@ -57,7 +57,9 @@ async function handlePOST(req: Request) {
   const auth = await requireTeam(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   if (!apifyReady) return NextResponse.json({ error: "Falta o APIFY_TOKEN para ler o Google Trends." }, { status: 503 });
-  const body = (await req.json().catch(() => ({}))) as { brand?: Partial<Brand>; terms?: string[]; ideas?: boolean };
+  const body = (await req.json().catch(() => ({}))) as { brand?: Partial<Brand>; terms?: string[]; ideas?: boolean; daily?: boolean };
+  // Atualização diária: só com mais de metade do crédito do mês por gastar (senão fica a recolha semanal).
+  if (body.daily && !(await apifyCanSpend(0.5))) return NextResponse.json({ skip: true });
   const brand = body.brand;
   if (!brand?.name) return NextResponse.json({ error: "Falta a marca." }, { status: 400 });
   const cc = (brand.country || "PT").toLowerCase();

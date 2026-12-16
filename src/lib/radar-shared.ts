@@ -33,6 +33,10 @@ export interface RadarData {
   /** Ideias só para tendências que tocam a marca; cada uma cita a tendência tal como foi recolhida. */
   ideas: RadarIdea[];
   errors: string[];
+  /** Última recolha das fontes pagas (TikTok e Instagram pelo Apify). Nos outros dias reaproveita-se essa parte. */
+  paid_at?: string;
+  /** Fontes usadas nesta atualização, para mostrar na página. */
+  sources?: string[];
 }
 
 const median = (v: number[]) => { if (!v.length) return null; const a = [...v].sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };

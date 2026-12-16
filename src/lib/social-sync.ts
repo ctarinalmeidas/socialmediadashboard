@@ -7,6 +7,7 @@ import { persistPostMedia } from "./persist-media";
 import { resolveBare } from "./rivals-review";
 import { secondsLeft } from "./apify";
 import { bdFacebook, bdInstagram, brightdataReady } from "./brightdata";
+import { apifyCredit } from "./apify";
 
 /** Garante que a própria marca tem uma conta acompanhada (kind = "marca"), a partir dos links da ficha. */
 export async function ensureSelf(brand: Brand): Promise<Competitor | null> {
@@ -50,7 +51,21 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
     if (r.tried) await sb.from("insights").upsert({ id: `rivals-${brandId}`, brand_id: brandId, kind: "rivals", data: { checked }, sources: [], created_at: now });
   }
   const tracked = list.filter((c) => c.kind === "marca" || c.kind === "concorrente");
-  list.length = 0; list.push(...tracked);
+  // Poupar crédito: com menos de um quarto do crédito do mês, os concorrentes só se atualizam às segundas-feiras
+  // (a marca continua todos os dias). Sem crédito nenhum, o Apify salta e as outras fontes tentam todas as contas.
+  const credit = opts.deep ? null : await apifyCredit();
+  const lean = !!credit && !credit.out && credit.share < 0.25 && new Date().getUTCDay() !== 1;
+  list.length = 0; list.push(...(lean ? tracked.filter((c) => c.kind === "marca") : tracked));
+  if (lean) errors.push("Crédito do Apify abaixo de 25%: os concorrentes atualizam-se à segunda-feira.");
+  // Auditoria repetida: as contas com publicações recolhidas nos últimos 3 dias não voltam a ser lidas em profundidade.
+  const fresh = new Set<string>();
+  if (opts.deep) {
+    const since = new Date(Date.now() - 3 * 86400000).toISOString();
+    const { data: recent } = await sb.from("competitor_posts").select("competitor_id").eq("brand_id", brandId).gte("fetched_at", since).limit(2000);
+    const count = new Map<string, number>();
+    for (const r of recent ?? []) count.set(r.competitor_id, (count.get(r.competitor_id) ?? 0) + 1);
+    for (const [id, k] of count) if (k >= 15) fresh.add(id);
+  }
 
   const byIg = new Map(list.filter((c) => c.instagram).map((c) => [igHandle(c.instagram), c]));
   const byTt = new Map(list.filter((c) => c.tiktok).map((c) => [ttHandle(c.tiktok), c]));
@@ -69,7 +84,7 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
     tiktok([...byTt.keys()]),
     facebook(fbSelf.map(fbSend), opts.deep ? 30 : 6),
     facebook(fbOthers.map(fbSend), opts.deep ? 10 : 5),
-    opts.deep ? Promise.all([instagramDeep([...byIg.keys()].filter((h) => byIg.get(h)?.kind === "marca"), 50), instagramDeep([...byIg.keys()].filter((h) => byIg.get(h)?.kind !== "marca"), 20).catch(() => [])]).then(([a, b]) => [...a, ...b]) : Promise.resolve([]),
+    opts.deep ? Promise.all([instagramDeep([...byIg.keys()].filter((h) => byIg.get(h)?.kind === "marca" && !fresh.has(byIg.get(h)!.id)), 50), instagramDeep([...byIg.keys()].filter((h) => byIg.get(h)?.kind !== "marca" && !fresh.has(byIg.get(h)!.id)), 20).catch(() => [])]).then(([a, b]) => [...a, ...b]) : Promise.resolve([]),
     facebookPages((opts.deep ? fbList : fbSelf).map(fbSend)),
   ]);
   const fb: PromiseSettledResult<{ posts: Awaited<ReturnType<typeof facebook>>["posts"] }> =
@@ -131,7 +146,11 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
     rows.length = 0; rows.push(...kept);
     await sb.from("competitor_posts").upsert(rows);
   }
-  const err = errors.join(" · ").slice(0, 300);
+  // Sem crédito, cada rede repete a mesma mensagem: fica uma só, e só se nenhuma outra fonte trouxe dados.
+  const dedup = [...new Set(errors)];
+  if (rows.length) for (let i = dedup.length - 1; i >= 0; i--) if (/sem crédito/i.test(dedup[i]) && dedup.length > 0) dedup[i] = "Apify sem crédito este mês: os dados vieram das outras fontes.";
+  errors.splice(0, errors.length, ...new Set(dedup));
+  const err = errors.filter((e) => !/Crédito do Apify abaixo/.test(e)).join(" · ").slice(0, 300);
   for (const c of list) await sb.from("competitors").update({ ...(updates.get(c.id) ?? {}), synced_at: now, sync_error: updates.has(c.id) ? "" : err }).eq("id", c.id);
 
   // seguidores da própria marca, um registo por dia e rede, para o Desempenho

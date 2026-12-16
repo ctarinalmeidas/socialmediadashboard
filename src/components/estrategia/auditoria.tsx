@@ -154,9 +154,15 @@ export function Auditoria({ brand, save, go }: StepProps) {
     mark("concorrentes", "on");
     // Procura nas redes: sugeridas pelo Instagram, pesquisa do Instagram, Google e Meta Ad Library, cada conta confirmada.
     // Acrescenta até haver 6 concorrentes com redes; os retirados pela equipa não voltam.
+    // Auditoria repetida (por exemplo em testes): com 3 ou mais concorrentes com redes encontrados há menos de 3 dias,
+    // não se volta a procurar, para poupar o crédito do Apify (a procura é a recolha mais cara, cerca de 0,60 USD).
+    const recent = !!st.rivalsAt && Date.now() - Date.parse(st.rivalsAt) < 3 * 86400000
+      && db.competitors.filter((c) => c.brand_id === brand.id && isRival(c)).length >= 3;
     try {
-      await findAndTrackRivals(brandK, db.competitors, upsert, st.rivalsRemoved ?? []);
-      saveStrat(brandK, save, { rivalsAt: new Date().toISOString() });
+      if (!recent) {
+        await findAndTrackRivals(brandK, db.competitors, upsert, st.rivalsRemoved ?? []);
+        saveStrat(brandK, save, { rivalsAt: new Date().toISOString() });
+      }
       mark("concorrentes", "ok");
     } catch { mark("concorrentes", "erro"); }
     // 2. Publicações em profundidade (até 50 por conta no Instagram, 30 no Facebook da marca).

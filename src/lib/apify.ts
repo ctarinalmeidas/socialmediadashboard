@@ -18,6 +18,42 @@ export class OutOfTime extends Error { constructor() { super("Sem tempo para mai
 
 export const apifyReady = Boolean(process.env.APIFY_TOKEN);
 
+/** O crédito mensal do Apify acabou: as rotas passam às outras fontes (Bright Data, leitura direta) sem falhar. */
+export class NoCredit extends Error { constructor() { super("Apify sem crédito este mês."); } }
+let creditOutAt = 0;
+const OUT_MS = 6 * 3600_000;
+export const apifyOut = () => Date.now() - creditOutAt < OUT_MS;
+const isCreditError = (status: number, text: string) =>
+  status === 402 || /not-enough-usage|usage[- ]limit|hard limit|monthly usage|exceeded.*(limit|usage)|insufficient (credit|funds)|platform-feature-disabled/i.test(text);
+
+export interface ApifyCredit { used: number; limit: number; left: number; share: number; out: boolean; resets: string }
+let creditCache: { at: number; v: ApifyCredit | null } = { at: 0, v: null };
+/** Crédito do mês (GET /users/me/limits), guardado 10 minutos. null se não houver chave ou o Apify não responder. */
+export async function apifyCredit(): Promise<ApifyCredit | null> {
+  if (!apifyReady) return null;
+  if (Date.now() - creditCache.at < 600_000) return creditCache.v;
+  let v: ApifyCredit | null = null;
+  try {
+    const r = await fetch("https://api.apify.com/v2/users/me/limits", { headers: { Authorization: `Bearer ${process.env.APIFY_TOKEN}` }, cache: "no-store", signal: AbortSignal.timeout(8000) });
+    if (r.ok) {
+      const d = ((await r.json()) as { data?: { monthlyUsageCycle?: { endAt?: string }; limits?: { maxMonthlyUsageUsd?: number }; current?: { monthlyUsageUsd?: number } } }).data ?? {};
+      const limit = Number(d.limits?.maxMonthlyUsageUsd ?? 5) || 5;
+      const used = Number(d.current?.monthlyUsageUsd ?? 0) || 0;
+      const left = Math.max(0, limit - used);
+      v = { used, limit, left, share: limit ? left / limit : 0, out: left < 0.05 || apifyOut(), resets: d.monthlyUsageCycle?.endAt ?? "" };
+      if (left < 0.05) creditOutAt = Date.now();
+    }
+  } catch { /* sem resposta: decide-se pelo erro dos atores */ }
+  creditCache = { at: Date.now(), v };
+  return v;
+}
+/** Há crédito para gastar? `share` = fração mínima do mês que tem de sobrar (0,5 = metade). Sem leitura do crédito, só o erro conta. */
+export async function apifyCanSpend(share = 0): Promise<boolean> {
+  if (!apifyReady || apifyOut()) return false;
+  const c = await apifyCredit();
+  return c ? !c.out && c.share >= share : true;
+}
+
 const ACTORS = {
   instagram: process.env.APIFY_INSTAGRAM_ACTOR || "apify/instagram-profile-scraper",
   tiktok: process.env.APIFY_TIKTOK_ACTOR || "clockworks/tiktok-scraper",
@@ -42,6 +78,7 @@ const get = (o: unknown, path: string): unknown => path.split(".").reduce<unknow
 
 /** Corre um ator e devolve os itens do dataset (espera até ao fim, no máximo ~4 minutos). */
 export async function runActor(actor: string, input: unknown, timeoutSecs = 240, memoryMb?: number): Promise<Item[]> {
+  if (apifyOut()) throw new NoCredit();
   const left = secondsLeft() - 15;
   if (left < 25) throw new OutOfTime();
   const secs = Math.min(timeoutSecs, left);
@@ -58,6 +95,7 @@ export async function runActor(actor: string, input: unknown, timeoutSecs = 240,
   });
   if (!r.ok) {
     const t = await r.text().catch(() => "");
+    if (isCreditError(r.status, t)) { creditOutAt = Date.now(); creditCache = { at: 0, v: null }; throw new NoCredit(); }
     throw new Error(`Apify (${actor}) respondeu ${r.status}${t ? `: ${t.slice(0, 160)}` : ""}`);
   }
   const j = await r.json();

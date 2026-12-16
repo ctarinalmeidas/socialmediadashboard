@@ -118,14 +118,14 @@ export async function panoramaAll() {
     if (secondsLeft() < 90) { out[id] = "fica para amanhã"; continue; }
     try { await buildPanorama(id); out[id] = "ok"; } catch (e) { out[id] = e instanceof Error ? e.message : "erro"; }
   }
-  // Tendências da semana: com o tempo que sobra, as marcas sem recolha há mais de 6 dias.
-  if (apifyReady) {
+  // Tendências: todos os dias, com o tempo que sobra (as partes pagas só quando há crédito, ver radarPaidToday).
+  {
     const { data: radars } = await sb.from("insights").select("brand_id, created_at").eq("kind", "radar").order("created_at", { ascending: false }).limit(200);
     const lastRadar = new Map<string, string>();
     for (const r of radars ?? []) if (!lastRadar.has(r.brand_id)) lastRadar.set(r.brand_id, r.created_at);
     for (const id of order) {
       const at = lastRadar.get(id);
-      if (at && Date.now() - new Date(at).getTime() < 6 * 86400000) continue;
+      if (at && Date.now() - new Date(at).getTime() < 20 * 3600000) continue;
       if (secondsLeft() < 170) break;
       try { await radarForBrand(id); out[`${id}:tendencias`] = "ok"; } catch (e) { out[`${id}:tendencias`] = e instanceof Error ? e.message : "erro"; }
     }

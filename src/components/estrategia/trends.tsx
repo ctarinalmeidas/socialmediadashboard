@@ -17,7 +17,8 @@ const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "jul
 /**
  * Tendências e perguntas do público, dentro do painel: Google Trends (12 meses, regiões, pesquisas a subir),
  * sugestões do Google agrupadas por pergunta (como o AlsoAsked) e um relatório de ideias a partir disso.
- * Dados guardados em insights (kind = 'trends'); refeitos todas as semanas e na auditoria completa.
+ * Dados guardados em insights (kind = 'trends'); refeitos todos os dias quando sobra mais de metade do crédito do Apify,
+ * senão todas as semanas, e na auditoria completa.
  */
 export function Trends({ brand }: StepProps) {
   const { db, upsert, toast } = useStore();
@@ -32,24 +33,27 @@ export function Trends({ brand }: StepProps) {
   const [wheelTerm, setWheelTerm] = useState("");
   const [prefix, setPrefix] = useState("");
 
-  const fetchTrends = async (terms?: string[], ideas = true) => {
+  const fetchTrends = async (terms?: string[], ideas = true, daily = false) => {
     setBusy(true); setErr("");
     try {
-      const r = await postApi<TrendsData>("/api/trends", { brand, terms, ideas });
+      const r = await postApi<TrendsData & { skip?: boolean }>("/api/trends", { brand, terms, ideas, daily });
+      if (r.skip) return;
       const merged: TrendsData = ideas || !data ? r : { ...data, terms: r.terms, trends: r.trends, wheels: [...r.wheels, ...data.wheels.filter((w) => !r.wheels.some((x) => x.term === w.term))], fetched_at: r.fetched_at };
       await upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "trends", data: merged as never, sources: [], created_at: new Date().toISOString() });
     } catch (e) { setErr(e instanceof Error ? e.message : "Não foi possível ler as tendências."); }
     finally { setBusy(false); }
   };
-  // Sozinho: quando ainda não há dados, têm mais de uma semana ou as palavras-chave da marca mudaram (uma vez por sessão).
+  // Sozinho: quando ainda não há dados, têm mais de um dia (só com crédito de sobra) ou de uma semana, ou as palavras-chave da marca mudaram (uma vez por sessão).
   // Os termos vêm do núcleo das palavras-chave (o nome da marca não é palavra-chave).
   const kwAt = stratOf(brand).keywords?.at ?? "";
-  const stale = !saved || Date.now() - new Date(saved.created_at).getTime() > 7 * 86400000 || (!!kwAt && kwAt > saved.created_at);
+  const age = saved ? Date.now() - new Date(saved.created_at).getTime() : Infinity;
+  const weekly = !saved || age > 7 * 86400000 || (!!kwAt && kwAt > saved.created_at);
+  const stale = weekly || age > 20 * 3600000;
   useEffect(() => {
     const flag = `smd-trends-${brand.id}-${kwAt}`;
     if (!stale || !isLive || busy || sessionStorage.getItem(flag)) return;
     sessionStorage.setItem(flag, "1");
-    void fetchTrends(undefined);
+    void fetchTrends(undefined, true, !weekly);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stale, brand.id, kwAt]);
 

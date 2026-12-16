@@ -17,6 +17,7 @@ import { PlatformIcon } from "./platform-icon";
 import { Media, Seg } from "./ui";
 import { Trends } from "./estrategia/trends";
 import { BrandKeywords } from "./brand-keywords";
+import { SourcesStatus } from "./sources-status";
 
 const fmt = (v: number | null | undefined) => {
   if (v == null) return "";
@@ -62,11 +63,20 @@ function IdeaCard({ i, brand }: { i: RadarIdea; brand: Brand }) {
   );
 }
 
+const when = (d?: string) => { if (!d) return ""; const t = new Date(d); return Number.isNaN(t.getTime()) ? "" : t.toLocaleString("pt-PT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+
 function Status({ busy, err, data }: { busy: boolean; err: string; data?: RadarData }) {
-  if (busy) return <p className="tool-busy small" role="status"><span className="tool-dot" aria-hidden />A recolher as tendências da semana no TikTok, no Google e no Instagram. Demora 2 a 3 minutos.</p>;
-  if (err) return <p className="small late-ink" role="alert" style={{ margin: 0 }}>{err}</p>;
+  const src = <SourcesStatus />;
+  if (busy) return <><p className="tool-busy small" role="status"><span className="tool-dot" aria-hidden />A atualizar as tendências de hoje. Demora 1 a 3 minutos.</p>{src}</>;
+  if (err) return <><p className="small late-ink" role="alert" style={{ margin: 0 }}>{err}</p>{src}</>;
   if (!data) return <p className="tiny faint" style={{ margin: 0 }}>{isLive ? "As tendências aparecem aqui depois da primeira recolha." : "Disponível com o painel ligado ao Supabase e ao Apify."}</p>;
-  return null;
+  const paid = data.paid_at && data.paid_at.slice(0, 10) !== data.fetched_at.slice(0, 10) ? ` TikTok e Instagram de ${when(data.paid_at)}.` : "";
+  return (
+    <div className="rd-fresh" role="status">
+      <p className="tiny faint" style={{ margin: 0 }}>Atualizado a {when(data.fetched_at)}. Atualização automática todos os dias.{paid}{data.sources?.length ? ` Fontes: ${data.sources.join(", ")}.` : ""}</p>
+      {src}
+    </div>
+  );
 }
 
 /** Página Tendências. */
@@ -135,10 +145,10 @@ export function RadarPage({ brand }: { brand: Brand }) {
       {data && (
         <>
           <section className="ov-panel" aria-labelledby="rd-brand">
-            <div className="ov-h"><h2 id="rd-brand">Tendências para a {brand.name}</h2><span className="ov-meta">as que tocam o setor e o público da marca, esta semana</span></div>
+            <div className="ov-h"><h2 id="rd-brand">Tendências para a {brand.name}</h2><span className="ov-meta">as que tocam o setor e o público da marca, hoje</span></div>
             {data.ideas.length ? (
               <div className="rd-ideas">{data.ideas.map((i) => <IdeaCard key={`${i.source}-${i.trend}`} i={i} brand={brand} />)}</div>
-            ) : <p className="tiny faint" style={{ margin: 0 }}>Nenhuma tendência desta semana tem ligação clara à marca.</p>}
+            ) : <p className="tiny faint" style={{ margin: 0 }}>Nenhuma tendência de hoje tem ligação clara à marca.</p>}
           </section>
 
           {data.networks?.length ? <KeywordNets nets={data.networks} country={country} /> : null}
@@ -285,7 +295,7 @@ export function RadarBrief({ brand }: { brand: Brand }) {
   if (!data?.ideas.length && !busy) return null;
   return (
     <section className="ov-panel" aria-labelledby="ov-trends">
-      <div className="ov-h"><h2 id="ov-trends">Tendências da semana</h2><span className="ov-meta">{busy ? "a recolher" : "as que tocam a marca"}</span><span className="spacer" /><Link href="/tendencias" className="ov-link">Tendências</Link></div>
+      <div className="ov-h"><h2 id="ov-trends">Tendências do dia</h2><span className="ov-meta">{busy ? "a recolher" : "as que tocam a marca"}</span><span className="spacer" /><Link href="/tendencias" className="ov-link">Tendências</Link></div>
       {data && <div className="rd-ideas compact">{data.ideas.slice(0, 3).map((i) => <IdeaCard key={`${i.source}-${i.trend}`} i={i} brand={brand} />)}</div>}
     </section>
   );
