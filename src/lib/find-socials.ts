@@ -197,3 +197,19 @@ export async function findSocials(c: Pick<Competitor, "name" | "website" | "inst
   }
   return found;
 }
+
+const LI_SKIP = /^(company\/)?(linkedin|feed|shareArticle|sharing|share)$/i;
+const X_SKIP = new Set(["intent", "share", "home", "search", "hashtag", "i", "x", "twitter", "explore", "settings", "login", "signup", "tos", "privacy"]);
+/**
+ * LinkedIn (página de empresa) e X a partir das ligações do site da conta (normalmente no rodapé).
+ * Só o que o próprio site aponta: nunca se adivinha uma página.
+ */
+export async function siteLinkedinX(site: string): Promise<{ linkedin: string; x: string }> {
+  if (!site) return { linkedin: "", x: "" };
+  const html = await siteHtml(site);
+  const li = [...html.matchAll(/https?:\/\/(?:[a-z]{2,3}\.)?(?:www\.)?linkedin\.com\/(company|school|showcase)\/([A-Za-z0-9._%-]{2,100})/gi)]
+    .map((m) => `https://www.linkedin.com/${m[1].toLowerCase()}/${m[2]}`).find((u) => !LI_SKIP.test(u.split("/").pop() ?? "")) ?? "";
+  const x = [...html.matchAll(/https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/(?:#!\/)?@?([A-Za-z0-9_]{2,15})(?=[/"'?#\s<]|$)/gi)]
+    .map((m) => m[1].toLowerCase()).find((h) => !X_SKIP.has(h)) ?? "";
+  return { linkedin: li, x };
+}

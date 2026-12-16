@@ -12,6 +12,20 @@ export function fbUrl(v = ""): string {
   return `https://www.facebook.com/${t.replace(/^@/, "")}`;
 }
 
+/** Página de empresa no LinkedIn (aceita o nome curto ou o link). Perfis pessoais (/in/) ficam como vieram. */
+export function liUrl(v = ""): string {
+  const t = v.trim().replace(/[?#].*$/, "").replace(/\/$/, "");
+  if (!t) return "";
+  if (/^https?:\/\//i.test(t)) return t.replace(/^http:/i, "https:");
+  if (/linkedin\.com\//i.test(t)) return `https://${t.replace(/^\/+/, "")}`;
+  return `https://www.linkedin.com/company/${t.replace(/^@/, "")}`;
+}
+export const liKey = (v = "") => liUrl(v).toLowerCase().replace(/^https?:\/\/([a-z]{2,3}\.)?(www\.)?/, "").replace(/\/(posts|about|mycompany)(\/.*)?$/, "");
+/** Nome de utilizador no X (aceita @, x.com e twitter.com). */
+export function xHandle(v = ""): string {
+  return v.trim().replace(/^https?:\/\/(www\.|mobile\.)?(x|twitter)\.com\//i, "").replace(/^@/, "").replace(/[/?#].*$/, "").toLowerCase();
+}
+
 /** Chave estável de uma página de Facebook: mantém o id das páginas sem nome (profile.php?id=…), que de outro modo ficavam todas iguais. */
 export function fbKey(v = ""): string {
   const u = fbUrl(v).toLowerCase().replace(/^https?:\/\/(www\.|m\.|web\.)?/, "");
