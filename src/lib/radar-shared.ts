@@ -16,13 +16,18 @@ export interface KwNet {
   k: string; tag: string;
   instagram?: { posts: number | null; related: string[]; url: string };
   tiktok?: { videos: number; topViews: number | null; url: string };
-  facebook?: { ads: number; capped: boolean; pages: string[]; url: string };
+  facebook?: { ads: number; capped: boolean; pages: string[]; url: string; samples?: AdSample[] };
   pinterest: string[]; youtube: string[];
   /** Conversas no Reddit com a palavra (pesquisa gratuita do Exa). */
   reddit?: { title: string; url: string }[];
   /** Vídeos mais vistos no país com a palavra, últimos 30 dias (YouTube Data API). */
   ytVideos?: YtVideo[];
+  /** O que se pesquisa no Google com a palavra (sugestões do Google, frases de 2 ou mais palavras e perguntas). */
+  google?: { searches: string[]; questions: string[] };
 }
+
+/** Um anúncio ativo da Meta Ad Library encontrado por palavra-chave do nicho. */
+export interface AdSample { page: string; body: string; image: string; url: string; started: string }
 
 export interface YtVideo { title: string; channel: string; url: string; thumb: string; views: number | null; date: string }
 
@@ -83,8 +88,50 @@ export function newAds<A extends { started: string; pageName: string; account: s
 
 /** Hashtags da recolha: primeiro as palavras-chave da marca (núcleo e nicho), depois as mais usadas nas publicações, sem o nome da marca. */
 export function radarTagsFor(brand: { name: string; strat?: unknown }, posts: Pick<CompetitorPost, "caption" | "posted_at">[], fallbackTerms: string[] = []): { tags: string[]; kwTags: string[] } {
-  const kwTags = [...new Set(activeKw(brand as never, ["nucleo", "nicho"]).map(asTag).filter((t) => t.length >= 4 && t.length <= 28))].slice(0, 6);
+  const kws = activeKw(brand as never, ["nucleo", "nicho"]);
+  const stems = nicheStems(kws);
   const own = asTag(brand.name);
-  const fromPosts = radarTags(posts, kwTags.length ? [] : fallbackTerms, 8).filter((t) => t !== own && !t.includes(own));
+  const kwTags = [...new Set(kws.map(asTag).filter((t) => t.length >= 4 && t.length <= 28 && !GENERIC_TAGS.has(t) && t !== own && !t.includes(own)))].slice(0, 6);
+  // Das publicações só ficam hashtags do nicho (com uma raiz das palavras-chave), nunca genéricas nem da própria marca.
+  const fromPosts = radarTags(posts, kwTags.length ? [] : fallbackTerms, 12).filter((t) => (stems.length ? isNicheTag(t, stems, brand.name) : !GENERIC_TAGS.has(t)) && t !== own && !t.includes(own));
   return { tags: [...new Set([...kwTags.slice(0, 4), ...fromPosts])].slice(0, 6), kwTags: kwTags.slice(0, 3) };
+}
+
+/* ---------- Regra do nicho (igual para todas as marcas) ---------- */
+
+/** Hashtags genéricas que nunca contam como tendência do nicho. */
+export const GENERIC_TAGS = new Set([
+  "gourmet", "food", "foodie", "foodporn", "instafood", "foodstagram", "foodlover", "foodlovers", "foodphotography", "delicious", "yummy", "tasty", "love", "instagood",
+  "photooftheday", "picoftheday", "portugal", "lisboa", "lisbon", "porto", "comida", "comidaportuguesa", "gastronomia", "gastronomiaportuguesa", "receitas", "receita", "chef",
+  "homemade", "healthy", "saudavel", "natal", "christmas", "pascoa", "verao", "summer", "fyp", "foryou", "foryoupage", "viral", "reels", "reel", "explore", "explorepage",
+  "tiktok", "instagram", "trending", "pt", "portuguesa", "portugues", "madeinportugal", "feitoemportugal", "lifestyle", "family", "familia", "amigos", "friends", "weekend",
+]);
+
+const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+/** Raízes das palavras do nicho (núcleo e nicho): "presunto" → "presunt", "enchidos" → "enchid". */
+export function nicheStems(keywords: string[]): string[] {
+  const out = new Set<string>();
+  for (const k of keywords) {
+    const t = fold(k);
+    if (t.length >= 4) out.add(t.length > 6 ? t.slice(0, t.length - 2) : t);
+    for (const w of k.split(/\s+/)) { const f = fold(w); if (f.length >= 5) out.add(f.slice(0, Math.max(5, f.length - 2))); }
+  }
+  return [...out];
+}
+/** Uma hashtag (ou um termo) é do nicho se tem uma raiz das palavras-chave e não é genérica nem da própria marca. */
+export function isNicheTag(tag: string, stems: string[], own = ""): boolean {
+  const t = fold(tag);
+  if (!t || GENERIC_TAGS.has(t)) return false;
+  const o = fold(own);
+  if (o.length >= 3 && (t.includes(o) || o.includes(t))) return false;
+  return stems.some((s) => t.includes(s));
+}
+/** Texto (legenda, título) que fala do nicho. */
+export const isNicheText = (text: string, stems: string[]) => { const t = fold(text); return stems.some((s) => t.includes(s)); };
+/** Legenda escrita em português de Portugal ou sem sinais de outra língua (exclui espanhol e português do Brasil). */
+export function looksPT(text: string): boolean {
+  const t = ` ${text.toLowerCase()} `;
+  const es = (t.match(/ (el|los|las|muy|pero|para el|jamón|embutidos|ibérico|nuestro|nuestra|también|aquí|desde \d+ años|y) /g) ?? []).length;
+  const br = (t.match(/ (você|vocês|gente|time|celular|ônibus|cardápio|café da manhã|delícia demais|a gente|tá|pra) /g) ?? []).length;
+  return es < 2 && br < 2;
 }

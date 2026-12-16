@@ -12,7 +12,7 @@ import "server-only";
 import { bdCount } from "./brightdata";
 import { OutOfTime, secondsLeft, type IgTagPost } from "./apify";
 import { exaSearch } from "./web-reach";
-import type { YtVideo } from "./radar-shared";
+import type { AdSample, YtVideo } from "./radar-shared";
 
 type Item = Record<string, unknown>;
 const API = "https://api.brightdata.com/datasets/v3";
@@ -83,11 +83,22 @@ export async function bdIgHashtag(tags: string[], per = 6): Promise<Record<strin
 }
 
 /** Meta Ad Library: anúncios ativos no país com a palavra (Bright Data, Meta Ad Library, discover_by_keyword). Até `limit`. */
-export async function bdAdsKeyword(keyword: string, country: string, limit = 10): Promise<{ ads: number; pages: string[] } | null> {
+export async function bdAdsKeyword(keyword: string, country: string, limit = 10): Promise<{ ads: number; pages: string[]; samples: AdSample[] } | null> {
   const items = await discover(process.env.BRIGHTDATA_META_ADS || "gd_mtveskb62h7q65ftgz", "keyword", [{ keyword, country: country.toUpperCase(), ad_type: "all" }], limit, 100);
-  if (!items.length) return { ads: 0, pages: [] };
+  if (!items.length) return { ads: 0, pages: [], samples: [] };
   const active = items.filter((it) => it.is_active !== false);
-  return { ads: active.length, pages: [...new Set(active.map((it) => s(it.advertiser_name || it.page_name)).filter(Boolean))].slice(0, 4) };
+  const pick = (it: Item, ...keys: string[]) => { for (const k of keys) { const v = it[k]; const x = Array.isArray(v) ? v[0] : v; const t = typeof x === "object" && x ? s((x as Item).url ?? (x as Item).text ?? (x as Item).original_image_url) : s(x); if (t) return t; } return ""; };
+  const samples: AdSample[] = active.slice(0, 4).map((it) => {
+    const id = pick(it, "ad_archive_id", "ad_id", "id", "library_id");
+    return {
+      page: pick(it, "advertiser_name", "page_name"),
+      body: pick(it, "ad_creative_body", "body", "ad_creative_bodies", "ad_text", "text", "description").replace(/<[^>]+>/g, " ").slice(0, 200),
+      image: pick(it, "image_url", "original_image_url", "resized_image_url", "images", "thumbnail", "video_preview_image_url"),
+      url: id ? `https://www.facebook.com/ads/library/?id=${id}` : pick(it, "url", "ad_library_url"),
+      started: pick(it, "ad_delivery_start_time", "start_date", "started_running", "start_time").slice(0, 10),
+    };
+  }).filter((x) => x.page || x.body);
+  return { ads: active.length, pages: [...new Set(active.map((it) => s(it.advertiser_name || it.page_name)).filter(Boolean))].slice(0, 4), samples };
 }
 
 function get(o: unknown, ...path: string[]): unknown { return path.reduce<unknown>((x, k) => (x && typeof x === "object" ? (x as Item)[k] : undefined), o); }

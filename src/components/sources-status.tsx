@@ -1,7 +1,7 @@
 "use client";
 /**
- * Que fonte está a recolher os dados das redes: crédito do Apify no mês e, quando acaba, a fonte de reserva (Bright Data).
- * Uma linha simples; lida uma vez a cada 10 minutos.
+ * Uso das fontes de dados das redes no mês (crédito do Apify e registos do Bright Data), em duas barras.
+ * Lido uma vez a cada 10 minutos.
  */
 import { useEffect, useState } from "react";
 import { isLive, postApi } from "@/lib/api-client";
@@ -24,28 +24,37 @@ export function useSources(): SourcesState | null {
   return s;
 }
 
-/** Frase com a fonte em uso. */
-export function sourcesLine(s: SourcesState): { text: string; warn: boolean } {
-  const c = s.apify.credit;
-  const resets = c?.resets ? ` O crédito do Apify renova a ${day(c.resets)}.` : "";
-  const bd = s.brightdata;
-  const num = (v: number) => v.toLocaleString("pt-PT");
-  const apifyPart = !s.apify.ready ? "o TikTok precisa da chave do Apify" : s.apify.out ? `o Apify está sem crédito, por isso o TikTok fica com a última recolha.${resets}` : c ? `o TikTok e a reserva vêm do Apify (${usd(c.left)} de ${usd(c.limit)} por gastar).` : "o TikTok e a reserva vêm do Apify.";
-  if (bd.ready) {
-    const left = bd.left ?? null, total = bd.monthly ?? 5000;
-    if (left !== null && left <= 0) return { text: `Bright Data: os ${num(total)} registos grátis do mês acabaram; Instagram e Facebook passam ao Apify e LinkedIn e X esperam pelo próximo mês. ${apifyPart[0].toUpperCase()}${apifyPart.slice(1)}`, warn: true };
-    const part = left !== null ? `, ${num(left)} de ${num(total)} registos por usar este mês` : "";
-    return { text: `Fonte das redes: Bright Data para Instagram, Facebook, LinkedIn e X${part}; ${apifyPart}`, warn: (left !== null && left < total * 0.15) || s.apify.out };
-  }
-  if (!s.apify.ready) return { text: "Sem fonte das redes ligada: faltam as chaves do Bright Data e do Apify.", warn: true };
-  if (s.apify.out) return { text: `Apify sem crédito este mês: ficam os últimos dados recolhidos. Para continuar a recolher, falta ligar o Bright Data (grátis).${resets}`, warn: true };
-  if (c) return { text: `Fonte das redes: Apify, ${usd(c.left)} de ${usd(c.limit)} por gastar este mês.${c.share < 0.25 ? " Abaixo de 25%: os concorrentes atualizam-se à segunda-feira." : ""} LinkedIn e X precisam do Bright Data.`, warn: c.share < 0.25 };
-  return { text: "Fonte das redes: Apify. LinkedIn e X precisam do Bright Data.", warn: false };
-}
-
-export function SourcesStatus() {
+/**
+ * Duas barras de uso das APIs (pedido da Cat a 16/12, sem avisos em texto): crédito do Apify gasto no mês
+ * e registos do Bright Data usados no mês. Só aparecem as fontes ligadas.
+ */
+export function SourcesBars() {
   const s = useSources();
   if (!s) return null;
-  const l = sourcesLine(s);
-  return <p className={`tiny ${l.warn ? "late-ink" : "faint"}`} style={{ margin: 0 }} role="status">{l.text}</p>;
+  const bars: { name: string; pct: number; label: string; title: string }[] = [];
+  const c = s.apify.credit;
+  if (s.apify.ready && c) {
+    const used = Math.max(0, Math.min(1, c.limit ? c.used / c.limit : 1));
+    bars.push({ name: "Apify", pct: s.apify.out ? 1 : used, label: `${usd(c.used)} de ${usd(c.limit)}`, title: c.resets ? `Renova a ${day(c.resets)}` : "Crédito do mês" });
+  }
+  if (s.brightdata.ready && s.brightdata.left != null) {
+    const total = s.brightdata.monthly ?? 5000;
+    const used = Math.max(0, total - s.brightdata.left);
+    bars.push({ name: "Bright Data", pct: Math.min(1, used / total), label: `${used.toLocaleString("pt-PT")} de ${total.toLocaleString("pt-PT")} registos`, title: "Registos grátis do mês" });
+  }
+  if (!bars.length) return null;
+  return (
+    <div className="api-bars" aria-label="Uso das fontes de dados este mês">
+      {bars.map((b) => (
+        <div key={b.name} className="api-bar" title={b.title}>
+          <span className="api-name">{b.name}</span>
+          <span className="api-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(b.pct * 100)} aria-label={`${b.name}: ${Math.round(b.pct * 100)}% usado`}><i className={b.pct >= 0.85 ? "hi" : ""} style={{ width: `${Math.max(2, b.pct * 100)}%` }} /></span>
+          <span className="api-num">{b.label}</span>
+        </div>
+      ))}
+    </div>
+  );
 }
+
+/** Compatibilidade: a página das Tendências usa este nome. */
+export const SourcesStatus = SourcesBars;
