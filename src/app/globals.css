@@ -2380,7 +2380,7 @@ details.fold[open] > summary::after { content: "Esconder"; }
 .ov-del:hover, .ov-del[aria-label="Apagar?"] { color: var(--rose-ink); }
 .ov-add { margin-top: auto; height: 24px; border-radius: 8px; border: 1px dashed var(--line-2); background: none; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .15s; }
 .ov-day:hover .ov-add, .ov-add:focus-visible { opacity: 1; }
-@media (hover: none) { .ov-del, .ov-add { opacity: 1; } }
+@media (hover: none) { .ov-del, .ov-add { opacity: 1; } .ov-post-t { padding-right: 26px; } }
 
 /* duas colunas: diagnóstico | setor + recomendações */
 .ov-two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: start; }
