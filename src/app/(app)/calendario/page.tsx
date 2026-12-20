@@ -16,7 +16,7 @@ import { RhythmGaps } from "@/components/rhythm-gaps";
 import { DecisionBox } from "@/components/decision";
 import { ShareButton } from "@/components/share-button";
 import { BellRing, MessageCircle, Send, Sparkles, Wand2 } from "lucide-react";
-import { MonthPlan } from "@/components/month-plan";
+import Link from "next/link";
 import { INTENT_LABEL } from "@/lib/content-mix";
 import { StrategyAdvice } from "@/components/estrategia/advice";
 import { publicAsPosts } from "@/lib/public-posts";
@@ -46,8 +46,8 @@ export default function CalendarPage() {
   const [batch, setBatch] = useState(false);
   const [showDates, setShowDates] = useState(true);
   const remind = useRemindClient();
-  const [planning, setPlanning] = useState(false);
-  useEffect(() => { if (new URLSearchParams(location.search).get("planear")) setPlanning(true); }, []);
+  // Ligações antigas ("Planear o mês") abrem o Gerar calendário.
+  useEffect(() => { if (new URLSearchParams(location.search).get("planear")) router.replace("/calendario/gerar"); }, [router]);
   const waiting = visiblePosts.filter((p) => p.status === "Para aprovação");
   const ready = visiblePosts.filter((p) => BEFORE.includes(p.status) && p.date >= today()).sort((a, b) => a.date.localeCompare(b.date));
   const [cursor, setCursor] = useState(() => {
@@ -106,7 +106,7 @@ export default function CalendarPage() {
       </div>
 
       <div className="row wrap" style={{ gap: 8 }}>
-        {brandId !== "all" && <button className="btn primary sm" onClick={() => setPlanning(true)}><Wand2 /> Planear o mês</button>}
+        {brandId !== "all" && <Link className="btn primary sm" href="/calendario/gerar"><Wand2 /> Gerar calendário</Link>}
         {brandId !== "all" && ready.length > 0 && (
           <button className="btn sm" onClick={() => setBatch(!batch)} aria-expanded={batch}><Send /> Enviar várias ao cliente</button>
         )}
@@ -118,7 +118,6 @@ export default function CalendarPage() {
         </label>
       </div>
       {batch && <BatchSend posts={ready} onDone={() => setBatch(false)} send={send.many} />}
-      {planning && brandId !== "all" && <MonthPlan brandId={brandId} month={cursor} onClose={() => setPlanning(false)} />}
 
       {view === "lista" && (
         <div className="row wrap" style={{ gap: 8 }}>
