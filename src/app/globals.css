@@ -3033,3 +3033,18 @@ a.tr-stat:hover { box-shadow: var(--shadow-1); }
 .pa-table th, .pa-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .pa-table thead th { font-weight: 500; color: var(--muted); font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .pa-track i, .pa-bar i { transition: none; } }
+/* Publicações recomendadas (Visão geral, 20/12): cartões concretos com os dados em que se apoiam */
+.ov-pr-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.ov-pr { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 14px; background: linear-gradient(160deg, rgba(255,255,255,.85), rgba(246,241,236,.6)); box-shadow: inset 0 0 0 1px var(--line); min-width: 0; }
+.ov-pr-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ov-pr-meta { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ink-2); flex-wrap: wrap; }
+.ov-pr-meta svg { width: 12px; height: 12px; }
+.ov-pr-t { font-size: 14px; font-weight: 600; line-height: 1.3; }
+.ov-pr-hook { font-size: 13px; line-height: 1.4; color: var(--ink); quotes: "“" "”"; }
+.ov-pr-c { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+.ov-pr-why { margin: 0; font-size: 12px; line-height: 1.45; color: #2f6b47; }
+.ov-pr-ev { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+.ov-pr-ev li > * { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,.75); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); text-decoration: none; }
+.ov-pr-ev a:hover { color: var(--ink); }
+.ov-pr-m { font-size: 11px; color: var(--ink-3, #6e6e73); }
+.ov-pr-ev li { margin: 0; padding: 0; line-height: 1; max-width: 100%; }

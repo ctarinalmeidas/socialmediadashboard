@@ -299,6 +299,10 @@ export interface PanoramaData {
   rivals?: RivalRead[];
   /** As 3 recomendações do Diagnóstico, cada uma a partir de uma publicação da marca acima do habitual. */
   recs?: BrandRec[];
+  /** Publicações recomendadas (Visão geral): concretas, sobre o que a marca vende e apoiadas nos dados (`post-recs.ts`). */
+  posts?: import("./post-recs").PostRec[];
+  /** Porque não há publicações recomendadas nesta leitura (falta site, palavras-chave ou dados). */
+  postsNote?: string;
   period: { from: string; to: string };
 }
 export interface Insight {
@@ -403,7 +407,7 @@ export interface Stat {
   created_at: string;
 }
 
-export type IdeaSource = "Equipa" | "Cliente" | "Tendência" | "Comentários" | "Concorrência" | "Claude";
+export type IdeaSource = "Equipa" | "Cliente" | "Tendência" | "Comentários" | "Concorrência" | "Claude" | "Publicações recomendadas";
 
 export interface Idea {
   id: string;
