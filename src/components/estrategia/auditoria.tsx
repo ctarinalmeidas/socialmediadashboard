@@ -4,7 +4,7 @@ import { ArrowRight, Check, ExternalLink, Globe, Sparkles } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { savedTool, useTool } from "@/lib/use-tool";
 import { isLive, LIVE_HINT, postApi } from "@/lib/api-client";
-import { findAndTrackRivals } from "@/lib/rivals-client";
+import { findAndTrackRivals, RIVALS_RULE } from "@/lib/rivals-client";
 import { uid } from "@/lib/format";
 import { scorePosts } from "@/lib/outliers";
 import { accountStats, stratOf } from "@/lib/strategy";
@@ -157,11 +157,11 @@ export function Auditoria({ brand, save, go }: StepProps) {
     // Auditoria repetida (por exemplo em testes): com 3 ou mais concorrentes com redes encontrados há menos de 3 dias,
     // não se volta a procurar, para poupar o crédito do Apify (a procura é a recolha mais cara, cerca de 0,60 USD).
     const recent = !!st.rivalsAt && Date.now() - Date.parse(st.rivalsAt) < 3 * 86400000
-      && db.competitors.filter((c) => c.brand_id === brand.id && isRival(c)).length >= 3;
+      && (st.rivalsRule ?? 0) >= RIVALS_RULE && db.competitors.filter((c) => c.brand_id === brand.id && isRival(c)).length >= 3;
     try {
       if (!recent) {
         await findAndTrackRivals(brandK, db.competitors, upsert, st.rivalsRemoved ?? []);
-        saveStrat(brandK, save, { rivalsAt: new Date().toISOString() });
+        saveStrat(brandK, save, { rivalsAt: new Date().toISOString(), rivalsRule: RIVALS_RULE });
       }
       mark("concorrentes", "ok");
     } catch { mark("concorrentes", "erro"); }
