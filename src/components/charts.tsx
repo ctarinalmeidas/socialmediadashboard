@@ -60,7 +60,7 @@ export function Lines({ series, height = 180 }: { series: { name: string; color:
   };
   return (
     <div style={{ position: "relative" }}>
-      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} width="100%" height={H} onMouseMove={onMove} onMouseLeave={() => setHx(null)} role="img" aria-label="Evolução dos seguidores por plataforma">
+      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} width="100%" height={H} style={{ height: "auto", maxHeight: H }} onMouseMove={onMove} onMouseLeave={() => setHx(null)} role="img" aria-label="Evolução dos seguidores por plataforma">
         {ticks.map((t) => (
           <g key={t}>
             <line x1={P.l} x2={W - P.r} y1={Y(t)} y2={Y(t)} stroke="rgba(0,0,0,0.06)" />
@@ -88,7 +88,7 @@ export function Lines({ series, height = 180 }: { series: { name: string; color:
         </div>
       )}
       {series.length > 1 && (
-        <div className="row small muted" style={{ gap: 14, marginTop: 6 }}>
+        <div className="row wrap small muted" style={{ gap: "6px 14px", marginTop: 6 }}>
           {series.map((s) => <span key={s.name} className="row" style={{ gap: 6 }}><span className="dot" style={{ background: s.color }} />{s.name}</span>)}
         </div>
       )}
