@@ -29,11 +29,12 @@ type Candidate = { handle: string; src: string[] };
 type Checked = { handle: string; related: string[] } & Record<string, unknown>;
 export type Step = "rever" | "plano" | "pesquisa" | "confirmar" | "avaliar";
 
-type SiteHit = { domain: string } & Record<string, unknown>;
+type SiteHit = { domain: string; score?: number; proof?: string[] } & Record<string, unknown>;
 type SiteFound = { domain: string } & Record<string, unknown>;
 
 /**
- * Procura concorrentes como a equipa faz à mão: pesquisa no Google frases do nicho (a partir do núcleo das palavras-chave),
+ * Primeiro pelo mercado (`rival-market.ts`): quem aparece e anuncia no Google nas pesquisas de compra, quem está no Shopping
+ * e nas mesmas prateleiras das lojas, e os anunciantes do nicho. Depois, se faltarem, como a equipa faz à mão: pesquisa no Google frases do nicho (a partir do núcleo das palavras-chave),
  * abre os sites que aparecem e fica só com os que têm redes ligadas, partilham o nicho, são do país e publicam.
  * Cada etapa é um pedido curto ao servidor. Rondas: 1 e 2 pelos produtos do núcleo, 3 pelo nicho e setor.
  * Só se ainda faltarem concorrentes corre a procura antiga pelas contas do Instagram.
@@ -45,32 +46,50 @@ export async function discoverRivals(brand: Brand, exclude: string[], want = RIV
   const seen = new Set(exclude.map((x) => x.toLowerCase()));
   const keep = (list: FoundRival[]) => { for (const r of list) if (!out.some((x) => (r.instagram && x.instagram === r.instagram) || (r.facebook && x.facebook === r.facebook) || x.name.toLowerCase() === r.name.toLowerCase())) out.push(r); };
   const call = <T,>(body: Record<string, unknown>, empty: T) => postApi<T>("/api/discover", { brand, plan, ...body }).catch(() => empty);
-
-  for (let round = 1; round <= ROUNDS && out.length < want; round++) {
-    onStep?.("pesquisa", round);
-    const { sites } = await call<{ sites: SiteHit[] }>({ phase: "sites", round, exclude: [...seen] }, { sites: [] });
+  /** Sites → redes no site → conta aberta com publicações sobre o produto → juízo. Devolve os aceites. */
+  const throughSites = async (sites: SiteHit[], round: number) => {
     const fresh = sites.filter((x) => !seen.has(x.domain));
     fresh.forEach((x) => seen.add(x.domain));
-    if (!fresh.length) continue;
+    if (!fresh.length) return;
     onStep?.("confirmar", round);
     const batches = [fresh.slice(0, 10), fresh.slice(10, 20), fresh.slice(20, 30)].filter((b) => b.length);
     const read = await Promise.all(batches.map((b) => call<{ found: SiteFound[] }>({ phase: "sitecheck", sites: b }, { found: [] })));
     const found = read.flatMap((r) => r.found).filter((f) => !seen.has(String(f.instagram ?? "")));
-    if (!found.length) continue;
+    if (!found.length) return;
     const conf = await Promise.all([found.slice(0, 12), found.slice(12, 24)].filter((b) => b.length).map((b) => call<{ checked: Checked[] }>({ phase: "confirm", found: b }, { checked: [] })));
     const checked = conf.flatMap((c) => c.checked);
-    if (!checked.length) continue;
+    if (!checked.length) return;
     onStep?.("avaliar", round);
     const j = await call<{ competitors: FoundRival[] }>({ phase: "judge", checked }, { competitors: [] });
     keep(j.competitors);
     j.competitors.forEach((r) => r.instagram && seen.add(r.instagram));
+  };
+
+  // 0. Pelo mercado: quem disputa as mesmas pesquisas no Google (orgânico, anúncios, Shopping) e quem está nas mesmas prateleiras.
+  onStep?.("pesquisa", 0);
+  const m = await call<{ sites: SiteHit[]; shelves: unknown[]; shop: unknown[]; advertisers: string[]; tagOwners: string[] }>({ phase: "market", exclude: [...seen] }, { sites: [], shelves: [], shop: [], advertisers: [], tagOwners: [] });
+  const shelf = m.shelves.length || m.shop.length || m.advertisers.length ? await call<{ names: { name: string }[] }>({ phase: "shelf", shelves: m.shelves, shop: m.shop, advertisers: m.advertisers }, { names: [] }) : { names: [] };
+  const named = shelf.names.filter((n) => !seen.has(n.name.toLowerCase()));
+  const viaNames = named.length ? await call<{ sites: SiteHit[] }>({ phase: "names", names: named, exclude: [...seen] }, { sites: [] }) : { sites: [] };
+  // Um site que está nas pesquisas E nas prateleiras junta as provas das duas vias.
+  const merged = new Map<string, SiteHit>();
+  for (const s of [...m.sites, ...viaNames.sites]) {
+    const cur = merged.get(s.domain);
+    merged.set(s.domain, cur ? { ...cur, score: Number(cur.score) + Number(s.score), proof: [...new Set([...((cur.proof as string[]) ?? []), ...((s.proof as string[]) ?? [])])] } : s);
+  }
+  await throughSites([...merged.values()].sort((a, b) => Number(b.score) - Number(a.score)), 0);
+
+  for (let round = 1; round <= ROUNDS && out.length < want; round++) {
+    onStep?.("pesquisa", round);
+    const { sites } = await call<{ sites: SiteHit[] }>({ phase: "sites", round, exclude: [...seen] }, { sites: [] });
+    await throughSites(sites, round);
   }
 
   // Reserva: contas do Instagram pelo setor (sugeridas, pesquisa de contas, anunciantes), só se faltarem concorrentes.
   let related: string[] = [];
   for (let round = 1; round <= 2 && out.length < want; round++) {
     onStep?.("pesquisa", ROUNDS + round);
-    const s = await call<{ candidates: Candidate[]; adPages: string[]; fbFound: string[] }>({ phase: "search", round, exclude: [...seen], related }, { candidates: [], adPages: [], fbFound: [] });
+    const s = await call<{ candidates: Candidate[]; adPages: string[]; fbFound: string[] }>({ phase: "search", round, exclude: [...seen], related, tagOwners: round === 1 ? m.tagOwners : [] }, { candidates: [], adPages: [], fbFound: [] });
     const cands = s.candidates.filter((c) => !seen.has(c.handle));
     cands.forEach((c) => seen.add(c.handle));
     if (!cands.length) continue;

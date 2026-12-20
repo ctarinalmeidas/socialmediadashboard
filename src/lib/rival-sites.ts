@@ -25,10 +25,13 @@ import type { Brand } from "./types";
  * Exa (grátis, sempre) e pesquisa Google do Gemini (só com faturação). Nunca se adivinha um @.
  */
 
-export interface SiteHit { domain: string; url: string; title: string; queries: string[]; score: number }
+export interface SiteHit { domain: string; url: string; title: string; queries: string[]; score: number;
+  /** Provas do mercado (SEO, anúncios, Shopping, prateleiras), de `rival-market.ts`. */
+  proof?: string[] }
 export interface SiteFound {
   domain: string; url: string; title: string; text: string; queries: string[];
   instagram: string; facebook: string; tiktok: string; shared: string[]; countryProof: string[]; countrySure: boolean;
+  proof?: string[];
 }
 
 const BLOCK = /(^|\.)(instagram|facebook|fb|tiktok|youtube|youtu|twitter|x|linkedin|pinterest|reddit|wikipedia|wikimedia|google|bing|amazon|ebay|aliexpress|temu|shein|olx|custojusto|kuantokusta|worten|fnac|elcorteingles|continente|pingodoce|auchan|intermarche|lidl|aldi|minipreco|mercadona|apolonia|glovo|ubereats|bolt|zomato|tripadvisor|thefork|timeout|nit|publico|observador|sapo|expresso|dn|jn|cmjornal|rtp|sic|tvi|cnn|noticiasaominuto|visao|sabado|eco|dinheirovivo|jornaldenegocios|vortexmag|racius|einforma|infoempresas|codigopostal|ciberforma|guiaempresas|portugalio|empresite|paginasamarelas|cylex|yelp|foursquare|booking|airbnb|trustpilot|mapadoportugal|wix|wixsite|shopify|myshopify|blogspot|wordpress|medium|issuu|scribd|slideshare|linktr|linkin|beacons|tasteatlas|receitas|teleculinaria|pingodocereceitas|saborintenso|cozinhatradicional|vaqueiro|nestle|gastronomias|clubedereceitas|gov|europa|dre|ine|iapmei|ccdr-?\w*|cm-\w+|visitportugal|turismodeportugal)\.[a-z.]+$/i;
@@ -148,7 +151,7 @@ export async function phaseSiteCheck(brand: Partial<Brand>, plan: Plan, sites: S
     found.push({
       domain: s.domain, url: s.url, title, text: text.slice(0, 1200), queries: s.queries,
       instagram: bestOf(ig, s.domain), facebook: bestOf(fb, s.domain), tiktok: bestOf(tt, s.domain),
-      shared, countryProof: v.reasons, countrySure: v.verdict === "sim",
+      shared, countryProof: v.reasons, countrySure: v.verdict === "sim", proof: s.proof,
     });
   }));
   return { found, rejected };
@@ -213,7 +216,7 @@ export async function phaseConfirm(brand: Partial<Brand>, plan: Plan, found: Sit
         website: f.url, picture: p?.picture ?? "", fbPage: f.facebook || p?.ig?.fbPage || "", business: p?.business ?? true, captions: p?.captions ?? [], related: p?.related ?? [],
         countryProof: proof, countrySure: Boolean(v?.verdict === "sim" || f.countrySure), confirmed: Boolean(v?.confirmed), src,
         shared: [...new Set([...f.shared, ...sharedKw(core, [p?.bio, ...(p?.captions ?? [])].join(" "))])],
-        queries: f.queries, tiktok: f.tiktok, fit,
+        queries: f.queries, tiktok: f.tiktok, fit, market: f.proof,
       });
     } else if (f.facebook) {
       if (brightdataReady && !fbSeen.has(f.facebook)) { rejected.push({ domain: f.domain, reason: "página de Facebook sem publicações recentes" }); continue; }
@@ -224,7 +227,7 @@ export async function phaseConfirm(brand: Partial<Brand>, plan: Plan, found: Sit
       if (fit && !fit.ok) { rejected.push({ domain: f.domain, reason: `só ${fitLine(fit)}` }); continue; }
       checked.push({
         handle: "", name: f.title.split(/[|\-–·]/)[0].trim() || f.domain, bio: "", category: "", followers: null, website: f.url, picture: "", fbPage: f.facebook, business: true,
-        captions: caps.slice(0, 8), related: [], countryProof: f.countryProof, countrySure: f.countrySure, confirmed: false, src, shared: f.shared, queries: f.queries, tiktok: f.tiktok, fit,
+        captions: caps.slice(0, 8), related: [], countryProof: f.countryProof, countrySure: f.countrySure, confirmed: false, src, shared: f.shared, queries: f.queries, tiktok: f.tiktok, fit, market: f.proof,
       });
     } else rejected.push({ domain: f.domain, reason: "só tem TikTok" });
   }

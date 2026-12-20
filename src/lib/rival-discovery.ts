@@ -25,7 +25,7 @@ import type { Brand } from "./types";
  * Nunca se adivinha um @: todas as contas vêm de uma fonte e são abertas antes de entrar.
  */
 
-export type Src = "site" | "rel1" | "rel2" | "igsearch" | "google" | "web" | "ads" | "gsearch";
+export type Src = "site" | "rel1" | "rel2" | "igsearch" | "google" | "web" | "ads" | "gsearch" | "tags";
 export const SRC_LABEL: Record<Src, string> = {
   site: "Site encontrado na pesquisa pelo nicho, com as redes ligadas",
   rel1: "Sugerida pelo Instagram como semelhante à marca",
@@ -35,8 +35,9 @@ export const SRC_LABEL: Record<Src, string> = {
   web: "Aparece na pesquisa na web pelo setor",
   ads: "Anuncia no mesmo setor (Meta Ad Library)",
   gsearch: "Indicada pela pesquisa Google do Gemini",
+  tags: "Publica nas hashtags do nicho com as publicações de topo",
 };
-const WEIGHT: Record<Src, number> = { site: 4, rel1: 4, rel2: 2.5, igsearch: 2, google: 1.5, web: 1.5, ads: 1.5, gsearch: 2 };
+const WEIGHT: Record<Src, number> = { site: 4, rel1: 4, rel2: 2.5, igsearch: 2, google: 1.5, web: 1.5, ads: 1.5, gsearch: 2, tags: 2.5 };
 const DAY = 864e5;
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
 
@@ -60,6 +61,8 @@ export interface Checked {
   tiktok?: string;
   /** Quantas das últimas publicações falam dos produtos da marca. */
   fit?: ProductFit;
+  /** Provas do mercado: pesquisas do Google, anúncios, Shopping, lojas onde se vende (`rival-market.ts`). */
+  market?: string[];
 }
 export interface Rival {
   name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string; source: string;
@@ -120,7 +123,7 @@ function fallbackPlan(brand: Partial<Brand>, seed: IgFull | null) {
 
 /* ---------- 2. Candidatas ---------- */
 
-export async function phaseSearch(brand: Partial<Brand>, plan: Plan, round = 1, exclude: string[] = [], related: string[] = []): Promise<{ candidates: Candidate[]; adPages: string[]; fbFound: string[] }> {
+export async function phaseSearch(brand: Partial<Brand>, plan: Plan, round = 1, exclude: string[] = [], related: string[] = [], tagOwners: string[] = []): Promise<{ candidates: Candidate[]; adPages: string[]; fbFound: string[] }> {
   const cc = (brand.country || "PT").toUpperCase();
   const where = countryName(cc);
   const hits = new Map<string, Set<Src>>();
@@ -132,6 +135,7 @@ export async function phaseSearch(brand: Partial<Brand>, plan: Plan, round = 1, 
   };
   if (round === 1) for (const h of plan.related) add(h, "rel1");
   for (const h of related) add(h, "rel2");
+  for (const h of tagOwners) add(h, "tags");
 
   // Termos de cada ronda: 1 = setor e termos; 2 = produtos; 3 = setor mais largo e "marcas portuguesas de…"
   const base = plan.core?.length ? (round === 1 ? plan.terms : round === 2 ? plan.products : [...plan.core.slice(4, 7), plan.sector]) : round === 1 ? [plan.sector, ...plan.terms] : round === 2 ? plan.products : [plan.broader, ...plan.products.slice(0, 2)];
@@ -247,10 +251,11 @@ export async function phaseJudge(brand: Partial<Brand>, plan: Plan, input: Check
     if (p.queries?.length) evidence.unshift(`Aparece no Google em "${p.queries[0]}"${p.queries.length > 1 ? ` e mais ${p.queries.length - 1} pesquisas` : ""}`);
     const fit = p.fit ?? productFit(p.captions, words);
     if (fit.n) evidence.unshift(`${fitLine(fit)} da marca`);
+    if (p.market?.length) evidence.unshift(...p.market);
     if (shared.length) evidence.unshift(`Partilha ${shared.length}${core.length ? ` de ${core.length}` : ""} palavras-chave: ${shared.slice(0, 5).join(", ")}`);
     if (sameCat) evidence.push(`Mesma categoria no Instagram (${p.category})`);
     evidence.push(...p.countryProof.slice(0, 2));
-    const score = fit.share * 4 + kwScore * 1.5 + [...src].reduce((a, k) => a + WEIGHT[k], 0) + (src.size - 1) * 1.5 + (sameCat ? 2 : 0) + (p.confirmed ? 2 : 0) + Math.min(2, p.countryProof.length * 0.5);
+    const score = (p.market?.length ?? 0) * 2.5 + fit.share * 4 + kwScore * 1.5 + [...src].reduce((a, k) => a + WEIGHT[k], 0) + (src.size - 1) * 1.5 + (sameCat ? 2 : 0) + (p.confirmed ? 2 : 0) + Math.min(2, p.countryProof.length * 0.5);
     const fb = p.fbPage ? `https://www.facebook.com/${p.fbPage.replace(/^.*facebook\.com\//, "")}` : (p.handle && fbFound.find((u) => norm(u).includes(norm(p.handle).slice(0, 10)))) || "";
     out.push({
       name: p.name || p.handle, instagram: p.handle, tiktok: p.tiktok ?? "", facebook: fb, website: p.website && !/linktr|instagram|linkin\.bio|bio\.link/.test(p.website) ? p.website : "",
