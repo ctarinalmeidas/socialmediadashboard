@@ -15,7 +15,9 @@ import { syncBrand } from "./social-sync";
 import { radarForBrand } from "./radar";
 import type { RadarData } from "./radar-shared";
 import { brandWorks, diagnosis, sectorHeat, times } from "./overview";
-import type { Brand, Competitor, CompetitorPost, PanoramaData, Post, Stat } from "./types";
+import { planFacts, type Fact } from "./plan-facts";
+import { brandFacts, checkRecs, recPrompt, recSchema, type PostRec } from "./post-recs";
+import type { Brand, Competitor, CompetitorPost, Idea, Insight, PanoramaData, Post, Stat } from "./types";
 
 const fmtN = (v: number | null) => (v == null ? "sem dado" : Math.round(v).toLocaleString("pt-PT"));
 const line = (p: CompetitorPost, name: string) =>
@@ -100,9 +102,49 @@ export async function buildPanorama(brandId: string, opts: { sync?: boolean } = 
   const ownIds = new Set(all.filter((p) => p.competitor_id === `self-${brandId}`).map((p) => p.id));
   out.outliers = out.outliers.filter((o) => !(o.post_ids ?? []).some((id) => ownIds.has(id)));
   const at = new Date().toISOString();
-  const panorama: PanoramaData = { ...out, ...(read ? { content: read.content, rivals: read.rivals, recs: read.recs } : {}), period: { from: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10), to: at.slice(0, 10) } };
+  const recs = await recommendPosts(b, {
+    posts: (cal ?? []) as Post[], stats: (stats ?? []) as Stat[], competitors: accounts, competitor_posts: all, read, radar: radarRow as { data: RadarData; created_at: string } | null,
+  }).catch((e) => { notes.push(`Publicações recomendadas: ${e instanceof Error ? e.message : "erro"}`); return { posts: [] as PostRec[], note: "A análise das publicações recomendadas falhou nesta leitura." }; });
+  const panorama: PanoramaData = { ...out, ...(read ? { content: read.content, rivals: read.rivals, recs: read.recs } : {}), posts: recs.posts, ...(recs.note ? { postsNote: recs.note } : {}), period: { from: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10), to: at.slice(0, 10) } };
   await sb.from("insights").insert({ id: crypto.randomUUID(), brand_id: brandId, kind: "panorama", data: panorama, sources: urlsIn(report), created_at: at });
   return { notes };
+}
+
+/**
+ * Publicações recomendadas (pedido da Cat a 20/12): 3 publicações concretas, cada uma sobre algo que a marca é ou vende
+ * (o que o site diz e as palavras-chave) e apoiada no que os dados mostram que resulta (os mesmos factos do "Gerar calendário",
+ * mais a análise de conteúdo desta manhã). O modelo propõe 6; `checkRecs` deixa passar só as específicas e com dados.
+ */
+async function recommendPosts(
+  b: Brand,
+  d: { posts: Post[]; stats: Stat[]; competitors: Competitor[]; competitor_posts: CompetitorPost[]; read: Awaited<ReturnType<typeof readContent>>; radar: { data: RadarData; created_at: string } | null },
+): Promise<{ posts: PostRec[]; note?: string }> {
+  const m = brandFacts(b);
+  if (!m.length) return { posts: [], note: "Faltam os dados do site e as palavras-chave da marca: as recomendações aparecem depois da auditoria completa." };
+  const sb = admin();
+  const { data: ideas } = await sb.from("ideas").select("*").eq("brand_id", b.id);
+  const today = new Date().toISOString().slice(0, 10);
+  const to = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+  const insights: Insight[] = [];
+  if (d.radar) insights.push({ id: "radar", brand_id: b.id, kind: "radar", data: d.radar.data as unknown as PanoramaData, sources: [], created_at: d.radar.created_at });
+  // A leitura de conteúdo desta manhã ainda não está guardada: entra como panorama para o Benchmark ter o "porque resultou".
+  if (d.read) insights.push({ id: "read", brand_id: b.id, kind: "panorama", data: { rivals: d.read.rivals } as PanoramaData, sources: [], created_at: new Date().toISOString() });
+  const facts: Fact[] = planFacts(b, { posts: d.posts, stats: d.stats, competitors: d.competitors, competitor_posts: d.competitor_posts, insights, ideas: (ideas ?? []) as Idea[] }, today, to, today)
+    .filter((f) => f.source !== "Datas");
+  // Análise de conteúdo (imagens e legendas): o que se repete nas publicações da marca que resultaram.
+  const add = (f: Omit<Fact, "id">) => facts.push({ ...f, id: `F${facts.length + 1}` });
+  for (const dim of d.read?.content.dims ?? []) if (dim.works) add({ source: "Analítica", label: `${dim.dim} que resulta`, text: `Análise de conteúdo das publicações da marca acima do habitual, ${dim.dim}: ${dim.works}${dim.weak ? ` Fica aquém: ${dim.weak}` : ""}`, href: "/analitica" });
+  const byId = new Map(d.competitor_posts.map((p) => [p.id, p]));
+  for (const r of d.read?.recs ?? []) {
+    const p = byId.get(r.post_id);
+    if (!p) continue;
+    add({ source: "Analítica", label: `${r.aspect}: “${p.caption.split("\n")[0].slice(0, 36).trim()}…”`, text: `Publicação da marca que resultou (${p.media_type}, ${p.posted_at.slice(0, 10)}, ${interactions(p).toLocaleString("pt-PT")} interações), ${r.aspect}: ${r.seen} O que repetir: ${r.rec}`, url: p.url || undefined, href: "/analitica", format: p.media_type });
+  }
+  if (!facts.some((f) => f.source !== "Estratégia")) return { posts: [], note: "Ainda não há publicações nem concorrentes com dados suficientes para recomendar publicações." };
+  const res = await structured<{ posts: PostRec[] }>(recPrompt(b, m, facts, brandContext(b)), recSchema, { effort: "medium" });
+  const { ok, rejected } = checkRecs(res.posts ?? [], b, m, facts, 3);
+  if (rejected.length) console.log(`[panorama] ${b.id} recomendações recusadas:`, rejected);
+  return ok.length ? { posts: ok } : { posts: [], note: "Nenhuma proposta desta leitura estava apoiada nos dados e no que a marca vende; a próxima leitura tenta outra vez." };
 }
 
 /** Cron das 7h00: a leitura de todas as marcas, as mais antigas primeiro, até ao limite de tempo. */
