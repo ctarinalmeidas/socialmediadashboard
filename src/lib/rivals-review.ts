@@ -4,6 +4,8 @@ import { instagramFull, secondsLeft, type IgFull } from "./apify";
 import { countryName, countryOf } from "./country-check";
 import { findSocials } from "./find-socials";
 import { fbUrl, igHandle, isManual, ttHandle } from "./handles";
+import { activeKw } from "./keywords-shared";
+import { fitLine, offMarket, productFit } from "./rival-fit";
 import type { Brand, Competitor } from "./types";
 
 /**
@@ -12,6 +14,9 @@ import type { Brand, Competitor } from "./types";
  *   (deixam de aparecer) e voltam a ser procurados passados 3 dias;
  * - concorrentes com Instagram: abre o perfil e confirma o país; de outro país passam a `excluido` (deixam de aparecer
  *   e não voltam a ser propostos). Cada conta é confirmada de 30 em 30 dias.
+ * - concorrentes com publicações recolhidas (regra da Cat, 20/12): fora do mercado (sindicatos, protestos, política, media…)
+ *   ou com menos de 30% das últimas publicações sobre os produtos da marca passam a `excluido`, com o motivo.
+ *   Os acrescentados à mão pela equipa ficam sempre.
  * O registo do que já foi visto fica em insights (`kind = 'rivals'`, id `rivals-<marca>`).
  */
 
@@ -87,6 +92,25 @@ export async function reviewRivals(brandId: string): Promise<ReviewResult> {
         c.kind = "excluido" as Competitor["kind"];
         excluded.push({ name: c.name, reason });
       }
+    }
+  }
+
+  // 1b. Mercado e conteúdo: as últimas publicações recolhidas têm de falar dos produtos da marca.
+  const words = activeKw(b, ["nucleo", "nicho"], 40);
+  const auto = list.filter((c) => c.kind === "concorrente" && !isManual(c));
+  if (auto.length) {
+    const { data: capRows } = await sb.from("competitor_posts").select("competitor_id, caption, posted_at").eq("brand_id", brandId).order("posted_at", { ascending: false }).limit(3000);
+    const caps = new Map<string, string[]>();
+    for (const r of (capRows ?? []) as { competitor_id: string; caption: string }[]) { const l = caps.get(r.competitor_id) ?? []; if (l.length < 12) l.push(r.caption ?? ""); caps.set(r.competitor_id, l); }
+    for (const c of auto) {
+      const off = offMarket(`${c.name} ${c.instagram} ${c.website}`);
+      const mine = caps.get(c.id) ?? [];
+      const fit = mine.length >= 6 ? productFit(mine, words) : null;
+      const reason = off ? `fora do mercado (${off})` : fit && !fit.ok ? `só ${fitLine(fit)} da marca` : "";
+      if (!reason) continue;
+      await sb.from("competitors").update({ kind: "excluido", sync_error: `Retirado automaticamente: ${reason}.` }).eq("id", c.id);
+      c.kind = "excluido" as Competitor["kind"];
+      excluded.push({ name: c.name, reason });
     }
   }
 

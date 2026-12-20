@@ -214,6 +214,8 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
   const { db, upsert, remove, toast } = useStore();
   const list = db.competitors.filter((c) => c.brand_id === brand.id && isRival(c));
   const pending = db.competitors.filter((c) => c.brand_id === brand.id && c.kind !== "marca" && !isRival(c) && c.kind !== "excluido");
+  // Retirados pela regra de mercado e conteúdo (ou de país): a equipa pode repô-los, e aí ficam como escolha da equipa.
+  const dropped = db.competitors.filter((c) => c.brand_id === brand.id && c.kind === "excluido" && (c.sync_error ?? "").startsWith("Retirado automaticamente"));
   const [filter, setFilter] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [finding, setFinding] = useState(false);
@@ -338,6 +340,18 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
               </div>
             </div>
           ))}
+          {dropped.length > 0 && (
+            <div className="card pad col" style={{ gap: 8 }}>
+              <b className="small">Retirados automaticamente</b>
+              {dropped.map((c) => (
+                <div key={c.id} className="col" style={{ gap: 4 }}>
+                  <span className="small">{c.name}</span>
+                  <span className="tiny muted">{c.sync_error.replace(/^Retirado automaticamente:\s*/, "")}</span>
+                  <button className="btn sm" style={{ alignSelf: "flex-start" }} aria-label={`Repor ${c.name} como concorrente`} onClick={() => upsert("competitors", { ...c, kind: "concorrente", sync_error: "", notes: `${MANUAL} ${c.notes ?? ""}`.trim() })}>Repor</button>
+                </div>
+              ))}
+            </div>
+          )}
           <form className="card pad col" style={{ gap: 8 }} onSubmit={add}>
             <b className="small">Acompanhar concorrente</b>
             <input className="input" placeholder="Nome" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />

@@ -201,6 +201,8 @@ export interface StrategyState {
   auditSkip?: boolean;
   /** Última procura automática de concorrentes nas redes (repete-se de 30 em 30 dias). */
   rivalsAt?: string;
+  /** Versão da regra de seleção de concorrentes já aplicada (ver `RIVALS_RULE` em `rivals-client.ts`). */
+  rivalsRule?: number;
   /** Concorrentes retirados pela equipa (nome e @): a procura automática não os volta a propor. */
   rivalsRemoved?: string[];
   /** O que a última auditoria conseguiu ler de facto: páginas e resultados de pesquisa, com o estado de cada uma. */

@@ -7,7 +7,8 @@ import { geminiGrounded } from "./gemini";
 import { siteHtml } from "./find-socials";
 import { igHandle } from "./handles";
 import { countryName, countryOf } from "./country-check";
-import type { Checked, Plan } from "./rival-discovery";
+import { fitWords, type Checked, type Plan } from "./rival-discovery";
+import { fitLine, offMarket, productFit } from "./rival-fit";
 import type { Brand } from "./types";
 
 /**
@@ -137,6 +138,8 @@ export async function phaseSiteCheck(brand: Partial<Brand>, plan: Plan, sites: S
     const tt = ttIn(html);
     if (!ig.length && !fb.length && !tt.length) { rejected.push({ domain: s.domain, reason: "sem redes sociais no site" }); return; }
     const title = (html.match(/<title[^>]*>([^<]{2,120})<\/title>/i)?.[1] ?? s.title).replace(/\s+/g, " ").trim();
+    const off = offMarket(`${title} ${s.domain}`);
+    if (off) { rejected.push({ domain: s.domain, reason: `fora do mercado (${off})` }); return; }
     const text = strip(html).slice(0, 20000);
     const shared = sharedKw(core, `${title} ${text}`);
     if (need && shared.length < need) { rejected.push({ domain: s.domain, reason: `só partilha ${shared.length} palavras-chave` }); return; }
@@ -156,6 +159,7 @@ const DAY = 864e5;
 export async function phaseConfirm(brand: Partial<Brand>, plan: Plan, found: SiteFound[]): Promise<{ checked: Checked[]; rejected: { domain: string; reason: string }[] }> {
   const cc = (brand.country || "PT").toUpperCase();
   const core = plan.core ?? [];
+  const words = fitWords(plan);
   const list = found.slice(0, 12);
   const recent = Date.now() - 60 * DAY;
   const igs = list.map((f) => f.instagram).filter(Boolean);
@@ -169,18 +173,24 @@ export async function phaseConfirm(brand: Partial<Brand>, plan: Plan, found: Sit
   }
   const missing = igs.filter((h) => !seen.has(h));
   if (missing.length && brightdataReady) {
-    const r = await timed(bdInstagram(missing, 3), leftMs(20), { profiles: [], posts: [] });
+    const r = await timed(bdInstagram(missing, 10), leftMs(20), { profiles: [], posts: [] });
     for (const h of missing) {
       const prof = r.profiles.find((p) => p.handle === h);
       const posts = r.posts.filter((p) => p.handle === h).sort((a, b) => b.posted_at.localeCompare(a.posted_at));
       if (!prof && !posts.length) continue;
-      seen.set(h, { name: prof?.name ?? "", bio: prof?.bio ?? "", category: "", followers: prof?.followers ?? null, posts: prof?.posts ?? posts.length, last: posts[0]?.posted_at ?? "", captions: posts.map((p) => p.caption).filter(Boolean).slice(0, 3), picture: "", business: true, private: false, related: [] });
+      seen.set(h, { name: prof?.name ?? "", bio: prof?.bio ?? "", category: "", followers: prof?.followers ?? null, posts: prof?.posts ?? posts.length, last: posts[0]?.posted_at ?? "", captions: posts.map((p) => p.caption).filter(Boolean).slice(0, 10), picture: "", business: true, private: false, related: [] });
     }
   }
   const fbSeen = new Map<string, string>();
+  const fbCaps = new Map<string, string[]>();
   if (fbOnly.length && brightdataReady) {
-    const r = await timed(bdFacebook(fbOnly.map((f) => f.facebook), 3), leftMs(15), { posts: [], followers: [] });
-    for (const f of fbOnly) { const last = r.posts.filter((p) => p.handle === f.facebook).map((p) => p.posted_at).sort().pop(); if (last) fbSeen.set(f.facebook, last); }
+    const r = await timed(bdFacebook(fbOnly.map((f) => f.facebook), 8), leftMs(15), { posts: [], followers: [] });
+    for (const f of fbOnly) {
+      const mine = r.posts.filter((p) => p.handle === f.facebook);
+      const last = mine.map((p) => p.posted_at).sort().pop();
+      if (last) fbSeen.set(f.facebook, last);
+      fbCaps.set(f.facebook, mine.map((p) => p.caption).filter(Boolean));
+    }
   }
   const confirmedAny = viaApify || brightdataReady;
   const checked: Checked[] = [], rejected: { domain: string; reason: string }[] = [];
@@ -193,21 +203,28 @@ export async function phaseConfirm(brand: Partial<Brand>, plan: Plan, found: Sit
       if (p && ((p.posts ?? 0) <= 3 || !p.last || Date.parse(p.last) < recent)) { rejected.push({ domain: f.domain, reason: "sem publicações nos últimos 60 dias" }); continue; }
       const v = p?.ig ? countryOf(p.ig, cc) : null;
       if (v?.verdict === "nao") { rejected.push({ domain: f.domain, reason: `conta de ${v.other || "outro país"}` }); continue; }
+      const off = p ? offMarket(`${p.name} ${f.instagram} ${p.category}`, p.bio) : "";
+      if (off) { rejected.push({ domain: f.domain, reason: `fora do mercado (${off})` }); continue; }
+      const fit = p ? productFit(p.captions, words) : undefined;
+      if (fit && !fit.ok) { rejected.push({ domain: f.domain, reason: `só ${fitLine(fit)}` }); continue; }
       const proof = [...new Set([...(v?.reasons ?? []), ...f.countryProof])];
       checked.push({
         handle: f.instagram, name: p?.name || f.title.split(/[|\-–·]/)[0].trim() || f.domain, bio: p?.bio ?? "", category: p?.category ?? "", followers: p?.followers ?? null,
         website: f.url, picture: p?.picture ?? "", fbPage: f.facebook || p?.ig?.fbPage || "", business: p?.business ?? true, captions: p?.captions ?? [], related: p?.related ?? [],
         countryProof: proof, countrySure: Boolean(v?.verdict === "sim" || f.countrySure), confirmed: Boolean(v?.confirmed), src,
         shared: [...new Set([...f.shared, ...sharedKw(core, [p?.bio, ...(p?.captions ?? [])].join(" "))])],
-        queries: f.queries, tiktok: f.tiktok,
+        queries: f.queries, tiktok: f.tiktok, fit,
       });
     } else if (f.facebook) {
       if (brightdataReady && !fbSeen.has(f.facebook)) { rejected.push({ domain: f.domain, reason: "página de Facebook sem publicações recentes" }); continue; }
       const last = fbSeen.get(f.facebook);
       if (last && Date.parse(last) < recent) { rejected.push({ domain: f.domain, reason: "sem publicações nos últimos 60 dias" }); continue; }
+      const caps = fbCaps.get(f.facebook) ?? [];
+      const fit = caps.length ? productFit(caps, words) : undefined;
+      if (fit && !fit.ok) { rejected.push({ domain: f.domain, reason: `só ${fitLine(fit)}` }); continue; }
       checked.push({
         handle: "", name: f.title.split(/[|\-–·]/)[0].trim() || f.domain, bio: "", category: "", followers: null, website: f.url, picture: "", fbPage: f.facebook, business: true,
-        captions: [], related: [], countryProof: f.countryProof, countrySure: f.countrySure, confirmed: false, src, shared: f.shared, queries: f.queries, tiktok: f.tiktok,
+        captions: caps.slice(0, 8), related: [], countryProof: f.countryProof, countrySure: f.countrySure, confirmed: false, src, shared: f.shared, queries: f.queries, tiktok: f.tiktok, fit,
       });
     } else rejected.push({ domain: f.domain, reason: "só tem TikTok" });
   }

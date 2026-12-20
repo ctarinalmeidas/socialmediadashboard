@@ -2,7 +2,7 @@
 /**
  * Concorrentes > Orgânico: tudo a partir das publicações públicas recolhidas (marca e concorrentes).
  * Período 7, 14 ou 30 dias; contas lado a lado; o que funcionou excecionalmente bem (vezes a mediana da própria conta);
- * pilares de cada marca (temas medidos nas publicações); como comunicam (réguas do tom de voz). Só concorrentes com publicações; a própria marca não aparece.
+ * análise das publicações (o que rende face ao habitual de cada conta, `rivals-posts.tsx`); temas e tom num bloco fechado. Só concorrentes com publicações; a própria marca não aparece.
  * Os temas e o tom refazem-se sozinhos quando entram publicações novas que ainda não foram lidas.
  */
 import { useEffect, useMemo, useState } from "react";
@@ -21,6 +21,7 @@ import { Media, Modal, Seg } from "./ui";
 import { Placeholder } from "./analytics";
 import { PlatformIcon } from "./platform-icon";
 import { useLastRefresh } from "./freshness";
+import { RivalsPostAnalysis } from "./rivals-posts";
 
 const DAY = 86400000;
 const THEME_COLORS = ["#e7c7b3", "#c7d6bf", "#e5c6cb", "#d6d0e6", "#f0dfb8", "#bfd6d9", "#e3d3c4", "#cfd8c8", "#ead1d6", "#dcdce1"];
@@ -119,6 +120,7 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
   const hasPosts = new Set(all.map((p) => p.competitor_id));
   const rivals = stats.filter((s) => s.c.kind !== "marca" && hasPosts.has(s.c.id));
   const self = stats.find((s) => s.c.kind === "marca");
+  const rivalIds = new Set(rivals.map((r) => r.c.id));
 
   // O que funcionou excecionalmente bem: concorrentes, no período, pelo menos 2,5× a mediana da própria conta.
   const strong = rivals.flatMap((s) => s.scored).filter((s) => s.ratio >= 2.5).sort((a, b) => b.ratio - a.ratio);
@@ -182,6 +184,8 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
         </div>
       )}
 
+      {rivals.length > 0 && <RivalsPostAnalysis brand={brand} rivals={all.filter((p) => rivalIds.has(p.competitor_id))} self={all.filter((p) => p.competitor_id === self?.c.id)} accounts={rivals.map((r) => r.c)} since={since} until={until} onPost={setDetail} />}
+
       <div className="card pad col" style={{ gap: 14 }}>
         <div className="section-title">
           <h2>{exceptional || !above.length ? "O que funcionou excecionalmente bem" : "O que funcionou acima do habitual"}</h2>
@@ -244,8 +248,10 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
         {feed.length > shown && <button className="btn sm" style={{ alignSelf: "center" }} onClick={() => setShown((n) => n + 18)}>Ver mais publicações ({feed.length - shown})</button>}
       </div>
 
-      <div className="grid g2">
-        <div className="card pad col" style={{ gap: 12 }}>
+      <details className="card pad fold">
+        <summary><b>Temas e tom de cada concorrente</b> <span className="tiny muted">peso de cada tema e réguas do tom de voz</span></summary>
+      <div className="grid g2" style={{ marginTop: 14 }}>
+        <div className="col" style={{ gap: 12 }}>
           <div className="section-title"><h2>Pilares de cada marca</h2><span className="tiny muted">peso de cada tema nas publicações do período</span></div>
           {!themes.length ? <Placeholder kind="hbars" note={busy.themesBusy ? "A agrupar as publicações em temas" : "Aparece depois de as publicações serem lidas"} /> : (
             <>
@@ -271,7 +277,7 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
           )}
         </div>
 
-        <div className="card pad col" style={{ gap: 12 }}>
+        <div className="col" style={{ gap: 12 }}>
           <div className="section-title"><h2>Como comunicam</h2><span className="tiny muted">as réguas do Tom de voz, medidas nas legendas</span></div>
           {!voice.length ? <Placeholder kind="hbars" note={busy.voiceBusy ? "A medir o tom das legendas" : "Aparece depois de as legendas serem lidas"} /> : (
             <div className="col" style={{ gap: 16 }}>
@@ -288,6 +294,7 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
           )}
         </div>
       </div>
+      </details>
 
       {opened && <RivalSheet s={opened} me={opened.c.kind === "marca" ? undefined : self} days={days} brand={brand} onClose={() => setOpen("")} onPost={(id) => { setOpen(""); setDetail(id); }} themeOf={themeOf} color={color} voice={voice.find((m) => m.id === opened.c.id)?.axes} myVoice={voice.find((m) => m.kind === "marca")?.axes} shareOf={shareOf} />}
       {detailPost && <PostDetail x={detailPost} name={nameOf(detailPost.post.competitor_id)} theme={themeOf.get(detailPost.post.id)} why={st.why?.[detailPost.post.id]?.pattern} onIdea={() => saveIdea(detailPost)} onClose={() => setDetail("")} />}

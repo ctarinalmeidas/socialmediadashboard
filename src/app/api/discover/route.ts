@@ -4,7 +4,7 @@ import { bdSpend, bdTake } from "@/lib/brightdata";
 import { NextResponse } from "next/server";
 import { requireTeam } from "@/lib/server";
 import { apiError, aiReady, NO_AI } from "@/lib/claude-run";
-import { phaseJudge, phasePlan, phaseSearch, phaseVerify, type Candidate, type Checked, type Plan, type Rival } from "@/lib/rival-discovery";
+import { fitWords, phaseJudge, phasePlan, phaseSearch, phaseVerify, type Candidate, type Checked, type Plan, type Rival } from "@/lib/rival-discovery";
 import { reviewRivals } from "@/lib/rivals-review";
 import type { Brand } from "@/lib/types";
 
@@ -48,7 +48,7 @@ async function handlePOST(req: Request) {
     if (phase === "sitecheck") return spent(await phaseSiteCheck(brand, body.plan, body.sites ?? []));
     if (phase === "confirm") return spent(await phaseConfirm(brand, body.plan, body.found ?? []));
     if (phase === "search") return NextResponse.json(await phaseSearch(brand, body.plan, body.round ?? 1, body.exclude ?? [], body.related ?? []));
-    if (phase === "verify") return NextResponse.json(await phaseVerify(brand, body.candidates ?? [], body.plan?.core ?? []));
+    if (phase === "verify") return NextResponse.json(await phaseVerify(brand, body.candidates ?? [], body.plan?.core ?? [], fitWords(body.plan)));
     if (phase === "judge") return NextResponse.json({ competitors: await phaseJudge(brand, body.plan, body.checked ?? [], body.adPages ?? [], body.fbFound ?? []) });
     return NextResponse.json({ error: "Etapa desconhecida." }, { status: 400 });
   } catch (e) {

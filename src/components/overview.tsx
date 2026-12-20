@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { ArrowUpRight, Bookmark, BookmarkCheck, Lightbulb, Plus, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
-import { findAndTrackRivals, RIVALS_EVERY, RIVALS_TARGET } from "@/lib/rivals-client";
+import { findAndTrackRivals, RIVALS_EVERY, RIVALS_RULE, RIVALS_TARGET } from "@/lib/rivals-client";
 import { ConfirmButton, Media } from "./ui";
 import { FormatIcon, PlatformIcon } from "./platform-icon";
 import { addDays, parseDate, today, uid, weekStart, weekday } from "@/lib/format";
@@ -228,7 +228,7 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
   useEffect(() => {
     if (!isLive || finding) return;
     const st = stratOf(brand);
-    const stale = !st.rivalsAt || Date.now() - Date.parse(st.rivalsAt) > RIVALS_EVERY * 864e5;
+    const stale = !st.rivalsAt || Date.now() - Date.parse(st.rivalsAt) > RIVALS_EVERY * 864e5 || (st.rivalsRule ?? 0) < RIVALS_RULE;
     const short = status.withSocial < RIVALS_TARGET;
     const pending = status.withSocial < status.rivals;
     if (!stale && !short && !pending) return;
@@ -241,7 +241,7 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
       // Sem palavras-chave, extrai-as primeiro: a procura de concorrentes parte do núcleo.
       const b = keywordsOf(brand).length ? brand : await refreshKeywords(brand, (x) => upsert("brands", x)).catch(() => brand);
       await findAndTrackRivals(b, db.competitors, upsert, st.rivalsRemoved ?? []).catch(() => 0);
-      upsert("brands", { ...b, strat: { ...stratOf(b), rivalsAt: new Date().toISOString() } });
+      upsert("brands", { ...b, strat: { ...stratOf(b), rivalsAt: new Date().toISOString(), rivalsRule: RIVALS_RULE } });
       await postApi("/api/competitors/sync", { brand_id: brand.id }).catch(() => undefined);
     })().finally(() => setFinding(false));
   }, [brand, status, finding, db.competitors, upsert]);

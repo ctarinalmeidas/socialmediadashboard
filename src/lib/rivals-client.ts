@@ -14,6 +14,8 @@ export interface FoundRival {
 export const RIVALS_TARGET = 6;
 /** De quanto em quanto tempo o painel volta a procurar concorrentes (dias). */
 export const RIVALS_EVERY = 30;
+/** Versão da regra de seleção: ao subir, a lista de cada marca é revista uma vez (2 = mercado e conteúdo sobre o produto, 20/12). */
+export const RIVALS_RULE = 2;
 /** Rondas de pesquisa pelos sites: produtos do núcleo, mais produtos, nicho e setor. */
 const ROUNDS = 3;
 

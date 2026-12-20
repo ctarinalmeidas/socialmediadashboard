@@ -7,6 +7,7 @@ import { exaSearch } from "./web-reach";
 import { geminiGrounded } from "./gemini";
 import { igHandle } from "./handles";
 import { countryName, countryOf } from "./country-check";
+import { fitLine, offMarket, productFit, type ProductFit } from "./rival-fit";
 import type { Brand } from "./types";
 
 /**
@@ -41,7 +42,12 @@ const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,
 
 export interface Plan { sector: string; broader: string; terms: string[]; igTerms: string[]; products: string[]; category: string; related: string[]; own: string;
   /** Núcleo das palavras-chave da marca: cada concorrente tem de partilhar pelo menos 3 (ou 2 com menos de 6 no núcleo). */
-  core?: string[] }
+  core?: string[];
+  /** Palavras do nicho (processo, origem): com o núcleo, dizem se as publicações falam dos mesmos produtos. */
+  niche?: string[] }
+
+/** Palavras que contam para "as publicações falam dos mesmos produtos": núcleo e nicho, senão produtos e termos do plano. */
+export const fitWords = (plan: Plan) => { const w = [...(plan.core ?? []), ...(plan.niche ?? [])]; return w.length ? w : [...plan.products, ...plan.terms]; };
 export interface Candidate { handle: string; src: Src[] }
 /** Perfil confirmado (só o que o juízo e a lista precisam). */
 export interface Checked {
@@ -52,6 +58,8 @@ export interface Checked {
   /** Pesquisas em que o site apareceu (procura pelos sites). */
   queries?: string[];
   tiktok?: string;
+  /** Quantas das últimas publicações falam dos produtos da marca. */
+  fit?: ProductFit;
 }
 export interface Rival {
   name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string; source: string;
@@ -94,7 +102,8 @@ export async function phasePlan(brand: Partial<Brand>): Promise<Plan> {
     const cat = kwAll.filter((x) => /categ/i.test(x.group)).sort(rank).map((x) => x.k);
     const prod = kwAll.filter((x) => !/categ/i.test(x.group)).sort(rank).map((x) => x.k);
     const all = [...cat, ...prod];
-    return { ...base, terms: all.slice(0, 4), igTerms: all.filter((k) => k.split(" ").length <= 2).slice(0, 4), products: (prod.length ? prod : all).slice(0, 4), category: seed?.category ?? "", related: seed?.related ?? [], own, core: all };
+    const niche = keywordsOf(brand as Brand).filter((x) => x.on && x.tier === "nicho").sort((a, z) => z.n - a.n).map((x) => x.k).slice(0, 12);
+    return { ...base, terms: all.slice(0, 4), igTerms: all.filter((k) => k.split(" ").length <= 2).slice(0, 4), products: (prod.length ? prod : all).slice(0, 4), category: seed?.category ?? "", related: seed?.related ?? [], own, core: all, niche };
   }
   return { ...base, category: seed?.category ?? "", related: seed?.related ?? [], own };
 }
@@ -162,7 +171,7 @@ export async function phaseSearch(brand: Partial<Brand>, plan: Plan, round = 1, 
 
 /* ---------- 3. Confirmação ---------- */
 
-export async function phaseVerify(brand: Partial<Brand>, candidates: Candidate[], core: string[] = []): Promise<{ checked: Checked[]; rejected: { handle: string; reason: string }[] }> {
+export async function phaseVerify(brand: Partial<Brand>, candidates: Candidate[], core: string[] = [], words: string[] = core): Promise<{ checked: Checked[]; rejected: { handle: string; reason: string }[] }> {
   const cc = (brand.country || "PT").toUpperCase();
   const list = candidates.slice(0, 20);
   const profiles = await timed(instagramFull(list.map((c) => c.handle), true), leftMs(15), [] as IgFull[]);
@@ -176,10 +185,14 @@ export async function phaseVerify(brand: Partial<Brand>, candidates: Candidate[]
     if ((p.posts ?? 0) <= 3 || !p.lastPostAt || Date.parse(p.lastPostAt) < recent) { rejected.push({ handle: p.handle, reason: "sem publicações nos últimos 60 dias" }); continue; }
     const v = countryOf(p, cc);
     if (v.verdict === "nao") { rejected.push({ handle: p.handle, reason: `conta de ${v.other || "outro país"}` }); continue; }
+    const off = offMarket(`${p.name} ${p.handle} ${p.category}`, p.bio);
+    if (off) { rejected.push({ handle: p.handle, reason: `fora do mercado (${off})` }); continue; }
+    const fit = productFit(p.captions, words);
+    if (!fit.ok) { rejected.push({ handle: p.handle, reason: `só ${fitLine(fit)}` }); continue; }
     checked.push({
       handle: p.handle, name: p.name, bio: p.bio, category: p.category, followers: p.followers, website: p.website, picture: p.picture, fbPage: p.fbPage,
-      business: p.business, captions: p.captions.slice(0, 3), related: p.related.slice(0, 12),
-      countryProof: v.reasons, countrySure: v.verdict === "sim", confirmed: v.confirmed, src: c.src,
+      business: p.business, captions: p.captions.slice(0, 8), related: p.related.slice(0, 12),
+      countryProof: v.reasons, countrySure: v.verdict === "sim", confirmed: v.confirmed, src: c.src, fit,
       shared: sharedKw(core, [p.name, p.category, p.bio, p.website, ...p.captions].join(" \n ")),
     });
   }
@@ -188,26 +201,37 @@ export async function phaseVerify(brand: Partial<Brand>, candidates: Candidate[]
 
 /* ---------- 4. Juízo ---------- */
 
-export async function phaseJudge(brand: Partial<Brand>, plan: Plan, checked: Checked[], adPages: string[] = [], fbFound: string[] = []): Promise<Rival[]> {
+export async function phaseJudge(brand: Partial<Brand>, plan: Plan, input: Checked[], adPages: string[] = [], fbFound: string[] = []): Promise<Rival[]> {
   const cc = (brand.country || "PT").toUpperCase();
   const where = countryName(cc);
+  let checked = input;
   if (!checked.length) return [];
-  const lines = checked.map((p, i) => `[${i}] ${p.handle ? `@${p.handle}` : p.fbPage || p.website} · ${p.name} · ${p.category || "sem categoria"}${p.shared?.length ? ` · palavras-chave da marca em comum: ${p.shared.join(", ")}` : ""} · ${p.followers ?? "?"} seguidores · sinais do país: ${p.countryProof.join(", ") || "nenhum"} · site: ${p.website || "?"} · bio: ${p.bio.replace(/\s+/g, " ").slice(0, 180)} · legendas: ${p.captions.slice(0, 2).join(" | ")}`).join("\n");
-  const judgedR = await timed(structured<{ items: { index: number; kind: "marca" | "revendedor" | "media" | "influenciador" | "outro"; sameOffer: boolean; country: "sim" | "nao" | "incerto"; why: string }[] }>(
-    `Marca: ${brand.name} (${plan.sector}, ${where}).\n${brandContext(brand)}\n\nContas encontradas:\n${lines}\n\n` +
-    `Para cada conta diz: "kind" (marca = marca ou produtor com produto próprio; revendedor = loja ou supermercado que vende muitas marcas; media = jornal, revista, blogue ou página de receitas; influenciador = pessoa sem produto próprio; outro), ` +
-    `"sameOffer" (vende o mesmo tipo de produto ao mesmo tipo de cliente que a marca, mesmo que noutra gama de preço), "country" (a conta é de ${where}? usa os sinais do país, a língua das legendas e da bio, a cidade e os locais; atenção a português do Brasil e a espanhol; "incerto" se não houver sinais) ` +
+  const words = fitWords(plan);
+  // Antes do modelo: fora do mercado e publicações que não falam dos produtos saem já (regra medida, igual para todas as marcas).
+  checked = checked.filter((p) => !offMarket(`${p.name} ${p.handle} ${p.category}`, p.bio) && (p.fit ?? productFit(p.captions, words)).ok);
+  if (!checked.length) return [];
+  const lines = checked.map((p, i) => `[${i}] ${p.handle ? `@${p.handle}` : p.fbPage || p.website} · ${p.name} · ${p.category || "sem categoria"}${p.shared?.length ? ` · palavras-chave da marca em comum: ${p.shared.join(", ")}` : ""} · ${p.followers ?? "?"} seguidores · sinais do país: ${p.countryProof.join(", ") || "nenhum"} · site: ${p.website || "?"} · bio: ${p.bio.replace(/\s+/g, " ").slice(0, 180)}\n   últimas legendas: ${p.captions.slice(0, 6).map((c) => c.slice(0, 130)).join(" | ") || "nenhuma"}`).join("\n");
+  const judgedR = await timed(structured<{ items: { index: number; kind: "marca" | "revendedor" | "media" | "influenciador" | "outro"; sells: string; sameOffer: boolean; sameMarket: boolean; contentAboutProduct: boolean; country: "sim" | "nao" | "incerto"; why: string }[] }>(
+    `Marca: ${brand.name} (${plan.sector}, ${where}). Produtos da marca: ${(plan.core?.length ? plan.core : plan.products).slice(0, 10).join(", ")}.\n${brandContext(brand)}\n\nContas encontradas:\n${lines}\n\n` +
+    `Um concorrente direto vende produtos semelhantes aos da marca, ao mesmo tipo de cliente, no mesmo país, e as publicações dele mostram esses produtos. Para cada conta diz: ` +
+    `"kind" (marca = marca ou produtor com produto próprio; revendedor = loja ou supermercado que vende muitas marcas; media = jornal, revista, blogue ou página de receitas; influenciador = pessoa sem produto próprio; outro = associação, sindicato, movimento, partido, entidade pública, evento ou qualquer conta que não vende), ` +
+    `"sells" (o que vende, em até 6 palavras, tirado da bio, do site ou das legendas; "nada" se não vende), ` +
+    `"sameOffer" (os produtos são semelhantes aos da marca, mesmo que noutra gama de preço; um grupo grande que vende outra categoria não conta), ` +
+    `"sameMarket" (vende ao mesmo tipo de cliente que a marca, consumidor final ou empresas, em ${where}), ` +
+    `"contentAboutProduct" (a maior parte das últimas legendas fala desses produtos; false se fala sobretudo de outra coisa: institucional, eventos, causas, outras marcas do grupo), ` +
+    `"country" (a conta é de ${where}? usa os sinais do país, a língua das legendas e da bio, a cidade e os locais; atenção a português do Brasil e a espanhol; "incerto" se não houver sinais) ` +
     `e "why" numa frase concreta com o que vende e porque disputa o mesmo cliente. Não inventes nada que não esteja nos dados.`,
-    { type: "object", additionalProperties: false, required: ["items"], properties: { items: { type: "array", items: { type: "object", additionalProperties: false, required: ["index", "kind", "sameOffer", "country", "why"], properties: { index: { type: "integer" }, kind: { type: "string", enum: ["marca", "revendedor", "media", "influenciador", "outro"] }, sameOffer: { type: "boolean" }, country: { type: "string", enum: ["sim", "nao", "incerto"] }, why: { type: "string" } } } } } },
+    { type: "object", additionalProperties: false, required: ["items"], properties: { items: { type: "array", items: { type: "object", additionalProperties: false, required: ["index", "kind", "sells", "sameOffer", "sameMarket", "contentAboutProduct", "country", "why"], properties: { index: { type: "integer" }, kind: { type: "string", enum: ["marca", "revendedor", "media", "influenciador", "outro"] }, sells: { type: "string" }, sameOffer: { type: "boolean" }, sameMarket: { type: "boolean" }, contentAboutProduct: { type: "boolean" }, country: { type: "string", enum: ["sim", "nao", "incerto"] }, why: { type: "string" } } } } } },
   ), leftMs(10), null);
-  const judged = judgedR ?? { items: checked.map((p, index) => ({ index, kind: looksPerson(p) || !p.business ? "outro" as const : "marca" as const, sameOffer: true, country: p.countrySure ? "sim" as const : "incerto" as const, why: `${p.category || "Conta"} encontrada na pesquisa pelo setor (${plan.sector}).` })) };
+  // Sem modelo: só contas de empresa cujas publicações falam dos produtos (a regra medida já passou acima).
+  const judged = judgedR ?? { items: checked.map((p, index) => ({ index, kind: looksPerson(p) || !p.business ? "outro" as const : "marca" as const, sells: "", sameOffer: true, sameMarket: true, contentAboutProduct: true, country: p.countrySure ? "sim" as const : "incerto" as const, why: `${p.category || "Conta"} encontrada na pesquisa pelo setor (${plan.sector}).` })) };
 
   const df = new Map<string, number>();
   for (const p of checked) for (const k of p.shared ?? []) df.set(k, (df.get(k) ?? 0) + 1);
   const out: Rival[] = [];
   for (const j of judged.items) {
     const p = checked[j.index];
-    if (!p || j.kind !== "marca" || !j.sameOffer || j.country === "nao") continue;
+    if (!p || j.kind !== "marca" || !j.sameOffer || !j.sameMarket || !j.contentAboutProduct || j.country === "nao") continue;
     // País: tem de haver prova medida (Sobre esta conta, site, telefone, cidade). Só com a língua, precisa também do juízo do modelo.
     if (!p.confirmed && !p.countrySure && !(p.countryProof.length && j.country === "sim")) continue;
     // Especificidade: tem de partilhar o núcleo das palavras-chave da marca (as mais raras entre as candidatas pesam mais).
@@ -221,14 +245,16 @@ export async function phaseJudge(brand: Partial<Brand>, plan: Plan, checked: Che
     const src = new Set<Src>(p.src); if (ads) src.add("ads");
     const evidence = [...src].sort((a, b) => WEIGHT[b] - WEIGHT[a]).map((k) => SRC_LABEL[k]);
     if (p.queries?.length) evidence.unshift(`Aparece no Google em "${p.queries[0]}"${p.queries.length > 1 ? ` e mais ${p.queries.length - 1} pesquisas` : ""}`);
+    const fit = p.fit ?? productFit(p.captions, words);
+    if (fit.n) evidence.unshift(`${fitLine(fit)} da marca`);
     if (shared.length) evidence.unshift(`Partilha ${shared.length}${core.length ? ` de ${core.length}` : ""} palavras-chave: ${shared.slice(0, 5).join(", ")}`);
     if (sameCat) evidence.push(`Mesma categoria no Instagram (${p.category})`);
     evidence.push(...p.countryProof.slice(0, 2));
-    const score = kwScore * 1.5 + [...src].reduce((a, k) => a + WEIGHT[k], 0) + (src.size - 1) * 1.5 + (sameCat ? 2 : 0) + (p.confirmed ? 2 : 0) + Math.min(2, p.countryProof.length * 0.5);
+    const score = fit.share * 4 + kwScore * 1.5 + [...src].reduce((a, k) => a + WEIGHT[k], 0) + (src.size - 1) * 1.5 + (sameCat ? 2 : 0) + (p.confirmed ? 2 : 0) + Math.min(2, p.countryProof.length * 0.5);
     const fb = p.fbPage ? `https://www.facebook.com/${p.fbPage.replace(/^.*facebook\.com\//, "")}` : (p.handle && fbFound.find((u) => norm(u).includes(norm(p.handle).slice(0, 10)))) || "";
     out.push({
       name: p.name || p.handle, instagram: p.handle, tiktok: p.tiktok ?? "", facebook: fb, website: p.website && !/linktr|instagram|linkin\.bio|bio\.link/.test(p.website) ? p.website : "",
-      why: j.why, source: p.handle ? `https://www.instagram.com/${p.handle}/` : p.website || fb, followers: p.followers, picture: p.picture, category: p.category, evidence, country, score,
+      why: j.sells && j.sells !== "nada" && !j.why.toLowerCase().includes(j.sells.toLowerCase()) ? `Vende ${j.sells}. ${j.why}` : j.why, source: p.handle ? `https://www.instagram.com/${p.handle}/` : p.website || fb, followers: p.followers, picture: p.picture, category: p.category, evidence, country, score,
     });
   }
   out.sort((a, b) => b.score - a.score || (b.followers ?? 0) - (a.followers ?? 0));

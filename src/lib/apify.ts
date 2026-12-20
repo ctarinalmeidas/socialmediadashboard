@@ -466,7 +466,7 @@ export async function instagramFull(handles: string[], about = false): Promise<I
       country: s(get(it, "about.country") || get(it, "about.accountBasedIn") || get(it, "aboutSection.country") || it.accountBasedIn || it.country),
       city: s(get(it, "businessAddress.city_name")), fbPage: s(it.facebookPage),
       lastPostAt: dates[dates.length - 1] ?? "",
-      captions: latest.slice(0, 4).map((p) => s(p.caption).replace(/\s+/g, " ").slice(0, 160)).filter(Boolean),
+      captions: latest.slice(0, 12).map((p) => s(p.caption).replace(/\s+/g, " ").slice(0, 240)).filter(Boolean),
       locations: [...new Set(latest.map((p) => s(p.locationName)).filter(Boolean))].slice(0, 4),
     };
   });
