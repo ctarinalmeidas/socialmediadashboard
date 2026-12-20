@@ -12,6 +12,7 @@ import { BD_MONTHLY, bdFacebook, bdInstagram, bdLeft, bdLinkedin, bdSpend, bdTak
 /** LinkedIn e X de cada conta acompanhada (em `insights` `socials-<marca>`, sem migração), com os seguidores. */
 interface ExtraSocials { linkedin?: string; x?: string; li_followers?: number; x_followers?: number; checked?: string }
 import { apifyCredit } from "./apify";
+import { backupFetch, cacheGet, cachePut, type Got, type Net, type Want } from "./social-backup";
 
 /** Garante que a própria marca tem uma conta acompanhada (kind = "marca"), a partir dos links da ficha. */
 export async function ensureSelf(brand: Brand): Promise<Competitor | null> {
@@ -112,21 +113,54 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
   const igPer = (c: Competitor) => (opts.deep ? (c.kind === "marca" ? 30 : 20) : c.kind === "marca" ? 8 : 6);
   const fbPer = (c: Competitor) => (opts.deep ? (c.kind === "marca" ? 20 : 10) : c.kind === "marca" ? 6 : 5);
   const liDays = (c: Competitor) => (opts.deep ? 90 : c.kind === "marca" ? 4 : 10);
+  const ttPer = () => (opts.deep ? 12 : 8);
+
+  // 0) O que cada conta deve trazer hoje, por rede. O que já foi recolhido nas últimas horas vem da cache
+  //    (`social-backup.ts`) e não volta a gastar registos nem crédito; o que nenhuma fonte principal trouxer
+  //    passa no fim pelas reservas gratuitas.
+  const wanted: { c: Competitor; w: Want }[] = [];
+  for (const c of list) {
+    const brandAcc = c.kind === "marca";
+    const today = brandAcc || rivalsToday || apifyFor(c);
+    if (c.instagram && today && !(opts.deep && fresh.has(c.id))) wanted.push({ c, w: { net: "ig", key: igHandle(c.instagram), per: igPer(c), brand: brandAcc } });
+    if (c.tiktok && apifyFor(c)) wanted.push({ c, w: { net: "tt", key: ttHandle(c.tiktok), per: ttPer(), brand: brandAcc } });
+    if (fbList.includes(c) && today) wanted.push({ c, w: { net: "fb", key: fbSend(c), per: fbPer(c), brand: brandAcc } });
+    if (extra[c.id]?.linkedin && (brandAcc || rivalsToday)) wanted.push({ c, w: { net: "li", key: liUrl(extra[c.id].linkedin!), per: opts.deep ? 20 : 5, brand: brandAcc } });
+    if (extra[c.id]?.x && (brandAcc || rivalsToday)) wanted.push({ c, w: { net: "x", key: extra[c.id].x!, per: 10, brand: brandAcc } });
+  }
+  const PLAT: Record<Net, string> = { ig: "Instagram", tt: "TikTok", fb: "Facebook", li: "LinkedIn", x: "X" };
+  const covered = { ig: new Set<string>(), fb: new Set<string>(), tt: new Set<string>(), li: new Set<string>(), x: new Set<string>() };
+  /** Junta o que uma fonte (cache ou reserva) trouxe para uma conta e rede. */
+  const apply = (c: Competitor, net: Net, g: Got) => {
+    for (const p of g.posts) rows.push({ ...p, handle: net === "li" ? liKey(extra[c.id]?.linkedin) : p.handle, competitor_id: c.id, brand_id: brandId, fetched_at: now });
+    if (g.posts.length) covered[net].add(c.id);
+    if (g.followers == null) return;
+    if (net === "ig") up(c.id, { followers: g.followers, ...(g.mediaCount != null ? { media_count: g.mediaCount } : {}) });
+    else if (net === "tt") up(c.id, { tiktok_followers: g.followers });
+    else if (net === "fb") fbFollowers.set(c.id, g.followers);
+    else { extra[c.id] = { ...extra[c.id], [net === "li" ? "li_followers" : "x_followers"]: g.followers }; extraChanged = true; }
+  };
+  const fromCache = new Set<string>();
+  await Promise.all(wanted.map(async ({ c, w }) => {
+    const g = await cacheGet(w).catch(() => null);
+    if (g?.posts.length) { apply(c, w.net, g); fromCache.add(`${w.net}:${c.id}`); }
+  }));
+  const cachedNet = (net: Net, c: Competitor) => fromCache.has(`${net}:${c.id}`);
+
   type Job = { net: "ig" | "fb" | "li" | "x"; c: Competitor; cost: number };
   const jobs: Job[] = [];
   for (const c of list) {
     if (c.kind !== "marca" && !rivalsToday) continue;
-    if (c.instagram && !(opts.deep && fresh.has(c.id))) jobs.push({ net: "ig", c, cost: 1 + igPer(c) });
-    if (fbList.includes(c)) jobs.push({ net: "fb", c, cost: fbPer(c) });
-    if (extra[c.id]?.linkedin) jobs.push({ net: "li", c, cost: opts.deep ? 20 : 5 });
-    if (extra[c.id]?.x) jobs.push({ net: "x", c, cost: 1 });
+    if (c.instagram && !(opts.deep && fresh.has(c.id)) && !cachedNet("ig", c)) jobs.push({ net: "ig", c, cost: 1 + igPer(c) });
+    if (fbList.includes(c) && !cachedNet("fb", c)) jobs.push({ net: "fb", c, cost: fbPer(c) });
+    if (extra[c.id]?.linkedin && !cachedNet("li", c)) jobs.push({ net: "li", c, cost: opts.deep ? 20 : 5 });
+    if (extra[c.id]?.x && !cachedNet("x", c)) jobs.push({ net: "x", c, cost: 1 });
   }
   jobs.sort((a, z) => Number(z.c.kind === "marca") - Number(a.c.kind === "marca"));
   const plan: Job[] = [];
   let planned = 0;
   for (const j of jobs) if (planned + j.cost <= bdBudget) { plan.push(j); planned += j.cost; }
   const pick = (net: Job["net"], brandOnly?: boolean) => plan.filter((j) => j.net === net && (brandOnly === undefined || (j.c.kind === "marca") === brandOnly)).map((j) => j.c);
-  const covered = { ig: new Set<string>(), fb: new Set<string>() };
   const bdErr: string[] = [];
   if (plan.length) {
     const igB = pick("ig", true), igR = pick("ig", false), fbB = pick("fb", true), fbR = pick("fb", false);
@@ -171,7 +205,7 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
   // 2) Apify: o TikTok sempre; Instagram e Facebook só das contas que o Bright Data não trouxe.
   const igLeft = [...byIg.keys()].filter((h) => !covered.ig.has(byIg.get(h)!.id) && apifyFor(byIg.get(h)!));
   const fbSelfLeft = fbSelf.filter((c) => !covered.fb.has(c.id)), fbOthersLeft = fbOthers.filter((c) => !covered.fb.has(c.id) && apifyFor(c));
-  const ttKeys = [...byTt.keys()].filter((h) => apifyFor(byTt.get(h)!));
+  const ttKeys = [...byTt.keys()].filter((h) => !covered.tt.has(byTt.get(h)!.id) && apifyFor(byTt.get(h)!));
   if (lean && igLeft.length + fbOthersLeft.length + ttKeys.length < byIg.size + fbOthers.length + byTt.size) errors.push("Crédito do Apify abaixo de 25%: os concorrentes atualizam-se à segunda-feira.");
   const [ig, tt, fbA, fbB, deepIg, pages] = await Promise.allSettled([
     instagram(igLeft),
@@ -203,6 +237,34 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
       if (c) rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now });
     }
   } else if (fbSelfLeft.length + fbOthersLeft.length) errors.push(fb.reason instanceof Error ? fb.reason.message : "Facebook falhou");
+  // 3) Cache do que as fontes principais trouxeram e reservas gratuitas para as contas que ficaram sem nada.
+  {
+    const got = new Map<string, CompetitorPost[]>();
+    for (const r of rows) { const k = `${r.platform}:${r.competitor_id}`; got.set(k, [...(got.get(k) ?? []), r]); }
+    const followersOf = (c: Competitor, net: Net): number | null => {
+      const u = updates.get(c.id);
+      return (net === "ig" ? u?.followers : net === "tt" ? u?.tiktok_followers : net === "fb" ? fbFollowers.get(c.id) : net === "li" ? extra[c.id]?.li_followers : extra[c.id]?.x_followers) ?? null;
+    };
+    const missing: { c: Competitor; w: Want }[] = [];
+    for (const x of wanted) {
+      if (cachedNet(x.w.net, x.c)) continue;
+      const posts = got.get(`${PLAT[x.w.net]}:${x.c.id}`) ?? [];
+      if (posts.length) {
+        const strip = posts.map(({ competitor_id: _c, brand_id: _b, fetched_at: _f, ...p }) => p);
+        await cachePut(x.w, { posts: strip, followers: followersOf(x.c, x.w.net), mediaCount: x.w.net === "ig" ? updates.get(x.c.id)?.media_count ?? null : null, provider: "principal" }).catch(() => undefined);
+      } else missing.push(x);
+    }
+    if (missing.length) {
+      const back = await backupFetch(missing.map((m) => m.w)).catch(() => []);
+      for (const { want, got: g } of back) {
+        const m = missing.find((x) => x.w === want);
+        if (m) apply(m.c, want.net, g);
+      }
+      await bdSpend(brandId, bdTake()).catch(() => undefined);
+      if (back.length) { if (extraChanged) await sb.from("insights").upsert({ id: extraId, brand_id: brandId, kind: "socials", data: { accounts: extra }, sources: [], created_at: now }); }
+    }
+  }
+
   // Erros do Bright Data só contam se o Apify também não trouxe essa rede.
   for (const e of bdErr) {
     const net = /linkedin/i.test(e) ? "LinkedIn" : /^X:/.test(e) ? "X" : /facebook/i.test(e) ? "Facebook" : "Instagram";

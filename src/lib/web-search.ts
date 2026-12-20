@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { apifyCanSpend, googleSearch, type Serp } from "./apify";
 import { bdCount, bdLeft, brightdataReady } from "./brightdata";
 import { exaSearch } from "./web-reach";
-import { admin, liveServer } from "./server";
+import { readJson, writeJson } from "./private-json";
 
 /**
  * Pesquisa Google sem nunca ficar sem fonte. Uma só porta para todas as pesquisas do painel
@@ -180,30 +180,6 @@ const SOURCES: Source[] = [
 ];
 
 /* ── Estado das fontes (esgotadas este mês) e cache, no armazenamento privado `pesquisas` ─────────── */
-const BUCKET = "pesquisas";
-let bucketOk = false;
-async function bucket() {
-  if (bucketOk) return;
-  const sb = admin();
-  const { data } = await sb.storage.getBucket(BUCKET);
-  if (!data) await sb.storage.createBucket(BUCKET, { public: false }).catch(() => undefined);
-  bucketOk = true;
-}
-async function readJson<T>(path: string): Promise<T | null> {
-  if (!liveServer) return null;
-  try {
-    const { data } = await admin().storage.from(BUCKET).download(path);
-    return data ? (JSON.parse(await data.text()) as T) : null;
-  } catch { return null; }
-}
-async function writeJson(path: string, value: unknown) {
-  if (!liveServer) return;
-  try {
-    await bucket();
-    await admin().storage.from(BUCKET).upload(path, new Blob([JSON.stringify(value)], { type: "application/json" }), { upsert: true, contentType: "application/json" });
-  } catch { /* a cache é só uma poupança */ }
-}
-
 /** Fonte → até quando fica de fora (ms). Guardado por mês; as falhas curtas só na memória. */
 let blocked: Record<string, number> = {};
 let blockedAt = 0;
