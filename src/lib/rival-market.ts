@@ -1,8 +1,8 @@
 import "server-only";
 import { admin } from "./server";
 import { secondsLeft } from "./apify";
-import { bdCount, brightdataReady } from "./brightdata";
-import { exaSearch, readPage } from "./web-reach";
+import { readPage } from "./web-reach";
+import { webSearch } from "./web-search";
 import { structured } from "./claude-run";
 import { countryName } from "./country-check";
 import { igHandle } from "./handles";
@@ -53,37 +53,10 @@ async function timed<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
 
 type Row = { link: string; title: string; source: string; kind: "organic" | "ad" | "shop" };
 
-/** Uma pesquisa no Google pelo SERP do Bright Data (1 registo), já separada em orgânicos, anúncios e Shopping. */
+/** Uma pesquisa no Google pela cadeia de fontes gratuitas (`web-search.ts`), já separada em orgânicos, anúncios e Shopping. */
 async function serp(q: string, cc: string, shop = false): Promise<Row[]> {
-  const zone = process.env.BRIGHTDATA_SERP_ZONE;
-  if (!zone || !brightdataReady) return [];
-  const gl = cc.toLowerCase();
-  const hl = gl === "pt" ? "pt-PT" : gl === "br" ? "pt-BR" : gl;
-  try {
-    const r = await fetch("https://api.brightdata.com/request", {
-      method: "POST", cache: "no-store", signal: AbortSignal.timeout(30000),
-      headers: { Authorization: `Bearer ${process.env.BRIGHTDATA_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ zone, format: "raw", url: `https://www.google.com/search?q=${encodeURIComponent(q)}&gl=${gl}&hl=${hl}&num=20${shop ? "&udm=28" : ""}&brd_json=1` }),
-    });
-    if (!r.ok) return [];
-    bdCount(1);
-    const j = (await r.json().catch(() => ({}))) as Record<string, unknown>;
-    const out: Row[] = [];
-    const take = (list: unknown, kind: Row["kind"]) => {
-      if (!Array.isArray(list)) return;
-      for (const o of list as Record<string, unknown>[]) {
-        if (!o || typeof o !== "object") continue;
-        const link = String(o.link ?? o.url ?? o.display_link ?? "");
-        const title = String(o.title ?? o.name ?? "");
-        const source = String(o.shop ?? o.source ?? o.merchant ?? o.seller ?? o.display_link ?? "");
-        if (link || title) out.push({ link, title, source, kind });
-      }
-    };
-    take(j.organic, "organic");
-    for (const k of ["paid", "top_ads", "bottom_ads", "ads"]) take(j[k], "ad");
-    for (const k of ["product_listing_ads", "shopping", "popular_products", "shopping_results", "products"]) take(j[k], "shop");
-    return out;
-  } catch { return []; }
+  const r = await webSearch(q, { cc, shop });
+  return r.rows.map((x) => ({ link: x.link, title: x.title, source: x.source, kind: x.kind }));
 }
 
 export interface MarketData {
@@ -123,12 +96,6 @@ export async function phaseMarket(brand: Partial<Brand>, plan: Plan, exclude: st
     mineQ ? timed(serp(mineQ, cc), budget, []) : Promise.resolve([] as Row[]),
     brand.id ? admin().from("insights").select("data").eq("brand_id", brand.id).eq("kind", "radar").order("created_at", { ascending: false }).limit(1).maybeSingle().then((r) => r.data, () => null) : Promise.resolve(null),
   ]);
-
-  // Sem SERP do Bright Data: a pesquisa grátis do Exa dá pelo menos os orgânicos (sem posições nem anúncios).
-  if (!organic.some((o) => o.rows.length)) {
-    const ex = await timed(Promise.all(buy.slice(0, 6).map((q) => exaSearch(q, 10).then((r) => ({ q, rows: r.map((x) => ({ link: x.url, title: x.title, source: "", kind: "organic" as const })) })))), Math.min(leftMs(30), 60_000), []);
-    organic.splice(0, organic.length, ...ex);
-  }
 
   type Acc = { domain: string; url: string; title: string; vis: number; pos: number[]; queries: string[]; ads: string[]; shop: number };
   const acc = new Map<string, Acc>();
@@ -246,8 +213,7 @@ export async function phaseNames(brand: Partial<Brand>, plan: Plan, names: Shelf
   const list = names.slice(0, 8);
   const found = await timed(Promise.all(list.map(async (n) => {
     const q = `"${n.name}" ${kw}`;
-    let rows = await serp(q, cc);
-    if (!rows.length) rows = (await exaSearch(`${n.name} ${kw} site oficial`, 6).catch(() => [])).map((x) => ({ link: x.url, title: x.title, source: "", kind: "organic" as const }));
+    const rows = await serp(q, cc);
     const toks = fold(n.name).split(/[^a-z0-9]+/).filter((t) => t.length >= 4 && !/^(grupo|casa|quinta|marca|produtos|charcutaria|salsicharia|fumeiro|enchidos|presuntos?)$/.test(t));
     const key = toks.length ? toks : [flat(n.name)];
     const hit = rows.find((r) => { const h = host(r.link); if (!h || NOISE.test(h) || SHELF.test(h)) return false; const d = flat(root(h)); return key.some((t) => d.includes(t)); });

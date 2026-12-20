@@ -1,8 +1,9 @@
 import "server-only";
+import { searchMany } from "./web-search";
 import { keywordsOf, sharedKw, type BrandKeyword } from "./keywords-shared";
 import { brandContext } from "./brand-context";
 import { structured } from "./claude-run";
-import { fbPagesIn, googleSearch, igHandlesIn, instagramFull, instagramSearchUsers, metaAds, secondsLeft, type IgFull } from "./apify";
+import { fbPagesIn, igHandlesIn, instagramFull, instagramSearchUsers, metaAds, secondsLeft, type IgFull } from "./apify";
 import { exaSearch } from "./web-reach";
 import { geminiGrounded } from "./gemini";
 import { igHandle } from "./handles";
@@ -153,7 +154,7 @@ export async function phaseSearch(brand: Partial<Brand>, plan: Plan, round = 1, 
   const budget = leftMs(30);
   const [igR, serps, web, ads, grounded] = await Promise.all([
     timed(instagramSearchUsers(igTerms, 15), budget, []),
-    timed(googleSearch(queries, cc), budget, []),
+    timed(searchMany(queries, cc), budget, []),
     timed(Promise.all(terms.slice(0, 2).map((t) => exaSearch(`marcas ${adj}s de ${t} no instagram`, 8))).then((x) => x.flat()), Math.min(budget, 45_000), []),
     round === 1 && secondsLeft() > 200 ? timed(metaAds("", adsUrl, true, 20), Math.min(budget, 100_000), []) : Promise.resolve([]),
     timed(geminiGrounded(`Lista até 15 marcas de ${where} que vendem ${terms.join(", ")} e têm conta no Instagram. Só marcas com produto próprio (não lojas, revistas ou influenciadores), sediadas em ${where}. Para cada uma escreve o link completo do Instagram (https://www.instagram.com/...), um por linha.`), 50_000, ""),
