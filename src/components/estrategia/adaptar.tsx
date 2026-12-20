@@ -72,7 +72,7 @@ export function Adaptar({ brand, save }: StepProps) {
   };
   const apply = async (s: StratSignal) => {
     const a = s.action;
-    if (a.kind === "share") { save({ ...setShare(brand, a.pillar, a.value), strat: { ...stratOf(brand), handled: { ...handled, [s.id]: "apply" } } }); toast(`${a.pillar} passa a ${a.value}%. O Planear o mês já usa a nova divisão.`); return; }
+    if (a.kind === "share") { save({ ...setShare(brand, a.pillar, a.value), strat: { ...stratOf(brand), handled: { ...handled, [s.id]: "apply" } } }); toast(`${a.pillar} passa a ${a.value}%. O Gerar calendário já usa a nova divisão.`); return; }
     if (a.kind === "test") return makeTest(s);
     if (a.kind === "idea") { await upsert("ideas", { id: uid("id"), brand_id: brand.id, title: a.title, source: "Comentários", pillar: a.pillar, format: "", link: a.link, notes: s.evidence, used: false, created_at: new Date().toISOString(), stage: "ideia" }); mark(s.id, "apply"); toast("Ideia criada no banco de ideias."); return; }
     mark(s.id, "apply");

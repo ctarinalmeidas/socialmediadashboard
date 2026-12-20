@@ -182,6 +182,41 @@ export const TOOLS: Record<string, Tool> = {
       "\n" + ctx(b),
   },
 
+  /**
+   * Gerar calendário (Cat, 16/12): cada lugar do mês já vem fixado pela estratégia (dia, rede, pilar e, com ritmo, formato).
+   * O modelo só preenche e TEM de citar os factos numerados (F1…) em que cada proposta se apoia.
+   * Método de Darthflute/social-calendar-skill: direção do mês primeiro, uma ideia por publicação, gancho sem o nome da marca,
+   * formato nativo de cada rede, o que resulta na auditoria + concorrentes + tendências a informar o plano.
+   */
+  calendario: {
+    effort: "medium",
+    system: "Planeias calendários de redes sociais só a partir de factos numerados. Cada proposta cita os factos (ids F…) em que se apoia. Nunca escreves números, nomes de contas, tendências ou resultados que não estejam nos factos. Sem frases genéricas de marketing.",
+    maxTokens: 20000,
+    schema: obj({
+      direction: obj({ theme: S, basis: arr(S), weeks: arr(obj({ week: I, focus: S, basis: arr(S) })), avoid: arr(obj({ text: S, basis: arr(S) })) }),
+      items: arr(obj({ slot: S, format: S, title: S, hook: S, concept: S, cta: S, intent: en(INTENTS), basis: arr(S), why: S })),
+    }),
+    prompt: (b) =>
+      `Preenche o calendário de ${str(b.from, 10)} a ${str(b.to, 10)} desta marca. Os lugares já estão decididos pela estratégia (dia, rede, pilar; formato quando o ritmo o fixa). Devolve exatamente um item por lugar, com slot = id do lugar.\n\n` +
+      "1. direction (a direção do mês): theme = a linha que atravessa o mês numa frase, tirada do que os factos mostram (o que resulta na marca, o que resulta nos concorrentes e ainda não fazemos, o que o público pergunta, a mudança aceite na auditoria). weeks = uma entrada por semana do período com o foco dessa semana. avoid = o que os factos dizem para reduzir ou não repetir (formatos ou pilares abaixo da mediana, falhas da auditoria). Cada uma com basis = ids dos factos.\n" +
+      "2. Cada item:\n" +
+      "- basis: 2 a 4 ids de factos. Pelo menos um tem de ser de Analítica, Concorrentes, Tendências, Público, Auditoria ou Ideias (a estratégia sozinha não chega). Se não houver facto que sustente uma ideia para aquele lugar, usa o facto mais próximo do pilar e diz isso em why; nunca inventes.\n" +
+      "- format: se o lugar traz formato, usa esse. Senão escolhe com base nos factos (formato que rende acima da mediana na marca ou no setor; evita o que fica abaixo) e cita o facto. Exatamente um de: " + FORMATS.join(", ") + ". Stories só no Instagram e no Facebook; Texto / LinkedIn só no LinkedIn, Facebook e X.\n" +
+      "- title: curto e concreto (o tema da publicação, não o pilar).\n" +
+      "- hook: a primeira linha, nativa da rede do lugar. Nunca começa pelo nome da marca, por 'Nós' nem por saudação. Quando um facto traz um gancho que resultou (da marca ou de um concorrente), usa o mesmo padrão com outras palavras, nunca copiado. Usa palavras-chave do nicho quando os factos as trazem.\n" +
+      "- concept: 1 a 3 frases com o que se mostra (slides, cena ou imagem). Uma só ideia por publicação.\n" +
+      "- cta: uma só ação, coerente com o objetivo da estratégia.\n" +
+      "- why: uma frase que liga a proposta aos factos citados, com os números exatamente como estão nos factos.\n" +
+      "- Lugares reativos (marcados 'reativo'): parte de um facto de Tendências ou de uma data-chave; se não houver, deixa a ideia como lugar a confirmar na semana, a dizer de que facto partir.\n" +
+      "- Ideias do banco: usa-as quando encaixam no pilar do lugar e cita o facto da ideia.\n" +
+      "- Não repitas o mesmo concorrente ou a mesma tendência em mais de 2 propostas. Roda formatos dentro do que os factos permitem.\n" +
+      "- Escreve em português de Portugal, sem travessões, sem 'não é X, é Y', sem vocabulário vazio (jornada, elevar, mergulhar, desbloquear, experiência única).\n\n" +
+      `Lugares (id · data · dia · rede · pilar · formato fixado · notas):\n${str(b.slots, 12000)}\n\n` +
+      `Factos (só estes contam):\n${str(b.facts, 30000)}\n\n` +
+      (b.notes ? `Notas da social media manager para este período: ${str(b.notes, 1500)}\n\n` : "") +
+      `Ficha da marca:\n${brandContext(b.brand ?? {})}`,
+  },
+
   /** skills copy-editing, copywriting (sinais de IA), caption-writer, brand-review, marketing-psychology */
   "copy-rever": {
     effort: "medium",
