@@ -89,6 +89,9 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
   const [who, setWho] = useState<string>("");
   const [order, setOrder] = useState<"melhores" | "recentes">("melhores");
   const [detail, setDetail] = useState<string>("");
+  // A lista de publicações abre com 18 (3 linhas) e cresce com "Ver mais", para a página não ficar interminável.
+  const [shown, setShown] = useState(18);
+  useEffect(() => setShown(18), [who, order, range, from, to]);
   // Ligações da Visão geral: ?conta=<id> filtra a marca e ?publicacao=<id> abre a publicação em detalhe.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -228,7 +231,7 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
         </div>
         {!feed.length ? <p className="small muted" style={{ margin: 0 }}>Sem publicações recolhidas neste período{who ? ` para ${nameOf(who)}` : ""}.</p> : (
           <div className="rv-feed">
-            {feed.slice(0, 60).map((x) => (
+            {feed.slice(0, shown).map((x) => (
               <button key={x.post.id} className="rv-feed-i" onClick={() => setDetail(x.post.id)} aria-label={`Ver a publicação de ${nameOf(x.post.competitor_id)} em detalhe`}>
                 <Media url={x.post.media_url} seed={x.post.id} className="rv-thumb">{x.ratio >= 1.5 && <span className="rv-x">{times(x.ratio)}</span>}<span className="rv-type">{FORMAT_PT[x.post.media_type] ?? x.post.media_type}</span></Media>
                 <span className="tiny"><b>{nameOf(x.post.competitor_id)}</b> · {new Date(x.post.posted_at).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })}</span>
@@ -238,6 +241,7 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
             ))}
           </div>
         )}
+        {feed.length > shown && <button className="btn sm" style={{ alignSelf: "center" }} onClick={() => setShown((n) => n + 18)}>Ver mais publicações ({feed.length - shown})</button>}
       </div>
 
       <div className="grid g2">

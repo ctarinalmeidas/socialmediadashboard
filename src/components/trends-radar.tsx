@@ -69,7 +69,7 @@ function Status({ busy, err, data }: { busy: boolean; err: string; data?: RadarD
 function Stat({ net, value, label, href }: { net: string; value: string; label: string; href?: string }) {
   const body = (
     <>
-      <span className="tr-stat-net"><PlatformIcon name={net} size={13} /> {net}</span>
+      <span className="tr-stat-net">{net === "Google" ? <Search size={13} aria-hidden /> : <PlatformIcon name={net} size={13} />} {net}</span>
       <b className={`tr-stat-v${value ? "" : " none"}`}>{value || "Sem dados"}</b>
       <span className="tr-stat-l">{label}</span>
     </>
@@ -94,7 +94,7 @@ function NicheKeywords({ nets, brand, country, rising }: { nets: KwNet[]; brand:
         <Stat net="Instagram" value={n.instagram?.posts != null ? fmt(n.instagram.posts) : ""} label={`publicações com #${n.tag}`} href={n.instagram?.url} />
         <Stat net="TikTok" value={n.tiktok?.topViews != null ? fmt(n.tiktok.topViews) : ""} label={`visualizações no vídeo de topo de #${n.tag}`} href={n.tiktok?.url} />
         <Stat net="Facebook" value={n.facebook ? (n.facebook.capped ? "10+" : String(n.facebook.ads)) : ""} label={`anúncios ativos com "${n.k}"`} href={n.facebook?.url} />
-        <Stat net="Site" value={qs.length + ss.length ? String(qs.length + ss.length) : ""} label="pesquisas no Google com a palavra" />
+        <Stat net="Google" value={qs.length + ss.length ? String(qs.length + ss.length) : ""} label="pesquisas no Google com a palavra" />
       </div>
       {(qs.length > 0 || ss.length > 0) && (
         <div className="tr-search">

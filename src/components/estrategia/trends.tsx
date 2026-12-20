@@ -98,7 +98,7 @@ export function Trends({ brand }: StepProps) {
     <section className="strat-block trends" aria-labelledby="tr-h">
       <div className="strat-block-h">
         <h3 id="tr-h"><TrendingUp size={16} aria-hidden /> Tendências de pesquisa e perguntas do público</h3>
-        {data && <span className="tiny muted">Google, {(brand.country || "PT").toUpperCase()}, últimos 12 meses · dados de {new Date(data.fetched_at).toLocaleDateString("pt-PT")}, refeitos todas as semanas</span>}
+        {data && <span className="tiny muted">Google, {(brand.country || "PT").toUpperCase()}, últimos 12 meses · dados de {new Date(data.fetched_at).toLocaleDateString("pt-PT")}, atualizados automaticamente</span>}
       </div>
       {busy && <p className="tool-busy small" role="status"><span className="tool-dot" aria-hidden />A ler o Google Trends e as perguntas mais feitas no Google. Demora cerca de um minuto.</p>}
       {err && <p className="small late-ink" role="alert" style={{ margin: 0 }}>{err}</p>}
