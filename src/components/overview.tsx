@@ -18,7 +18,8 @@ import { fmt, pct } from "@/lib/metrics";
 import { ReadLine } from "./analytics-visual";
 import { BRAND_FORMAT, diagnosis, isLate, verified, sectorHeat, sectorStatus, situation, times } from "@/lib/overview";
 import { countryName } from "@/lib/country-check";
-import type { Brand, Competitor, Insight, PanoramaItem, Post } from "@/lib/types";
+import type { Brand, Competitor, Insight, Post } from "@/lib/types";
+import type { PostRec } from "@/lib/post-recs";
 
 const FORMAT_LABEL: Record<string, string> = { Reel: "Reels", Carrossel: "Carrosséis", Imagem: "Imagem única", Vídeo: "Vídeos" };
 const STATUS_DOT: Partial<Record<Post["status"], string>> = {
@@ -39,8 +40,9 @@ export function useFirstMorning(brand: Brand | null, latest?: Insight) {
   const id = brand?.id ?? "";
   const hasData = !!id && db.competitor_posts.some((p) => p.brand_id === id);
   useEffect(() => {
-    if (!isLive || !id || (latest && latest.data.recs) || !hasData || busy) return;
-    const k = `morning-${latest ? "recs-" : ""}${id}`;
+    // Volta a correr quando a leitura é anterior às publicações recomendadas (sem `posts`).
+    if (!isLive || !id || (latest && latest.data.recs && latest.data.posts) || !hasData || busy) return;
+    const k = `morning-${latest ? "posts-" : ""}${id}`;
     if (sessionStorage.getItem(k)) return;
     sessionStorage.setItem(k, "1");
     setBusy(true);
@@ -359,35 +361,59 @@ function sectorLine(f: { name: string; ratio: number; n: number }[]) {
 export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insight; busy: boolean }) {
   const { db, upsert, toast } = useStore();
   const router = useRouter();
-  const ideas = latest?.data.ideas ?? [];
-  const toPost = (it: PanoramaItem) => {
-    const p = { ...emptyPost(uid("p_"), brand.id, ""), title: it.title, concept: it.detail, status: "Ideia" as const };
+  const recs: PostRec[] = latest?.data.posts ?? [];
+  const notes = (r: PostRec) => [`Primeira linha: “${r.hook}”`, r.concept, r.why, r.measure ? `Medir: ${r.measure}` : "", ...(r.evidence ?? []).map((e) => `${e.source}: ${e.label}`)].filter(Boolean).join("\n");
+  const toPost = (r: PostRec) => {
+    const p = { ...emptyPost(uid("p_"), brand.id, ""), title: r.title, concept: notes(r), status: "Ideia" as const, format: r.format, platforms: [r.platform], pillar: r.pillar, kpi: r.measure, caption: r.hook };
     upsert("posts", p);
     router.push(`/publicacao/${p.id}`);
   };
-  const save = (it: PanoramaItem) => {
-    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title: it.title, source: "Tendência", pillar: "", format: "", link: "", notes: [it.detail, it.basis].filter(Boolean).join(" · "), used: false, created_at: new Date().toISOString() });
+  const save = (r: PostRec) => {
+    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title: r.title, source: "Publicações recomendadas", pillar: r.pillar, format: r.format, link: "", notes: notes(r), used: false, created_at: new Date().toISOString() });
     toast("Guardada no banco de ideias do calendário.");
   };
   return (
     <section className="ov-panel" aria-labelledby="ov-ideas">
       <div className="ov-h"><h2 id="ov-ideas">Publicações recomendadas</h2></div>
-      {!ideas.length && <p className="ov-note">{busy ? "A preparar a primeira análise com os dados recolhidos." : "Disponível após a próxima auditoria diária."}</p>}
-      {ideas.slice(0, 3).map((it, i) => {
-        const saved = db.ideas.some((x) => x.brand_id === brand.id && x.title === it.title);
-        return (
-          <div key={i} className="ov-idea">
-            <div className="col" style={{ gap: 2, minWidth: 0, flex: 1 }}>
-              <b>{it.title}</b>
-              {(it.basis || it.detail) && <span className="ov-note">{it.basis || it.detail}</span>}
-            </div>
-            <div className="ov-idea-a">
-              {!saved && <button className="ov-icon" onClick={() => save(it)} aria-label={`Guardar no banco de ideias: ${it.title}`} title="Guardar no banco de ideias"><Lightbulb size={14} /></button>}
-              <button className="ov-icon" onClick={() => toPost(it)} aria-label={`Criar publicação: ${it.title}`} title="Criar publicação"><Plus size={14} /></button>
-            </div>
-          </div>
-        );
-      })}
+      {!recs.length && (
+        <p className="ov-note">
+          {busy ? "A preparar as recomendações com os dados recolhidos." : latest?.data.postsNote ?? "As recomendações aparecem na próxima leitura da manhã."}
+        </p>
+      )}
+      <div className="ov-pr-list">
+        {recs.map((r, i) => {
+          const saved = db.ideas.some((x) => x.brand_id === brand.id && x.title === r.title);
+          return (
+            <article key={i} className="ov-pr">
+              <div className="ov-pr-top">
+                <span className="ov-pr-meta">
+                  <FormatIcon format={r.format} /> {r.format}
+                  <span aria-hidden>·</span> <PlatformIcon name={r.platform} size={11} /> {r.platform}
+                  {r.pillar && <><span aria-hidden>·</span> {r.pillar}</>}
+                </span>
+                <span className="ov-idea-a">
+                  {!saved && <button className="ov-icon" onClick={() => save(r)} aria-label={`Guardar no banco de ideias: ${r.title}`} title="Guardar no banco de ideias"><Lightbulb size={14} /></button>}
+                  <button className="ov-icon" onClick={() => toPost(r)} aria-label={`Criar publicação: ${r.title}`} title="Criar publicação"><Plus size={14} /></button>
+                </span>
+              </div>
+              <b className="ov-pr-t">{r.title}</b>
+              <q className="ov-pr-hook">{r.hook}</q>
+              <p className="ov-pr-c">{r.concept}</p>
+              {r.why && <p className="ov-pr-why">{r.why}</p>}
+              {!!r.evidence?.length && (
+                <ul className="ov-pr-ev" aria-label="Dados em que se apoia">
+                  {r.evidence.slice(0, 4).map((e) => (
+                    <li key={e.id}>
+                      {e.href ? <Link href={e.href} title={e.source}>{e.label}</Link> : e.url ? <a href={e.url} target="_blank" rel="noreferrer" title={e.source}>{e.label}</a> : <span title={e.source}>{e.label}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {r.measure && <span className="ov-pr-m">Medir: {r.measure}</span>}
+            </article>
+          );
+        })}
+      </div>
     </section>
   );
 }
