@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { requireTeam } from "@/lib/server";
 import { brandContext } from "@/lib/brand-context";
 import { apiError, structured, aiReady } from "@/lib/claude-run";
-import { apifyCanSpend, apifyReady, googleSearch, googleTrends, type TrendTerm } from "@/lib/apify";
+import { apifyCanSpend, apifyReady, googleTrends, type TrendTerm } from "@/lib/apify";
+import { searchMany } from "@/lib/web-search";
 import type { Brand } from "@/lib/types";
 import { activeKw } from "@/lib/keywords-shared";
 
@@ -74,7 +75,7 @@ async function handlePOST(req: Request) {
     const ask = [...new Set([...(core.length ? core : gen.length ? gen : terms)])].slice(0, 4);
     const [trends, serps, wheels, youtube] = await Promise.all([
       timed(googleTrends(terms, cc.toUpperCase()).catch((e) => { errors.push(`Google Trends: ${e instanceof Error ? e.message : "erro"}`); return [] as TrendTerm[]; }), 200_000, [] as TrendTerm[]),
-      body.ideas === false ? Promise.resolve([]) : timed(googleSearch(ask, cc.toUpperCase()).catch((e) => { errors.push(`Pesquisa Google: ${e instanceof Error ? e.message : "erro"}`); return []; }), 150_000, []),
+      body.ideas === false ? Promise.resolve([]) : timed(searchMany(ask, cc.toUpperCase(), { questions: true }).catch((e) => { errors.push(`Pesquisa Google: ${e instanceof Error ? e.message : "erro"}`); return []; }), 150_000, []),
       Promise.all(ask.map((t) => wheel(t, cc))),
       Promise.resolve([] as { term: string; items: string[] }[]), // YouTube retirado das Tendências (Cat, 16/12)
     ]);

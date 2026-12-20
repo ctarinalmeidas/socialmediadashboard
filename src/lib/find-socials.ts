@@ -1,5 +1,6 @@
 import "server-only";
-import { fbPagesIn, googleSearch, igHandlesIn, instagramFull, instagramSearchUsers, type IgFull } from "./apify";
+import { searchMany } from "./web-search";
+import { fbPagesIn, igHandlesIn, instagramFull, instagramSearchUsers, type IgFull } from "./apify";
 import { exaSearch } from "./web-reach";
 import { geminiGrounded } from "./gemini";
 import { countryOf } from "./country-check";
@@ -134,7 +135,7 @@ export async function findSocials(c: Pick<Competitor, "name" | "website" | "inst
       ...(!found.website ? [`${name} site oficial`] : []),
     ];
     const [serps, igSearch, web, grounded] = await Promise.all([
-      googleSearch(queries, country).catch(() => []),
+      searchMany(queries, country).catch(() => []),
       !found.instagram && !igCands.size ? instagramSearchUsers([core, sector ? `${core} ${sector}` : ""].filter(Boolean), 8).catch(() => []) : Promise.resolve([]),
       !found.instagram && !igCands.size ? exaSearch(`${name} ${sector} instagram oficial`, 6).catch(() => []) : Promise.resolve([]),
       // Pesquisa Google do Gemini (só com faturação ativa na chave; senão devolve vazio)

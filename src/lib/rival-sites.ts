@@ -1,8 +1,8 @@
 import "server-only";
 import { activeKw, sharedKw } from "./keywords-shared";
-import { apifyCanSpend, fbPagesIn, googleSearch, igHandlesIn, instagramFull, secondsLeft, type IgFull } from "./apify";
-import { bdCount, bdFacebook, bdInstagram, brightdataReady } from "./brightdata";
-import { exaSearch } from "./web-reach";
+import { apifyCanSpend, fbPagesIn, igHandlesIn, instagramFull, secondsLeft, type IgFull } from "./apify";
+import { bdFacebook, bdInstagram, brightdataReady } from "./brightdata";
+import { searchAll } from "./web-search";
 import { geminiGrounded } from "./gemini";
 import { siteHtml } from "./find-socials";
 import { igHandle } from "./handles";
@@ -21,8 +21,8 @@ import type { Brand } from "./types";
  * 3. `confirm` abre a conta (Apify com crédito, senão Bright Data) e só passa com publicações recentes.
  * Depois o juízo (`phaseJudge`) tira revendedores, media e quem não vende o mesmo.
  *
- * Motores de pesquisa, por ordem: SERP do Bright Data (com BRIGHTDATA_SERP_ZONE), Google pelo Apify (com crédito),
- * Exa (grátis, sempre) e pesquisa Google do Gemini (só com faturação). Nunca se adivinha um @.
+ * Pesquisas pela cadeia de fontes gratuitas com cache (`web-search.ts`: Bright Data SERP, SerpApi, Tavily, Serper,
+ * DuckDuckGo, Exa e por fim o Apify) e pesquisa Google do Gemini (só com faturação). Nunca se adivinha um @.
  */
 
 export interface SiteHit { domain: string; url: string; title: string; queries: string[]; score: number;
@@ -47,25 +47,6 @@ async function timed<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   return out;
 }
 const leftMs = (reserve = 20) => Math.max(0, (Math.min(secondsLeft(), 280) - reserve) * 1000);
-
-/** SERP API do Bright Data (Google, 1 registo por pesquisa, conta nos 5000 do mês). Só com a zona criada no painel. */
-async function bdSerp(q: string, cc: string): Promise<{ url: string; title: string }[]> {
-  const zone = process.env.BRIGHTDATA_SERP_ZONE;
-  if (!zone || !brightdataReady) return [];
-  const gl = cc.toLowerCase();
-  const hl = gl === "pt" ? "pt-PT" : gl === "br" ? "pt-BR" : gl;
-  try {
-    const r = await fetch("https://api.brightdata.com/request", {
-      method: "POST", cache: "no-store", signal: AbortSignal.timeout(30000),
-      headers: { Authorization: `Bearer ${process.env.BRIGHTDATA_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ zone, format: "raw", url: `https://www.google.com/search?q=${encodeURIComponent(q)}&gl=${gl}&hl=${hl}&num=20&brd_json=1` }),
-    });
-    if (!r.ok) return [];
-    bdCount(1);
-    const j = (await r.json().catch(() => ({}))) as { organic?: { link?: string; title?: string }[] };
-    return (j.organic ?? []).map((o) => ({ url: o.link ?? "", title: o.title ?? "" })).filter((o) => o.url);
-  } catch { return []; }
-}
 
 /** Frases de pesquisa do nicho, como as escreveria um cliente, a partir do núcleo das palavras-chave. */
 export function siteQueries(brand: Partial<Brand>, plan: Plan, round: number): string[] {
@@ -100,16 +81,15 @@ export async function phaseSites(brand: Partial<Brand>, plan: Plan, round = 1, e
     hits.set(d, cur);
   };
   const budget = leftMs(30);
-  const useApify = await apifyCanSpend(0.05).catch(() => false);
-  const [serp, apify, exa, grounded] = await Promise.all([
-    timed(Promise.all(queries.map((q) => bdSerp(q, cc).then((r) => ({ q, r })))), Math.min(budget, 90_000), []),
-    useApify ? timed(googleSearch(queries, cc), Math.min(budget, 150_000), []) : Promise.resolve([]),
-    timed(Promise.all(queries.slice(0, 6).map((q) => exaSearch(`${q} site oficial loja`, 8).then((r) => ({ q, r })))), Math.min(budget, 60_000), []),
+  const [serps, grounded] = await Promise.all([
+    timed(searchAll(queries, { cc }), Math.min(budget, 150_000), []),
     timed(geminiGrounded(`Lista até 15 marcas ou produtores de ${where} com site próprio que vendem ${(plan.core ?? plan.products).slice(0, 4).join(", ")}. Só marcas com produto próprio (não supermercados, lojas de muitas marcas, revistas ou receitas). Um site por linha, endereço completo (https://...).`), 50_000, ""),
   ]);
-  for (const { q, r } of serp) r.forEach((x, i) => add(x.url, x.title, q, i < 5 ? 3 : 2));
-  for (const s of apify) s.organic.forEach((x, i) => add(x.url, x.title, s.query, i < 5 ? 3 : 2));
-  for (const { q, r } of exa) r.forEach((x) => add(x.url, x.title, q, 1.5));
+  // Google completo conta mais do que as fontes só de resultados (Tavily, DuckDuckGo, Exa), que não dão posições fiáveis
+  for (const s of serps) {
+    const full = /brightdata|serpapi|serper|apify/.test(s.provider);
+    s.rows.filter((x) => x.kind === "organic").forEach((x, i) => add(x.link, x.title, s.query, full ? (i < 5 ? 3 : 2) : 1.5));
+  }
   for (const m of grounded.matchAll(/https?:\/\/[^\s)\]>"']+/g)) add(m[0], "", "pesquisa Google do Gemini", 1.5);
   // Domínios do país primeiro; depois os que aparecem em mais pesquisas
   const tld = cc === "PT" ? ".pt" : cc === "BR" ? ".br" : `.${cc.toLowerCase()}`;
