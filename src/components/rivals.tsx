@@ -296,7 +296,7 @@ export function RivalsOrganic({ brand, find }: { brand: Brand; find: React.React
         const i = TABS.findIndex((t) => t.v === tab), n = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
         setTab(n.v); (e.currentTarget.querySelector(`[data-tab="${n.v}"]`) as HTMLElement | null)?.focus();
       }}>
-        {TABS.map((t) => <button key={t.v} data-tab={t.v} role="tab" aria-selected={tab === t.v} tabIndex={tab === t.v ? 0 : -1} className={tab === t.v ? "on" : ""} onClick={() => setTab(t.v)}>{t.label}{t.v === "oportunidades" && (tplan ?? plan).recs.length ? <span className="ct-count">{(tplan ?? plan).recs.length}</span> : null}</button>)}
+        {TABS.map((t) => <button key={t.v} data-tab={t.v} role="tab" aria-selected={tab === t.v} tabIndex={tab === t.v ? 0 : -1} className={tab === t.v ? "on" : ""} onClick={() => setTab(t.v)}>{t.label}{t.v === "oportunidades" && (tplan ?? plan).recs.length ? <span className="ct-count">{tplan ? Math.min(4, tplan.recs.length) : plan.recs.length}</span> : null}</button>)}
       </nav>
 
       {tab !== "encontrar" && period}

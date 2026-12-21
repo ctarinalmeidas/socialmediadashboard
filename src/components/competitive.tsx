@@ -153,7 +153,7 @@ export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, self
         <h2>Recomendações de conteúdo</h2>
         {!plan.recs.length ? <p className="small muted" style={{ margin: 0 }}>O conteúdo da {brand.name} e o dos concorrentes não mostram diferenças suficientes neste período para recomendar mudanças.</p> : (
           <ol className="cr-list">
-            {plan.recs.map((r, i) => {
+            {plan.recs.slice(0, 4).map((r, i) => {
               const idea = ideas[`${r.kind}:${r.dim}:${r.value}`];
               const base = idea ? [...r.examples, ...r.mine].filter((x) => idea.basedOn.includes(x.post.id)) : [];
               const exs = idea && base.length ? base : [...r.examples, ...r.mine];
@@ -169,12 +169,10 @@ export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, self
                       {r.kind !== "reduzir" && <button className="cr-save" onClick={() => save(r, idea)} aria-label={`Guardar como ideia: ${idea?.title ?? r.action}`} title="Guardar como ideia"><Lightbulb /></button>}
                     </div>
                     {idea ? (
-                      <dl className="cr-post">
-                        <dt>Tema</dt><dd>{idea.theme}</dd>
-                        <dt>Abertura</dt><dd className="cr-hook">{idea.hook}</dd>
-                        <dt>Imagem</dt><dd>{idea.visual}</dd>
-                        <dt>Estrutura</dt><dd><ol className="cr-steps">{idea.structure.map((x) => <li key={x}>{x}</li>)}</ol></dd>
-                      </dl>
+                      <div className="cr-idea">
+                        <p className="cr-hook">{idea.hook}</p>
+                        <p className="cr-why">{idea.visual}</p>
+                      </div>
                     ) : (
                       <>
                         <p className="cr-why">{r.why}</p>
@@ -183,8 +181,15 @@ export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, self
                     )}
                     {(idea || r.how || exs.length > 0) && (
                       <details className="cr-more">
-                        <summary>{idea ? `Porquê e ${exs.length} ${exs.length === 1 ? "publicação" : "publicações"} de base` : exs.length ? `Como aplicar e ${exs.length} exemplos` : "Como aplicar"}</summary>
-                        {idea ? <p className="cr-why">{r.why}</p> : r.how && <p className="cr-why">{r.how}</p>}
+                        <summary>{idea ? "Estrutura, porquê e publicações de base" : exs.length ? `Como aplicar e ${exs.length} exemplos` : "Como aplicar"}</summary>
+                        {idea && (
+                          <dl className="cr-post">
+                            <dt>Tema</dt><dd>{idea.theme}</dd>
+                            <dt>Estrutura</dt><dd><ol className="cr-steps">{idea.structure.map((x) => <li key={x}>{x}</li>)}</ol></dd>
+                            <dt>Porquê</dt><dd>{r.why}</dd>
+                          </dl>
+                        )}
+                        {!idea && r.how && <p className="cr-why">{r.how}</p>}
                         {exs.length > 0 && <div className="cr-exs">{exs.map((x) => ex(x, x.post.competitor_id === `self-${brand.id}`))}</div>}
                       </details>
                     )}

@@ -3352,6 +3352,9 @@ a.tr-stat:hover { box-shadow: var(--shadow-1); }
 .cr-post dt { color: #86868b; font-size: 12.5px; padding-top: 1px; }
 .cr-post dd { margin: 0; color: #1d1d1f; }
 .cr-hook { font-weight: 500; }
+.cr-idea { display: flex; flex-direction: column; gap: 2px; }
+.cr-idea .cr-hook { margin: 0; font-size: 14px; color: #1d1d1f; }
+.cr-idea .cr-why { color: #6e6e73; }
 .cr-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
 .cr-steps li::marker { color: #86868b; }
 @media (max-width: 600px) { .cr-post { grid-template-columns: 1fr; gap: 2px; } .cr-post dd { margin-bottom: 8px; } }
