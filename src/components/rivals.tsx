@@ -22,6 +22,15 @@ import { Placeholder } from "./analytics";
 import { PlatformIcon } from "./platform-icon";
 import { useLastRefresh } from "./freshness";
 import { RivalsPostAnalysis } from "./rivals-posts";
+import { CompetitiveSummary, ContentRecommendations, TagRecommendations } from "./competitive";
+import { useContentTags } from "./content-analysis";
+import { isLive, postApi } from "@/lib/api-client";
+import { fullTag, type TagsData } from "@/lib/content-shared";
+import { contentPlan, followerSeries, hashtagStats, opportunities, setRows, tagPlan, type FollowerDays } from "@/lib/competitive";
+import { AccountsTable, BestTime, DailyTable, FollowerGrowth, Hashtags, InteractionTypes, PostsBoard, ProfileGrowth, PublishingBehavior, colorFor } from "./rivals-tabs";
+import { analysePosts } from "@/lib/post-analysis";
+import { activeKw } from "@/lib/keywords-shared";
+import { nicheStems } from "@/lib/radar-shared";
 
 const DAY = 86400000;
 const THEME_COLORS = ["#e7c7b3", "#c7d6bf", "#e5c6cb", "#d6d0e6", "#f0dfb8", "#bfd6d9", "#e3d3c4", "#cfd8c8", "#ead1d6", "#dcdce1"];
@@ -79,26 +88,60 @@ function useKeepReadings(brand: Brand, accounts: Competitor[], posts: Competitor
   return { themesBusy: themes.busy, voiceBusy: voice.busy };
 }
 
+/**
+ * Conteúdo das publicações dos concorrentes (objetivo, tema, abertura, imagem), lido pelo modelo como as da marca
+ * (`tags-rivals-<marca>`). Lê as que faltam ao abrir a página, no máximo 3 pedidos por sessão; o cron das 7h00 também lê.
+ */
+function useRivalTags(brand: Brand, posts: CompetitorPost[]) {
+  const { db } = useStore();
+  const id = `tags-rivals-${brand.id}`;
+  const data = useMemo(() => db.insights.find((i) => i.id === id)?.data as unknown as TagsData | undefined, [db.insights, id]);
+  const since = new Date(Date.now() - 60 * DAY).toISOString();
+  const todo = posts.filter((p) => p.posted_at >= since && !fullTag(data?.tags[p.id]) && (p.caption || p.media_url)).length;
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!isLive || !todo || busy) return;
+    const k = `smd-rtags-${brand.id}`;
+    const runs = Number(sessionStorage.getItem(k) ?? 0);
+    if (runs >= 3) return;
+    sessionStorage.setItem(k, String(runs + 1));
+    setBusy(true);
+    postApi("/api/content-tags", { brand_id: brand.id, rivals: true }).catch(() => undefined).finally(() => setBusy(false));
+  }, [brand.id, todo, busy]);
+  return { data, busy: busy && todo > 0 };
+}
+
 interface AccStat { c: Competitor; posts: CompetitorPost[]; scored: Scored[]; med: number; best: number; followers: number | null }
 
-export function RivalsOrganic({ brand }: { brand: Brand }) {
+export type OrgTab = "visao" | "publicacoes" | "conteudo" | "oportunidades" | "conta" | "encontrar";
+const TABS: { v: OrgTab; label: string }[] = [
+  { v: "visao", label: "Visão geral" }, { v: "publicacoes", label: "Publicações" }, { v: "conteudo", label: "Conteúdo" },
+  { v: "oportunidades", label: "Recomendações" }, { v: "conta", label: "Por concorrente" }, { v: "encontrar", label: "Encontrar concorrentes" },
+];
+
+/**
+ * Seis separadores (Cat, 21/12 13:12): Visão geral (Sprout Social), Publicações (Hootsuite), Conteúdo (o que funciona,
+ * hashtags e melhor altura como no Minter.io, temas e tom), Oportunidades, Por concorrente (perfil estilo Social Blade)
+ * e Encontrar concorrentes (`find`, montado pela página). O período vale para todos.
+ */
+export function RivalsOrganic({ brand, find }: { brand: Brand; find: React.ReactNode }) {
   const { db, upsert, toast } = useStore();
+  const [tab, setTab] = useState<OrgTab>("visao");
   const [range, setRange] = useState<Range>("30");
   const [from, setFrom] = useState(isoDay(Date.now() - 30 * DAY));
   const [to, setTo] = useState(isoDay(Date.now()));
   const [open, setOpen] = useState<string>("");
-  const [who, setWho] = useState<string>("");
-  const [order, setOrder] = useState<"melhores" | "recentes">("melhores");
   const [detail, setDetail] = useState<string>("");
-  // A lista de publicações abre com 18 (3 linhas) e cresce com "Ver mais", para a página não ficar interminável.
-  const [shown, setShown] = useState(18);
-  useEffect(() => setShown(18), [who, order, range, from, to]);
-  // Ligações da Visão geral: ?conta=<id> filtra a marca e ?publicacao=<id> abre a publicação em detalhe.
+  // Ligações da Visão geral: ?conta=<id> abre o perfil da conta e ?publicacao=<id> abre a publicação em detalhe; ?separador= escolhe o separador.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    if (q.get("conta")) setWho(q.get("conta")!);
+    if (q.get("conta")) { setOpen(q.get("conta")!); setTab("conta"); }
     if (q.get("publicacao")) setDetail(q.get("publicacao")!);
+    const t = q.get("separador") as OrgTab | null;
+    if (t && TABS.some((x) => x.v === t)) setTab(t);
   }, []);
+  const go = (t: OrgTab) => { setTab(t); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const openAccount = (id: string) => { setOpen(id); go("conta"); };
   const accounts = useMemo(() => db.competitors.filter((c) => c.brand_id === brand.id && isShown(c)).sort((a, b) => (a.kind === "marca" ? -1 : b.kind === "marca" ? 1 : a.name.localeCompare(b.name))), [db.competitors, brand.id]);
   const all = useMemo(() => db.competitor_posts.filter((p) => p.brand_id === brand.id), [db.competitor_posts, brand.id]);
   const busy = useKeepReadings(brand, accounts, all);
@@ -115,22 +158,17 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
     const cur = mine.filter((s) => inRange(s.post));
     return { c, posts: cur.map((s) => s.post), scored: cur, med: median(cur.map((s) => s.total)), best: Math.max(0, ...cur.map((s) => s.ratio)), followers: c.followers ?? c.tiktok_followers ?? null };
   });
-  const maxMed = Math.max(1, ...stats.map((s) => s.med));
   // Só concorrentes com publicações recolhidas: a própria marca e contas sem publicações não aparecem.
   const hasPosts = new Set(all.map((p) => p.competitor_id));
   const rivals = stats.filter((s) => s.c.kind !== "marca" && hasPosts.has(s.c.id));
   const self = stats.find((s) => s.c.kind === "marca");
   const rivalIds = new Set(rivals.map((r) => r.c.id));
 
-  // O que funcionou excecionalmente bem: concorrentes, no período, pelo menos 2,5× a mediana da própria conta.
-  const strong = rivals.flatMap((s) => s.scored).filter((s) => s.ratio >= 2.5).sort((a, b) => b.ratio - a.ratio);
-  const above = strong.length ? strong : rivals.flatMap((s) => s.scored).filter((s) => s.ratio >= 1.5).sort((a, b) => b.ratio - a.ratio);
-  const exceptional = strong.length > 0;
 
   // Temas: id da publicação -> tema.
   const themes = st.themes ?? [];
   const themeOf = useMemo(() => { const m = new Map<string, string>(); themes.forEach((t) => t.posts.forEach((id) => m.set(id, t.name))); return m; }, [themes]);
-  const color = (name: string) => THEME_COLORS[Math.max(0, themes.findIndex((t) => t.name === name)) % THEME_COLORS.length];
+  const color2 = (name: string) => THEME_COLORS[Math.max(0, themes.findIndex((t) => t.name === name)) % THEME_COLORS.length];
   const shareOf = (s: AccStat) => {
     const counts = new Map<string, number>();
     for (const p of s.posts) { const t = themeOf.get(p.id); if (t) counts.set(t, (counts.get(t) ?? 0) + 1); }
@@ -145,112 +183,166 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
   };
 
   const voice = st.voice?.measured ?? [];
-  const opened = stats.find((s) => s.c.id === open);
-  // Todas as publicações do período, de uma marca ou de todos os concorrentes.
-  const feed = rivals.filter((s) => (who ? s.c.id === who : true)).flatMap((s) => s.scored)
-    .sort((a, b) => (order === "melhores" ? b.ratio - a.ratio || b.total - a.total : b.post.posted_at.localeCompare(a.post.posted_at)));
   const detailPost = scoredAll.find((x) => x.post.id === detail);
   const nameOf = (id: string) => accounts.find((c) => c.id === id)?.name ?? "";
 
+  // Resumo (a marca face à mediana dos concorrentes) e Oportunidades, acrescentados a 21/12 a pedido da Cat.
+  const words = useMemo(() => activeKw(brand, ["nucleo", "nicho"], 40), [brand]);
+  const stems = useMemo(() => nicheStems(words), [words]);
+  const rivalKey = [...rivalIds].join();
+  const rows = useMemo(() => setRows(accounts.filter((c) => c.kind === "marca" || rivalIds.has(c.id)), all.filter((p) => rivalIds.has(p.competitor_id) || p.competitor_id === self?.c.id), brand.id, since, until, stems),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [all, brand.id, since, until, stems, rivalKey, self?.c.id]);
+  const rateOf = new Map(rows.map((r) => [r.c.id, r]));
+  const inPeriod = (x: Scored) => { const t = Date.parse(x.post.posted_at); return t >= since && t <= until; };
+  const analysis = useMemo(() => analysePosts(all.filter((p) => rivalIds.has(p.competitor_id)), all.filter((p) => p.competitor_id === self?.c.id), words, (p) => { const t = Date.parse(p.posted_at); return t >= since && t <= until; }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [all, words, since, until, self?.c.id, rivalKey]);
+  const opps = opportunities({
+    brandName: brand.name, works: analysis.works, rows, themes,
+    rivalScored: scoredAll.filter((x) => rivalIds.has(x.post.competitor_id) && inPeriod(x)),
+    selfScored: scoredAll.filter((x) => x.post.competitor_id === self?.c.id && inPeriod(x)), days,
+  });
+
+
+  // Seguidores por dia (gravados pela atualização diária) e cores de cada conta nos gráficos.
+  const fdays = (db.insights.find((i) => i.id === `followers-${brand.id}`)?.data as { days?: FollowerDays } | undefined)?.days;
+  const setAccounts = useMemo(() => [...(self ? [self.c] : []), ...rivals.map((r) => r.c)],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rivalKey, self?.c.id]);
+  const color = useMemo(() => colorFor(setAccounts.map((c) => c.id), self?.c.id), [setAccounts, self?.c.id]);
+  const lastFollowers = useMemo(() => new Map(followerSeries(fdays, setAccounts.map((c) => c.id), 0, Date.now()).map((s) => [s.id, s])), [fdays, setAccounts]);
+  const followersOfId = (id: string) => { const c = accounts.find((x) => x.id === id); return lastFollowers.get(id)?.now ?? (c ? (c.followers ?? c.tiktok_followers ?? null) : null); };
+  const netFollowers = (p: CompetitorPost) => { const c = accounts.find((x) => x.id === p.competitor_id); if (!c) return null; return p.platform === "TikTok" ? c.tiktok_followers ?? null : p.platform === "Facebook" ? null : c.followers ?? null; };
+  const rivalScoredPeriod = useMemo(() => rivals.flatMap((s) => s.scored),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rivalKey, since, until, scoredAll]);
+  const selfScoredPeriod = self?.scored ?? [];
+  const selfPostsAll = all.filter((p) => p.competitor_id === self?.c.id);
+  const current = rivals.find((r) => r.c.id === open) ?? rivals[0];
+  // Conteúdo (objetivo, tema, abertura, imagem) das publicações da marca e dos concorrentes.
+  const brandTags = useContentTags(brand);
+  const rivalTags = useRivalTags(brand, all.filter((p) => rivalIds.has(p.competitor_id)));
+  const rivalTag = useMemo(() => { const t = rivalTags.data?.tags ?? {}; return (id: string) => t[id]; }, [rivalTags.data]);
+  const selfTag = useMemo(() => { const t = brandTags.data?.tags ?? {}; return (id: string) => t[id]; }, [brandTags.data]);
+  const tplan = useMemo(() => {
+    // O período escolhido, se tiver 12 publicações dos concorrentes lidas; senão os últimos 90 dias.
+    const inP = (x: Scored) => { const t = Date.parse(x.post.posted_at); return t >= since && t <= until; };
+    const r = scoredAll.filter((x) => rivalIds.has(x.post.competitor_id)), m = scoredAll.filter((x) => x.post.competitor_id === self?.c.id);
+    const enough = r.filter(inP).filter((x) => rivalTag(x.post.id)).length >= 12;
+    const win = (x: Scored) => (enough ? inP(x) : Date.parse(x.post.posted_at) >= Date.now() - 90 * DAY);
+    return tagPlan({ brandName: brand.name, days: enough ? days : 90, rivals: r.filter(win), self: m.filter(win), rivalTag, selfTag });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scoredAll, rivalKey, self?.c.id, since, until, rivalTag, selfTag, brand.name, days]);
+  const plan = useMemo(() => contentPlan({ brandName: brand.name, days, rows, works: analysis.works, opps, rivalScored: rivalScoredPeriod, tags: hashtagStats(rivalScoredPeriod, selfPostsAll.filter((p) => { const t = Date.parse(p.posted_at); return t >= since && t <= until; })) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [brand.name, days, rows, analysis, rivalScoredPeriod, since, until]);
+
+  const period = (
+    <div className="row wrap" style={{ gap: 10 }}>
+      <span className="small muted">Período</span>
+      <Seg value={range} onChange={setRange} options={[{ v: "7" as const, label: "7 dias" }, { v: "14", label: "14 dias" }, { v: "30", label: "30 dias" }, { v: "datas", label: "Datas" }]} />
+      {range === "datas" && (
+        <span className="row rv-dates">
+          <label className="tiny muted">De <input type="date" className="input" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
+          <label className="tiny muted">a <input type="date" className="input" value={to} min={from} max={isoDay(Date.now())} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
+        </span>
+      )}
+      {(busy.themesBusy || busy.voiceBusy) && <span className="tiny muted">A ler as publicações novas…</span>}
+    </div>
+  );
+  const empty = <div className="card pad"><Placeholder kind="tiles" note="Os concorrentes aparecem aqui quando as publicações deles forem recolhidas" /></div>;
+
   return (
     <div className="col" style={{ gap: 16 }}>
-      <div className="row wrap" style={{ gap: 10 }}>
-        <span className="small muted">Período</span>
-        <Seg value={range} onChange={setRange} options={[{ v: "7" as const, label: "7 dias" }, { v: "14", label: "14 dias" }, { v: "30", label: "30 dias" }, { v: "datas", label: "Datas" }]} />
-        {range === "datas" && (
-          <span className="row rv-dates">
-            <label className="tiny muted">De <input type="date" className="input" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
-            <label className="tiny muted">a <input type="date" className="input" value={to} min={from} max={isoDay(Date.now())} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
-          </span>
-        )}
-        {(busy.themesBusy || busy.voiceBusy) && <span className="tiny muted">A ler as publicações novas…</span>}
-      </div>
+      <nav className="ct-tabs" role="tablist" aria-label="Análise de concorrentes" onKeyDown={(e) => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        const i = TABS.findIndex((t) => t.v === tab), n = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
+        setTab(n.v); (e.currentTarget.querySelector(`[data-tab="${n.v}"]`) as HTMLElement | null)?.focus();
+      }}>
+        {TABS.map((t) => <button key={t.v} data-tab={t.v} role="tab" aria-selected={tab === t.v} tabIndex={tab === t.v ? 0 : -1} className={tab === t.v ? "on" : ""} onClick={() => setTab(t.v)}>{t.label}{t.v === "oportunidades" && (tplan ?? plan).recs.length ? <span className="ct-count">{(tplan ?? plan).recs.length}</span> : null}</button>)}
+      </nav>
 
-      {!rivals.length ? <div className="card pad"><Placeholder kind="tiles" note="Os concorrentes aparecem aqui quando as publicações deles forem recolhidas" /></div> : (
-        <div className="rv-accounts">
-          {rivals.map((s) => (
-            <button key={s.c.id} className={`rv-acc ${s.c.kind === "marca" ? "me" : ""}`} onClick={() => setOpen(s.c.id)} aria-label={`Abrir a ficha de ${s.c.name}`}>
-              <span className="row" style={{ gap: 8 }}>
-                <span className="rv-avatar" aria-hidden>{s.c.name.slice(0, 1)}</span>
-                <b className="small rv-name">{s.c.name}</b>
-                {s.c.kind === "marca" && <span className="chip t-sage">a marca</span>}
-              </span>
-              <span className="tiny muted">{s.followers ? `${fmt(s.followers)} seguidores` : "Seguidores por recolher"}</span>
-              <span className="tiny">{s.posts.length} {s.posts.length === 1 ? "publicação" : "publicações"} · {fmt(Math.round(s.med))} interações (mediana)</span>
-              <span className="rv-bar"><i style={{ width: `${(s.med / maxMed) * 100}%` }} /></span>
-              {!s.c.instagram && !s.c.facebook && !s.c.tiktok && <span className="tiny muted">Sem redes ligadas</span>}
-            </button>
-          ))}
-        </div>
-      )}
+      {tab !== "encontrar" && period}
 
-      {rivals.length > 0 && <RivalsPostAnalysis brand={brand} rivals={all.filter((p) => rivalIds.has(p.competitor_id))} self={all.filter((p) => p.competitor_id === self?.c.id)} accounts={rivals.map((r) => r.c)} since={since} until={until} onPost={setDetail} />}
-
-      <div className="card pad col" style={{ gap: 14 }}>
-        <div className="section-title">
-          <h2>{exceptional || !above.length ? "O que funcionou excecionalmente bem" : "O que funcionou acima do habitual"}</h2>
-          <span className="tiny muted">{exceptional || !above.length ? "publicações dos concorrentes com pelo menos 2,5 vezes a interação habitual da própria conta" : "nenhuma chegou a 2,5 vezes neste período; estas passaram 1,5 vezes"}</span>
-        </div>
-        {!above.length ? <Placeholder kind="tiles" note="Aparece quando houver pelo menos 6 publicações recolhidas por concorrente" /> : (
-          <div className="rv-grid">
-            {above.slice(0, 10).map((s) => {
-              const who = accounts.find((c) => c.id === s.post.competitor_id)?.name ?? "";
-              const why = st.why?.[s.post.id];
-              return (
-                <article key={s.post.id} className="rv-post">
-                  <button className="rv-open" onClick={() => setDetail(s.post.id)} aria-label={`Ver a publicação de ${who} em detalhe`}>
-                    <Media url={s.post.media_url} seed={s.post.id} className="rv-thumb">
-                      <span className="rv-x">{times(s.ratio)}</span>
-                      <span className="rv-type">{FORMAT_PT[s.post.media_type] ?? s.post.media_type}</span>
-                    </Media>
-                  </button>
-                  <b className="tiny">{who} · {ago(s.post.posted_at)}</b>
-                  <span className="tiny muted rv-cap">{firstLine(s.post.caption) || "Sem legenda"}</span>
-                  {why?.pattern && <span className="tiny"><b>Porque funcionou:</b> {why.pattern}</span>}
-                  <span className="tiny muted">{fmt(s.total)} interações{themeOf.get(s.post.id) ? ` · ${themeOf.get(s.post.id)}` : ""}</span>
-                  <span className="row wrap" style={{ gap: 6 }}>
-                    <button className="btn sm" onClick={() => saveIdea(s)}><Lightbulb /> Guardar como ideia</button>
-                    {s.post.url && <a className="btn sm ghost" href={s.post.url} target="_blank" rel="noreferrer" aria-label="Abrir a publicação original"><ExternalLink /></a>}
-                  </span>
-                </article>
-              );
-            })}
+      {tab === "visao" && (!rivals.length ? empty : (
+        <>
+          <CompetitiveSummary rows={rows} brand={brand} />
+          <FollowerGrowth days={fdays} accounts={setAccounts} since={since} until={until} color={color} nameOf={(id) => (id === self?.c.id ? brand.name : nameOf(id))} />
+          <div className="grid g2">
+            <PublishingBehavior rows={rows} posts={all} brand={brand} since={since} until={until} />
+            <InteractionTypes rows={rows} posts={all} brand={brand} since={since} until={until} />
           </div>
-        )}
-      </div>
+          <AccountsTable rows={rows} brand={brand} followers={followersOfId} onOpen={openAccount} onPost={setDetail} />
+        </>
+      ))}
 
-      <div className="card pad col" style={{ gap: 14 }}>
-        <div className="section-title">
-          <h2>Publicações</h2>
-          <span className="tiny muted">{feed.length} no período · imagem, legenda completa e números de cada uma</span>
-        </div>
-        <div className="row wrap" style={{ gap: 8 }}>
-          <div className="rv-who" role="tablist" aria-label="Marca">
-            <button role="tab" aria-selected={!who} className={!who ? "on" : ""} onClick={() => setWho("")}>Todos os concorrentes</button>
-            {rivals.map(({ c }) => <button key={c.id} role="tab" aria-selected={who === c.id} className={who === c.id ? "on" : ""} onClick={() => setWho(c.id)}>{c.name}</button>)}
-          </div>
-          <span className="spacer" />
-          {who && <button className="btn sm" onClick={() => setOpen(who)}>Comparar {nameOf(who)} com a {brand.name}</button>}
-          <Seg value={order} onChange={setOrder} options={[{ v: "melhores" as const, label: "Melhores" }, { v: "recentes", label: "Recentes" }]} />
-        </div>
-        {!feed.length ? <p className="small muted" style={{ margin: 0 }}>Sem publicações recolhidas neste período{who ? ` para ${nameOf(who)}` : ""}.</p> : (
-          <div className="rv-feed">
-            {feed.slice(0, shown).map((x) => (
-              <button key={x.post.id} className="rv-feed-i" onClick={() => setDetail(x.post.id)} aria-label={`Ver a publicação de ${nameOf(x.post.competitor_id)} em detalhe`}>
-                <Media url={x.post.media_url} seed={x.post.id} className="rv-thumb">{x.ratio >= 1.5 && <span className="rv-x">{times(x.ratio)}</span>}<span className="rv-type">{FORMAT_PT[x.post.media_type] ?? x.post.media_type}</span></Media>
-                <span className="tiny"><b>{nameOf(x.post.competitor_id)}</b> · {new Date(x.post.posted_at).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })}</span>
-                <span className="tiny muted rv-cap">{firstLine(x.post.caption) || "Sem legenda"}</span>
-                <span className="tiny muted">{fmt(x.total)} interações{themeOf.get(x.post.id) ? ` · ${themeOf.get(x.post.id)}` : ""}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {feed.length > shown && <button className="btn sm" style={{ alignSelf: "center" }} onClick={() => setShown((n) => n + 18)}>Ver mais publicações ({feed.length - shown})</button>}
-      </div>
+      {tab === "publicacoes" && (!rivals.length ? empty : (
+        <PostsBoard list={rivalScoredPeriod} accounts={rivals.map((r) => r.c)} nameOf={nameOf} followersOf={netFollowers} onPost={setDetail} />
+      ))}
 
-      <details className="card pad fold">
-        <summary><b>Temas e tom de cada concorrente</b> <span className="tiny muted">peso de cada tema e réguas do tom de voz</span></summary>
-      <div className="grid g2" style={{ marginTop: 14 }}>
+      {tab === "conteudo" && (!rivals.length ? empty : (
+        <>
+          <RivalsPostAnalysis brand={brand} rivals={all.filter((p) => rivalIds.has(p.competitor_id))} self={selfPostsAll} accounts={rivals.map((r) => r.c)} since={since} until={until} onPost={setDetail} />
+          <div className="grid g2">
+            <Hashtags rivals={rivalScoredPeriod} brandPosts={selfPostsAll.filter((p) => { const t = Date.parse(p.posted_at); return t >= since && t <= until; })} brand={brand} />
+            <BestTime rivals={rivalScoredPeriod} selfBest={selfScoredPeriod} />
+          </div>
+          <ThemesAndTone rivals={rivals} stats={stats} themes={themes} themeOf={themeOf} color={color2} shareOf={shareOf} voice={voice} hasPosts={hasPosts} busy={busy} />
+        </>
+      ))}
+
+      {tab === "oportunidades" && (!rivals.length ? empty : tplan ? <TagRecommendations plan={tplan} brand={brand} onPost={setDetail} nameOf={nameOf} rivalTag={rivalTag} selfTag={selfTag} /> : (
+        <>
+          {rivalTags.busy && <span className="tiny muted">A ler o conteúdo das publicações dos concorrentes…</span>}
+          <ContentRecommendations plan={plan} brand={brand} onPost={setDetail} nameOf={nameOf} />
+        </>
+      ))}
+
+      {tab === "conta" && (!current ? empty : (
+        <>
+          <div className="rv-who" role="tablist" aria-label="Concorrente">
+            {rivals.map(({ c }) => <button key={c.id} role="tab" aria-selected={current.c.id === c.id} className={current.c.id === c.id ? "on" : ""} onClick={() => setOpen(c.id)}>{c.name}</button>)}
+          </div>
+          <RivalProfile key={current.c.id} s={current} me={self} days={days} brand={brand} onPost={setDetail} themeOf={themeOf} color={color2} voice={voice.find((m) => m.id === current.c.id)?.axes} myVoice={voice.find((m) => m.kind === "marca")?.axes} shareOf={shareOf}
+            kpis={(() => {
+              const r = rateOf.get(current.c.id), f = lastFollowers.get(current.c.id);
+              return [
+                { label: "Seguidores", value: followersOfId(current.c.id) != null ? fmt(followersOfId(current.c.id)!) : "–" },
+                { label: "Variação em 30 dias", value: f?.d30 != null ? `${f.d30 > 0 ? "+" : f.d30 < 0 ? "−" : ""}${fmt(Math.abs(f.d30))}` : "–" },
+                { label: "Publicações por semana", value: r?.n ? r.perWeek.toLocaleString("pt-PT", { maximumFractionDigits: 1 }) : "–" },
+                { label: "Taxa de interação", value: r?.rate != null ? `${r.rate.toLocaleString("pt-PT", { maximumFractionDigits: 2 })}%` : "–" },
+                { label: "Interações (mediana)", value: fmt(Math.round(current.med)) },
+                { label: "Melhor publicação", value: current.best ? times(current.best) : "–" },
+              ];
+            })()}
+            extra={(
+              <div className="grid g2 ct-prof-grid">
+                <div className="col" style={{ gap: 16 }}>
+                  <ProfileGrowth days={fdays} id={current.c.id} since={since} until={until} />
+                  <DailyTable days={fdays} id={current.c.id} posts={current.posts} since={since} until={until} />
+                </div>
+                <div className="col" style={{ gap: 16 }}>
+                  <Hashtags rivals={current.scored} brandPosts={selfPostsAll} brand={brand} title="Hashtags" />
+                  <BestTime rivals={current.scored} title="Melhor altura" who="da conta" />
+                </div>
+              </div>
+            )} />
+        </>
+      ))}
+
+      {tab === "encontrar" && find}
+
+      {detailPost && <PostDetail x={detailPost} name={nameOf(detailPost.post.competitor_id) || brand.name} theme={themeOf.get(detailPost.post.id)} why={st.why?.[detailPost.post.id]?.pattern} onIdea={() => saveIdea(detailPost)} onClose={() => setDetail("")} />}
+    </div>
+  );
+}
+
+/** Temas e tom de cada concorrente: peso de cada tema e réguas do tom de voz, medidos nas publicações. */
+function ThemesAndTone({ rivals, stats, themes, themeOf, color, shareOf, voice, hasPosts, busy }: { rivals: AccStat[]; stats: AccStat[]; themes: StratTheme[]; themeOf: Map<string, string>; color: (n: string) => string; shareOf: (s: AccStat) => { total: number; parts: { name: string; n: number; pct: number }[] }; voice: { id: string; name: string; kind: string; axes: number[] }[]; hasPosts: Set<string>; busy: { themesBusy: boolean; voiceBusy: boolean } }) {
+  return (
+    <div className="card pad">
+      <div className="grid g2">
         <div className="col" style={{ gap: 12 }}>
           <div className="section-title"><h2>Pilares de cada marca</h2><span className="tiny muted">peso de cada tema nas publicações do período</span></div>
           {!themes.length ? <Placeholder kind="hbars" note={busy.themesBusy ? "A agrupar as publicações em temas" : "Aparece depois de as publicações serem lidas"} /> : (
@@ -294,23 +386,18 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
           )}
         </div>
       </div>
-      </details>
-
-      {opened && <RivalSheet s={opened} me={opened.c.kind === "marca" ? undefined : self} days={days} brand={brand} onClose={() => setOpen("")} onPost={(id) => { setOpen(""); setDetail(id); }} themeOf={themeOf} color={color} voice={voice.find((m) => m.id === opened.c.id)?.axes} myVoice={voice.find((m) => m.kind === "marca")?.axes} shareOf={shareOf} />}
-      {detailPost && <PostDetail x={detailPost} name={nameOf(detailPost.post.competitor_id)} theme={themeOf.get(detailPost.post.id)} why={st.why?.[detailPost.post.id]?.pattern} onIdea={() => saveIdea(detailPost)} onClose={() => setDetail("")} />}
     </div>
   );
 }
 
-/** Ficha do concorrente: números do período, pilares, tom e todas as publicações (as melhores primeiro). */
-function RivalSheet({ s, me, days, brand, onClose, onPost, themeOf, color, voice, myVoice, shareOf }: { s: AccStat; me?: AccStat; days: number; brand: Brand; onClose: () => void; onPost: (id: string) => void; themeOf: Map<string, string>; color: (n: string) => string; voice?: number[]; myVoice?: number[]; shareOf: (s: AccStat) => { total: number; parts: { name: string; n: number; pct: number }[] } }) {
+/** Perfil do concorrente (separador "Por concorrente", estilo Social Blade): números do período, seguidores dia a dia, pilares, tom, comparação com a marca e todas as publicações. */
+function RivalProfile({ s, me, days, brand, onPost, themeOf, color, voice, myVoice, shareOf, extra, kpis }: { s: AccStat; me?: AccStat; days: number; brand: Brand; extra: React.ReactNode; kpis: { label: string; value: string }[]; onPost: (id: string) => void; themeOf: Map<string, string>; color: (n: string) => string; voice?: number[]; myVoice?: number[]; shareOf: (s: AccStat) => { total: number; parts: { name: string; n: number; pct: number }[] } }) {
   const [order, setOrder] = useState<"melhores" | "recentes">("melhores");
   const list = [...s.scored].sort((a, b) => (order === "melhores" ? b.total - a.total : b.post.posted_at.localeCompare(a.post.posted_at)));
   const sh = shareOf(s);
   const formats = Object.entries(s.posts.reduce<Record<string, number>>((a, p) => { a[FORMAT_PT[p.media_type] ?? p.media_type] = (a[FORMAT_PT[p.media_type] ?? p.media_type] ?? 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]);
   return (
-    <Modal onClose={onClose}>
-      <div className="col rv-sheet">
+    <div className="card pad col rv-sheet ct-profile">
         <div className="row" style={{ gap: 10 }}>
           <span className="rv-avatar lg" aria-hidden>{s.c.name.slice(0, 1)}</span>
           <div className="col" style={{ gap: 2 }}>
@@ -323,12 +410,10 @@ function RivalSheet({ s, me, days, brand, onClose, onPost, themeOf, color, voice
           </div>
         </div>
         {s.c.why && <p className="small muted" style={{ margin: 0 }}>{s.c.why}</p>}
-        <div className="rv-kpis">
-          <div><span className="tiny muted">Seguidores</span><b>{s.followers ? fmt(s.followers) : "–"}</b></div>
-          <div><span className="tiny muted">Publicações</span><b>{s.posts.length}</b></div>
-          <div><span className="tiny muted">Interações (mediana)</span><b>{fmt(Math.round(s.med))}</b></div>
-          <div><span className="tiny muted">Melhor publicação</span><b>{s.best ? times(s.best) : "–"}</b></div>
+        <div className="rv-kpis ct-kpis">
+          {kpis.map((k) => <div key={k.label}><span className="tiny muted">{k.label}</span><b>{k.value}</b></div>)}
         </div>
+        {extra}
         {sh.total > 0 && (
           <div className="col" style={{ gap: 6 }}>
             <b className="small">Pilares</b>
@@ -357,10 +442,8 @@ function RivalSheet({ s, me, days, brand, onClose, onPost, themeOf, color, voice
             ))}
           </div>
         )}
-        <div className="row"><span className="spacer" /><button className="btn" onClick={onClose}>Fechar a ficha de {s.c.name}</button></div>
-        <span className="tiny muted">Dados públicos de {brand.name === s.c.name ? "a marca" : s.c.name}; a mediana usa todas as publicações recolhidas desta conta.</span>
-      </div>
-    </Modal>
+        <span className="tiny muted">Dados públicos de {s.c.name}; a mediana usa todas as publicações recolhidas desta conta.</span>
+    </div>
   );
 }
 

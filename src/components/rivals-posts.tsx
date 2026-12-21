@@ -7,7 +7,6 @@
  */
 import { useCallback, useMemo } from "react";
 import { analysePosts, brandGap, DIMS, type Finding } from "@/lib/post-analysis";
-import { VERDICT_LABEL } from "@/lib/stats";
 import { activeKw } from "@/lib/keywords-shared";
 import { fmt } from "@/lib/metrics";
 import { interactions } from "@/lib/outliers";
@@ -28,8 +27,6 @@ function FindingCard({ f, brand, onPost, good }: { f: Finding; brand: Brand; onP
     <article className={`pa-card ${good ? "up" : "down"}`}>
       <div className="row" style={{ gap: 8, alignItems: "baseline" }}>
         <span className="tiny muted">{f.dim} · {f.n} publicações</span>
-        <span className="spacer" />
-        <span className={`chip tiny ${f.verdict === "confirmado" ? "t-sage" : "t-peach"}`}>{VERDICT_LABEL[f.verdict]}</span>
       </div>
       <div className="row" style={{ gap: 10, alignItems: "baseline" }}>
         <b className="pa-group">{f.group}</b>
@@ -104,7 +101,7 @@ export function RivalsPostAnalysis({ brand, rivals, accounts, self, since, until
               <div key={d} className="pa-dim">
                 <b className="small">{d}</b>
                 {list.map((f) => (
-                  <div key={f.group} className="pa-row" title={`${f.group}: ${times(f.ratio)} o habitual, ${f.n} publicações (${VERDICT_LABEL[f.verdict]})`}>
+                  <div key={f.group} className="pa-row" title={`${f.group}: ${times(f.ratio)} o habitual, ${f.n} publicações`}>
                     <span className="tiny pa-lbl">{f.group}</span>
                     <span className="pa-bar"><i className={f.ratio >= 1 ? "up" : "down"} style={{ width: `${Math.min(100, (f.ratio / maxR) * 100)}%` }} /><em style={{ left: `${(1 / maxR) * 100}%` }} aria-hidden /></span>
                     <span className="tiny pa-val">{times(f.ratio)} <span className="muted">· {f.n}</span></span>
@@ -113,7 +110,7 @@ export function RivalsPostAnalysis({ brand, rivals, accounts, self, since, until
               </div>
             ))}
           </div>
-          <span className="tiny muted">A linha vertical marca o habitual (×1,0). O número a seguir é a quantidade de publicações. Diferenças marcadas como &quot;Pode ser acaso&quot; não entram nos cartões de cima.</span>
+          <span className="tiny muted">A linha vertical marca o habitual (×1,0). O número a seguir é a quantidade de publicações.</span>
         </>
       )}
 

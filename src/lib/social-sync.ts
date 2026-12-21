@@ -241,5 +241,23 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
   ].filter((x): x is NonNullable<typeof x> => x !== null);
   if (stats.length) await sb.from("stats").upsert(stats);
 
+  // Seguidores dos concorrentes, um registo por dia (Concorrentes > Visão geral e Por concorrente; Cat, 21/12).
+  // O histórico começa no dia em que a conta passa a ser acompanhada: não há fonte gratuita para os dias anteriores.
+  const snap: Record<string, { ig?: number; tt?: number; fb?: number }> = {};
+  for (const c of list) {
+    if (c.kind !== "concorrente" && c.kind !== "marca") continue;
+    const u = updates.get(c.id) ?? {};
+    const ig = u.followers ?? c.followers ?? undefined, tt = u.tiktok_followers ?? c.tiktok_followers ?? undefined, fbv = fbFollowers.get(c.id);
+    if (ig != null || tt != null || fbv != null) snap[c.id] = { ...(ig != null ? { ig } : {}), ...(tt != null ? { tt } : {}), ...(fbv != null ? { fb: fbv } : {}) };
+  }
+  if (Object.keys(snap).length) {
+    const id = `followers-${brandId}`;
+    const { data: prevF } = await sb.from("insights").select("data").eq("id", id).maybeSingle();
+    const days = { ...(((prevF?.data as { days?: Record<string, typeof snap> } | null)?.days) ?? {}) };
+    days[day] = { ...(days[day] ?? {}), ...snap };
+    const keep = Object.keys(days).sort().slice(-400);
+    await sb.from("insights").upsert({ id, brand_id: brandId, kind: "followers", data: { days: Object.fromEntries(keep.map((d) => [d, days[d]])) }, sources: [], created_at: now });
+  }
+
   return { accounts: list.length, posts: rows.length, errors };
 }

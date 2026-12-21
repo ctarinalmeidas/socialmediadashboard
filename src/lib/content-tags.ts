@@ -37,13 +37,16 @@ const BATCH = 10;
 const clean = (s: string) => s.replace(/\s+/g, " ").replace(/[.;:]+$/, "").trim().slice(0, 40);
 
 /** Lê as publicações ainda sem etiquetas (as mais recentes primeiro). Devolve as etiquetas novas e a lista de assuntos. */
-export async function tagPosts(brand: Brand, posts: CompetitorPost[], subjects: string[], max = 40): Promise<{ tags: Record<string, PostTags>; subjects: string[] }> {
+export async function tagPosts(brand: Brand, posts: CompetitorPost[], subjects: string[], max = 40, rivals = false): Promise<{ tags: Record<string, PostTags>; subjects: string[] }> {
   const out: Record<string, PostTags> = {};
   const list = [...subjects];
   for (let i = 0; i < Math.min(posts.length, max); i += BATCH) {
     const batch = posts.slice(i, Math.min(i + BATCH, max));
     const intro =
-      `Classifica o CONTEÚDO de cada publicação real da marca ${brand.name} (vês a imagem ou a capa do vídeo e lês a legenda).\n\nMARCA\n${brandContext(brand)}\n\n` +
+      (rivals
+        ? `Classifica o CONTEÚDO de cada publicação real de CONCORRENTES da marca ${brand.name} (vês a imagem ou a capa do vídeo e lês a legenda). ` +
+          `Os temas usam a lista da marca abaixo, para se poderem comparar: um produto equivalente do concorrente fica com o tema da marca.\n\nMARCA\n${brandContext(brand)}\n\n`
+        : `Classifica o CONTEÚDO de cada publicação real da marca ${brand.name} (vês a imagem ou a capa do vídeo e lês a legenda).\n\nMARCA\n${brandContext(brand)}\n\n`) +
       `Responde a quatro perguntas diferentes, sem repetir a mesma ideia em duas delas:\n` +
       `- subject (Tema, de que fala): o produto, a gama, o ingrediente ou o serviço de que a publicação fala, em 1 a 4 palavras ` +
       `(por exemplo o nome de uma gama da marca). NUNCA uma época ou data, pessoas, bastidores, promoções nem o tipo de publicação: isso responde-se no objetivo e na imagem. ` +
@@ -106,6 +109,39 @@ export async function tagBrand(brandId: string, max = 40): Promise<{ added: numb
     const at = new Date().toISOString();
     const data: TagsData = { tags: { ...prev.tags, ...r.tags }, subjects: [...new Set(r.subjects)], at };
     await sb.from("insights").upsert({ id: TAGS_ID(brandId), brand_id: brandId, kind: "tags", data, sources: [], created_at: at });
+  }
+  return { added, left: Math.max(0, todo.length - added) };
+}
+
+/** Id da linha com as etiquetas das publicações dos concorrentes de uma marca. */
+export const RIVAL_TAGS_ID = (brandId: string) => `tags-rivals-${brandId}`;
+
+/**
+ * Lê o conteúdo das publicações dos concorrentes acompanhados (últimos 60 dias), com a lista de temas da marca,
+ * para as Recomendações de Concorrentes compararem o conteúdo (Cat, 21/12 14:55). Guarda em `insights` `tags-rivals-<marca>`.
+ */
+export async function tagRivals(brandId: string, max = 30): Promise<{ added: number; left: number }> {
+  const sb = admin();
+  const { data: brand } = await sb.from("brands").select("*").eq("id", brandId).maybeSingle();
+  if (!brand) throw new Error("Marca não encontrada.");
+  const since = new Date(Date.now() - 60 * 86400000).toISOString();
+  const [{ data: comps }, { data: rows }, { data: saved }, { data: own }] = await Promise.all([
+    sb.from("competitors").select("id, kind").eq("brand_id", brandId).eq("kind", "concorrente"),
+    sb.from("competitor_posts").select("*").eq("brand_id", brandId).neq("competitor_id", `self-${brandId}`).gte("posted_at", since).order("posted_at", { ascending: false }).limit(400),
+    sb.from("insights").select("data").eq("id", RIVAL_TAGS_ID(brandId)).maybeSingle(),
+    sb.from("insights").select("data").eq("id", TAGS_ID(brandId)).maybeSingle(),
+  ]);
+  const ids = new Set((comps ?? []).map((c) => c.id as string));
+  const prev = (saved?.data as TagsData | undefined) ?? { tags: {}, subjects: [], at: "" };
+  const todo = ((rows ?? []) as CompetitorPost[]).filter((p) => ids.has(p.competitor_id) && !fullTag(prev.tags[p.id]) && (p.caption || p.media_url));
+  if (!todo.length) return { added: 0, left: 0 };
+  const brandSubjects = ((own?.data as TagsData | undefined)?.subjects ?? []);
+  const r = await tagPosts(brand as Brand, todo, [...new Set([...brandSubjects, ...prev.subjects])], max, true);
+  const added = Object.keys(r.tags).length;
+  if (added) {
+    const at = new Date().toISOString();
+    const data: TagsData = { tags: { ...prev.tags, ...r.tags }, subjects: [...new Set(r.subjects)], at };
+    await sb.from("insights").upsert({ id: RIVAL_TAGS_ID(brandId), brand_id: brandId, kind: "tags", data, sources: [], created_at: at });
   }
   return { added, left: Math.max(0, todo.length - added) };
 }
