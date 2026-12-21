@@ -65,41 +65,46 @@ export function ContentRecommendations({ plan, brand, onPost, nameOf }: { plan: 
   if (!plan.now && !plan.recs.length) return <div className="card pad"><Placeholder kind="text" note="Aparece quando houver publicações recolhidas da marca e dos concorrentes" /></div>;
   return (
     <>
-      <div className="card pad col cr-summary" style={{ gap: 14 }}>
-        <div className="section-title"><h2>Resumo</h2><span className="tiny muted">a página da {brand.name} face aos concorrentes analisados</span></div>
-        <div className="cr-blocks">
-          {plan.now && <div><span className="cr-k">A {brand.name} hoje</span><p>{plan.now}</p></div>}
+      <section className="card pad cr-sum">
+        <h2>Resumo</h2>
+        <div className="cr-sum-cols">
+          {plan.now && <div><span className="cr-k">{brand.name} hoje</span><p>{plan.now}</p></div>}
           {plan.rivals && <div><span className="cr-k">O que resulta nos concorrentes</span><p>{plan.rivals}</p></div>}
           {plan.strengths && <div><span className="cr-k">O que já distingue a {brand.name}</span><p>{plan.strengths}</p></div>}
         </div>
-      </div>
-      <div className="card pad col" style={{ gap: 14 }}>
-        <div className="section-title"><h2>Recomendações de conteúdo</h2><span className="tiny muted">o que seguir na gestão da página, por ordem de prioridade</span></div>
+      </section>
+      <section className="card pad cr-sum">
+        <h2>Recomendações de conteúdo</h2>
         {!plan.recs.length ? <p className="small muted" style={{ margin: 0 }}>Sem diferenças suficientes entre a marca e os concorrentes neste período para recomendar mudanças.</p> : (
           <ol className="cr-list">
             {plan.recs.map((r, i) => (
               <li key={r.action} className="cr-item">
                 <span className="cr-n" aria-hidden>{i + 1}</span>
-                <div className="col" style={{ gap: 6, minWidth: 0 }}>
-                  <b className="cr-action">{r.action}</b>
-                  <p className="small"><span className="muted">Porquê. </span>{r.why}</p>
-                  <p className="small"><span className="muted">Como aplicar. </span>{r.how}</p>
-                  {r.examples.length > 0 && (
-                    <div className="pa-ex">
-                      {r.examples.map((x) => (
-                        <button key={x.post.id} onClick={() => onPost(x.post.id)} aria-label={`Ver a publicação de ${nameOf(x.post.competitor_id)}`}>
-                          <Media url={x.post.media_url} seed={x.post.id} className="pa-thumb" />
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                <div className="cr-body">
+                  <div className="cr-head">
+                    <b className="cr-action">{r.action}</b>
+                    <button className="cr-save" onClick={() => save(r)} aria-label={`Guardar como ideia: ${r.action}`} title="Guardar como ideia"><Lightbulb /></button>
+                  </div>
+                  <p className="cr-why">{r.why}</p>
+                  <details className="cr-more">
+                    <summary>{r.examples.length ? `Como aplicar e ${r.examples.length} exemplos` : "Como aplicar"}</summary>
+                    <p className="cr-why">{r.how}</p>
+                    {r.examples.length > 0 && (
+                      <div className="pa-ex">
+                        {r.examples.map((x) => (
+                          <button key={x.post.id} onClick={() => onPost(x.post.id)} aria-label={`Ver a publicação de ${nameOf(x.post.competitor_id)}`}>
+                            <Media url={x.post.media_url} seed={x.post.id} className="pa-thumb" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </details>
                 </div>
-                <button className="btn sm cr-save" onClick={() => save(r)} aria-label={`Guardar como ideia: ${r.action}`}><Lightbulb /> Guardar como ideia</button>
               </li>
             ))}
           </ol>
         )}
-      </div>
+      </section>
     </>
   );
 }
@@ -130,42 +135,50 @@ export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, self
   };
   return (
     <>
-      <div className="card pad col" style={{ gap: 14 }}>
-        <div className="section-title"><h2>Resumo</h2><span className="tiny muted">o conteúdo da {brand.name} face ao dos concorrentes: {plan.n.brand} e {plan.n.rivals} publicações lidas</span></div>
-        <div className="cr-blocks">
-          {plan.now && <div><span className="cr-k">O que a {brand.name} publica hoje</span><p>{plan.now}</p></div>}
+      <section className="card pad cr-sum">
+        <h2>Resumo</h2>
+        <div className="cr-sum-cols">
+          {plan.now && <div><span className="cr-k">{brand.name} hoje</span><p>{plan.now}</p></div>}
           {plan.rivals && <div><span className="cr-k">O que resulta nos concorrentes</span><p>{plan.rivals}</p></div>}
           {plan.strengths && <div><span className="cr-k">O que já resulta na {brand.name}</span><p>{plan.strengths}</p></div>}
         </div>
         {plan.recipe.length > 0 && (
-          <div className="cr-recipe" aria-label="Estrutura das publicações com melhores resultados nos concorrentes">
-            <span className="cr-k">Estrutura das publicações com melhores resultados nos concorrentes</span>
-            <div className="row wrap" style={{ gap: 8 }}>
-              {plan.recipe.map((r) => <span key={r.dim} className="cr-pill"><span className="muted">{TAG_DIM_LABEL[r.dim]}</span> {r.value} <span className="muted">{Math.round(r.pct * 100)}%</span></span>)}
-            </div>
-          </div>
+          <p className="cr-recipe"><span className="cr-k">Estrutura com melhores resultados nos concorrentes</span>{plan.recipe.map((r) => r.value).join(" · ")}</p>
         )}
-      </div>
-      <div className="card pad col" style={{ gap: 14 }}>
-        <div className="section-title"><h2>Recomendações de conteúdo</h2><span className="tiny muted">objetivo, tema, abertura e imagem das publicações, por ordem de prioridade</span></div>
+        <span className="tiny muted">{plan.n.brand} publicações da {brand.name} e {plan.n.rivals} dos concorrentes lidas.</span>
+      </section>
+      <section className="card pad cr-sum">
+        <h2>Recomendações de conteúdo</h2>
         {!plan.recs.length ? <p className="small muted" style={{ margin: 0 }}>O conteúdo da {brand.name} e o dos concorrentes não mostram diferenças suficientes neste período para recomendar mudanças.</p> : (
           <ol className="cr-list">
-            {plan.recs.map((r, i) => (
-              <li key={r.kind + r.value} className="cr-item">
-                <span className="cr-n" aria-hidden>{i + 1}</span>
-                <div className="col" style={{ gap: 6, minWidth: 0 }}>
-                  <span className="tiny muted">{RECKIND[r.kind]} · {TAG_DIM_LABEL[r.dim]}</span>
-                  <b className="cr-action">{r.action}</b>
-                  <p className="small"><span className="muted">Porquê. </span>{r.why}</p>
-                  {r.how && <p className="small"><span className="muted">Como aplicar. </span>{r.how}</p>}
-                  {(r.examples.length > 0 || r.mine.length > 0) && <div className="cr-exs">{r.examples.map((x) => ex(x, false))}{r.mine.map((x) => ex(x, true))}</div>}
-                </div>
-                {r.kind !== "reduzir" && <button className="btn sm cr-save" onClick={() => save(r)} aria-label={`Guardar como ideia: ${r.action}`}><Lightbulb /> Guardar como ideia</button>}
-              </li>
-            ))}
+            {plan.recs.map((r, i) => {
+              const exs = [...r.examples, ...r.mine];
+              return (
+                <li key={r.kind + r.value} className="cr-item">
+                  <span className="cr-n" aria-hidden>{i + 1}</span>
+                  <div className="cr-body">
+                    <div className="cr-head">
+                      <div className="col" style={{ gap: 2, minWidth: 0 }}>
+                        <b className="cr-action">{r.action}</b>
+                        <span className="tiny muted">{RECKIND[r.kind]} · {TAG_DIM_LABEL[r.dim]}</span>
+                      </div>
+                      {r.kind !== "reduzir" && <button className="cr-save" onClick={() => save(r)} aria-label={`Guardar como ideia: ${r.action}`} title="Guardar como ideia"><Lightbulb /></button>}
+                    </div>
+                    <p className="cr-why">{r.why}</p>
+                    {(r.how || exs.length > 0) && (
+                      <details className="cr-more">
+                        <summary>{exs.length ? `Como aplicar e ${exs.length} exemplos` : "Como aplicar"}</summary>
+                        {r.how && <p className="cr-why">{r.how}</p>}
+                        {exs.length > 0 && <div className="cr-exs">{r.examples.map((x) => ex(x, false))}{r.mine.map((x) => ex(x, true))}</div>}
+                      </details>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
           </ol>
         )}
-      </div>
+      </section>
     </>
   );
 }
