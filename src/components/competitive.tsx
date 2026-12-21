@@ -159,8 +159,8 @@ export function RivalSuggestions({ list, brand }: { list: Suggestion[]; brand: B
           <div key={s.key} className="cp-sug">
             <span className="row" style={{ gap: 6 }}><PlatformIcon name={s.net} size={13} /><b className="small">{s.net === "Facebook" ? s.name : `@${s.handle}`}</b></span>
             <ul className="rv-proofs" aria-label="Porque é sugerido">{s.proofs.slice(0, 3).map((p) => <li key={p}>{p}</li>)}</ul>
-            <span className="row" style={{ gap: 6 }}>
-              {s.net !== "Facebook" && <a className="btn sm ghost" href={s.net === "Instagram" ? `https://www.instagram.com/${s.handle}/` : `https://www.tiktok.com/@${s.handle}`} target="_blank" rel="noreferrer">Ver perfil</a>}
+            <span className="cp-sug-act">
+              {s.net !== "Facebook" && <a href={s.net === "Instagram" ? `https://www.instagram.com/${s.handle}/` : `https://www.tiktok.com/@${s.handle}`} target="_blank" rel="noreferrer">Ver perfil</a>}
               <span className="spacer" />
               <button className="btn sm ghost icon-btn" onClick={() => ignore(s)} aria-label={`Não sugerir ${s.name} outra vez`}><X /></button>
               <button className="btn sm" onClick={() => track(s)}><Plus /> Acompanhar</button>
