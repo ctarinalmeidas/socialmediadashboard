@@ -43,9 +43,10 @@ export async function tagPosts(brand: Brand, posts: CompetitorPost[], subjects: 
     const intro =
       `Classifica o CONTEÚDO de cada publicação real da marca ${brand.name} (vês a imagem ou a capa do vídeo e lês a legenda).\n\nMARCA\n${brandContext(brand)}\n\n` +
       `Para cada publicação:\n` +
-      `- subject: o assunto concreto, em 1 a 4 palavras (o produto, a gama, a época ou o tema de que fala; por exemplo o nome de um produto da marca, "Natal", "Tábuas de petiscos"). ` +
+      `- subject: o assunto concreto de que a publicação fala, em 1 a 4 palavras: o produto, a gama ou coleção, o serviço, a época ou o tema ` +
+      `(por exemplo o nome de uma gama da marca, "Natal", "Verão", "Equipa"). ` +
       `Usa SEMPRE um destes assuntos se algum servir, escrito tal e qual: ${list.length ? list.map((s) => `"${s}"`).join(", ") : "(ainda nenhum)"}. ` +
-      `Só cria um assunto novo se nenhum servir, e mantém-no largo o suficiente para voltar a servir (nada de assuntos de uma só publicação, nunca o nome da marca).\n` +
+      `Só cria um assunto novo se nenhum servir${list.length >= 10 ? " (já há 10: junta ao mais próximo)" : ""}; mantém-no largo o suficiente para voltar a servir noutras publicações (nunca um assunto de uma só publicação, nunca o nome da marca nem o formato).\n` +
       `- type: o tipo de publicação (o que ela é).\n` +
       `- focus: o que a mensagem (legenda e texto da imagem) põe à frente.\n` +
       `- image: o que a imagem mostra de facto. Se a publicação diz "(sem imagem disponível)", image = "${NO_IMAGE}".\n` +
