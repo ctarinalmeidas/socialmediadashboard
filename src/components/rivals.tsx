@@ -22,6 +22,11 @@ import { Placeholder } from "./analytics";
 import { PlatformIcon } from "./platform-icon";
 import { useLastRefresh } from "./freshness";
 import { RivalsPostAnalysis } from "./rivals-posts";
+import { CompetitiveSummary, Comparison, Opportunities } from "./competitive";
+import { opportunities, setRows } from "@/lib/competitive";
+import { analysePosts } from "@/lib/post-analysis";
+import { activeKw } from "@/lib/keywords-shared";
+import { nicheStems } from "@/lib/radar-shared";
 
 const DAY = 86400000;
 const THEME_COLORS = ["#e7c7b3", "#c7d6bf", "#e5c6cb", "#d6d0e6", "#f0dfb8", "#bfd6d9", "#e3d3c4", "#cfd8c8", "#ead1d6", "#dcdce1"];
@@ -115,17 +120,19 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
     const cur = mine.filter((s) => inRange(s.post));
     return { c, posts: cur.map((s) => s.post), scored: cur, med: median(cur.map((s) => s.total)), best: Math.max(0, ...cur.map((s) => s.ratio)), followers: c.followers ?? c.tiktok_followers ?? null };
   });
-  const maxMed = Math.max(1, ...stats.map((s) => s.med));
   // Só concorrentes com publicações recolhidas: a própria marca e contas sem publicações não aparecem.
   const hasPosts = new Set(all.map((p) => p.competitor_id));
   const rivals = stats.filter((s) => s.c.kind !== "marca" && hasPosts.has(s.c.id));
   const self = stats.find((s) => s.c.kind === "marca");
   const rivalIds = new Set(rivals.map((r) => r.c.id));
 
-  // O que funcionou excecionalmente bem: concorrentes, no período, pelo menos 2,5× a mediana da própria conta.
-  const strong = rivals.flatMap((s) => s.scored).filter((s) => s.ratio >= 2.5).sort((a, b) => b.ratio - a.ratio);
-  const above = strong.length ? strong : rivals.flatMap((s) => s.scored).filter((s) => s.ratio >= 1.5).sort((a, b) => b.ratio - a.ratio);
-  const exceptional = strong.length > 0;
+  // Comparação do conjunto (a marca como referência) e oportunidades, com as mesmas contas da Análise das publicações.
+  const words = useMemo(() => activeKw(brand, ["nucleo", "nicho"], 40), [brand]);
+  const stems = useMemo(() => nicheStems(words), [words]);
+  const setAccounts = accounts.filter((c) => c.kind === "marca" || rivalIds.has(c.id));
+  const rows = useMemo(() => setRows(setAccounts, all.filter((p) => rivalIds.has(p.competitor_id) || p.competitor_id === self?.c.id), brand.id, since, until, stems),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [all, brand.id, since, until, stems, setAccounts.map((c) => c.id).join()]);
 
   // Temas: id da publicação -> tema.
   const themes = st.themes ?? [];
@@ -151,6 +158,15 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
     .sort((a, b) => (order === "melhores" ? b.ratio - a.ratio || b.total - a.total : b.post.posted_at.localeCompare(a.post.posted_at)));
   const detailPost = scoredAll.find((x) => x.post.id === detail);
   const nameOf = (id: string) => accounts.find((c) => c.id === id)?.name ?? "";
+  const inPeriod = (x: Scored) => { const t = Date.parse(x.post.posted_at); return t >= since && t <= until; };
+  const analysis = useMemo(() => analysePosts(all.filter((p) => rivalIds.has(p.competitor_id)), all.filter((p) => p.competitor_id === self?.c.id), words, (p) => { const t = Date.parse(p.posted_at); return t >= since && t <= until; }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [all, words, since, until, self?.c.id, [...rivalIds].join()]);
+  const opps = opportunities({
+    brandName: brand.name, works: analysis.works, rows, themes,
+    rivalScored: scoredAll.filter((x) => rivalIds.has(x.post.competitor_id) && inPeriod(x)),
+    selfScored: scoredAll.filter((x) => x.post.competitor_id === self?.c.id && inPeriod(x)), days,
+  });
 
   return (
     <div className="col" style={{ gap: 16 }}>
@@ -167,61 +183,19 @@ export function RivalsOrganic({ brand }: { brand: Brand }) {
       </div>
 
       {!rivals.length ? <div className="card pad"><Placeholder kind="tiles" note="Os concorrentes aparecem aqui quando as publicações deles forem recolhidas" /></div> : (
-        <div className="rv-accounts">
-          {rivals.map((s) => (
-            <button key={s.c.id} className={`rv-acc ${s.c.kind === "marca" ? "me" : ""}`} onClick={() => setOpen(s.c.id)} aria-label={`Abrir a ficha de ${s.c.name}`}>
-              <span className="row" style={{ gap: 8 }}>
-                <span className="rv-avatar" aria-hidden>{s.c.name.slice(0, 1)}</span>
-                <b className="small rv-name">{s.c.name}</b>
-                {s.c.kind === "marca" && <span className="chip t-sage">a marca</span>}
-              </span>
-              <span className="tiny muted">{s.followers ? `${fmt(s.followers)} seguidores` : "Seguidores por recolher"}</span>
-              <span className="tiny">{s.posts.length} {s.posts.length === 1 ? "publicação" : "publicações"} · {fmt(Math.round(s.med))} interações (mediana)</span>
-              <span className="rv-bar"><i style={{ width: `${(s.med / maxMed) * 100}%` }} /></span>
-              {!s.c.instagram && !s.c.facebook && !s.c.tiktok && <span className="tiny muted">Sem redes ligadas</span>}
-            </button>
-          ))}
-        </div>
+        <>
+          <CompetitiveSummary rows={rows} brand={brand} />
+          <Comparison rows={rows} brand={brand} onOpen={setOpen} onPost={setDetail} showProduct={stems.length > 0} />
+        </>
       )}
 
       {rivals.length > 0 && <RivalsPostAnalysis brand={brand} rivals={all.filter((p) => rivalIds.has(p.competitor_id))} self={all.filter((p) => p.competitor_id === self?.c.id)} accounts={rivals.map((r) => r.c)} since={since} until={until} onPost={setDetail} />}
 
-      <div className="card pad col" style={{ gap: 14 }}>
-        <div className="section-title">
-          <h2>{exceptional || !above.length ? "O que funcionou excecionalmente bem" : "O que funcionou acima do habitual"}</h2>
-          <span className="tiny muted">{exceptional || !above.length ? "publicações dos concorrentes com pelo menos 2,5 vezes a interação habitual da própria conta" : "nenhuma chegou a 2,5 vezes neste período; estas passaram 1,5 vezes"}</span>
-        </div>
-        {!above.length ? <Placeholder kind="tiles" note="Aparece quando houver pelo menos 6 publicações recolhidas por concorrente" /> : (
-          <div className="rv-grid">
-            {above.slice(0, 10).map((s) => {
-              const who = accounts.find((c) => c.id === s.post.competitor_id)?.name ?? "";
-              const why = st.why?.[s.post.id];
-              return (
-                <article key={s.post.id} className="rv-post">
-                  <button className="rv-open" onClick={() => setDetail(s.post.id)} aria-label={`Ver a publicação de ${who} em detalhe`}>
-                    <Media url={s.post.media_url} seed={s.post.id} className="rv-thumb">
-                      <span className="rv-x">{times(s.ratio)}</span>
-                      <span className="rv-type">{FORMAT_PT[s.post.media_type] ?? s.post.media_type}</span>
-                    </Media>
-                  </button>
-                  <b className="tiny">{who} · {ago(s.post.posted_at)}</b>
-                  <span className="tiny muted rv-cap">{firstLine(s.post.caption) || "Sem legenda"}</span>
-                  {why?.pattern && <span className="tiny"><b>Porque funcionou:</b> {why.pattern}</span>}
-                  <span className="tiny muted">{fmt(s.total)} interações{themeOf.get(s.post.id) ? ` · ${themeOf.get(s.post.id)}` : ""}</span>
-                  <span className="row wrap" style={{ gap: 6 }}>
-                    <button className="btn sm" onClick={() => saveIdea(s)}><Lightbulb /> Guardar como ideia</button>
-                    {s.post.url && <a className="btn sm ghost" href={s.post.url} target="_blank" rel="noreferrer" aria-label="Abrir a publicação original"><ExternalLink /></a>}
-                  </span>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      {rivals.length > 0 && <Opportunities list={opps} brand={brand} onPost={setDetail} nameOf={nameOf} />}
 
       <div className="card pad col" style={{ gap: 14 }}>
         <div className="section-title">
-          <h2>Publicações</h2>
+          <h2>Publicações dos concorrentes</h2>
           <span className="tiny muted">{feed.length} no período · imagem, legenda completa e números de cada uma</span>
         </div>
         <div className="row wrap" style={{ gap: 8 }}>

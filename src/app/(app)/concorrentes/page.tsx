@@ -7,14 +7,21 @@ import { CompetitorsSection } from "@/components/brand-strategy";
 import { Seg } from "@/components/ui";
 import { PaidMedia } from "@/components/paid-media";
 import { RivalsOrganic } from "@/components/rivals";
+import { RivalSuggestions } from "@/components/competitive";
+import { suggestions } from "@/lib/competitive";
+import { stratOf } from "@/lib/strategy";
+import type { RadarData } from "@/lib/radar-shared";
 
 /**
  * Análise de concorrentes. Os dados chegam sozinhos (auditoria inicial e atualização diária às 6h00);
- * o único botão é "Atualizar dados". A gestão das contas acompanhadas fica no fim, fechada.
+ * o único botão é "Atualizar dados". Orgânico: Resumo, Comparação, O que funciona, Oportunidades, Publicações;
+ * no fim as Sugestões de concorrentes (contas do nicho vistas nas Tendências) e os concorrentes acompanhados, fechados.
  */
 export default function CompetitorsPage() {
-  const { brand } = useStore();
+  const { brand, db } = useStore();
   const [view, setView] = useState<"organico" | "pago">("organico");
+  const radar = brand ? db.insights.filter((i) => i.brand_id === brand.id && i.kind === "radar").sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.data as unknown as RadarData | undefined : undefined;
+  const sugs = brand ? suggestions(radar, db.competitors.filter((c) => c.brand_id === brand.id), stratOf(brand).rivalsRemoved ?? [], brand.name) : [];
   if (!brand) return <div className="empty"><h3>Escolhe uma marca</h3><Link className="btn" href="/">Voltar</Link></div>;
 
   return (
@@ -28,8 +35,10 @@ export default function CompetitorsPage() {
 
       {view === "pago" ? <PaidMedia brand={brand} /> : <RivalsOrganic brand={brand} />}
 
+      {view === "organico" && <RivalSuggestions list={sugs} brand={brand} />}
+
       <details className="card pad fold">
-        <summary><b>Contas acompanhadas</b> <span className="tiny muted">juntar ou retirar concorrentes</span></summary>
+        <summary><b>Concorrentes acompanhados</b> <span className="tiny muted">como foi encontrado cada um, juntar ou retirar</span></summary>
         <div style={{ marginTop: 14 }}><CompetitorsSection brand={brand} /></div>
       </details>
     </>
