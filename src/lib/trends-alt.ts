@@ -12,7 +12,7 @@ import "server-only";
 import { bdCount } from "./brightdata";
 import { OutOfTime, secondsLeft, type IgTagPost } from "./apify";
 import { exaSearch } from "./web-reach";
-import type { AdSample, YtVideo } from "./radar-shared";
+import type { AdSample, KwVideo, YtVideo } from "./radar-shared";
 
 type Item = Record<string, unknown>;
 const API = "https://api.brightdata.com/datasets/v3";
@@ -53,7 +53,13 @@ async function discoverRaw(dataset: string, by: string, input: Item[], limit: nu
   return rows(await r.json().catch(() => []));
 }
 
-export type KwVideos = { tag: string; videos: { url: string; caption: string; author: string; cover: string; views: number | null; likes: number | null; date: string }[] }[];
+export type KwVideos = { tag: string; videos: KwVideo[] }[];
+/** Som usado no vídeo, só quando não é o som original de quem publicou (esse não é tendência). */
+export function soundName(title: unknown, original: unknown, author = ""): string {
+  const t = s(title).trim();
+  if (!t || original === true || /^(som original|original sound|sonido original|son original|suono originale)/i.test(t)) return "";
+  return author ? `${t} · ${author}` : t;
+}
 
 /** TikTok: vídeos por palavra-chave no país (Bright Data, TikTok Posts, discover_by_keyword). */
 export async function bdTiktokKeyword(keywords: { k: string; tag: string }[], country: string, per = 6): Promise<KwVideos> {
@@ -62,7 +68,7 @@ export async function bdTiktokKeyword(keywords: { k: string; tag: string }[], co
   return list.map(({ k, tag }) => ({
     tag,
     videos: items.filter((it) => s(get(it, "discovery_input", "search_keyword") || it.search_keyword || it.keyword).toLowerCase() === k.toLowerCase() || list.length === 1)
-      .map((it) => ({ url: s(it.url), caption: s(it.description), author: s(it.profile_username || it.account_id || it.author), cover: s(it.preview_image || it.cover_url), views: n(it.play_count), likes: n(it.digg_count), date: s(it.create_time || it.date_posted) }))
+      .map((it) => ({ url: s(it.url), caption: s(it.description), author: s(it.profile_username || it.account_id || it.author), cover: s(it.preview_image || it.cover_url), views: n(it.play_count), likes: n(it.digg_count), date: s(it.create_time || it.date_posted), music: soundName(get(it, "music", "title"), get(it, "music", "original"), s(get(it, "music", "authorname"))) }))
       .filter((v) => v.url).sort((a, b) => (b.views ?? 0) - (a.views ?? 0)).slice(0, per),
   })).filter((x) => x.videos.length);
 }
