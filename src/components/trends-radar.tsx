@@ -9,14 +9,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Bookmark, CalendarPlus, FileText, Newspaper, Search } from "lucide-react";
+import { Bookmark, CalendarPlus, FileText, Newspaper, Search, Users } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { addDays, today, uid } from "@/lib/format";
 import { emptyPost } from "@/lib/seed";
 import { isLive } from "@/lib/api-client";
 import { useRadar } from "@/lib/use-radar";
-import { tagInteractions, type KwNet, type RadarIdea, type RadarData } from "@/lib/radar-shared";
-import { ageLabel, isSensitive, MONTHS, MONTHS_SHORT, radarSignals, seasonOf, STAGE_LABEL, STAGE_ORDER, type Season, type Signal, type Stage } from "@/lib/trend-signals";
+import { isNicheTag, nicheStems, tagInteractions, type KwNet, type RadarIdea, type RadarData } from "@/lib/radar-shared";
+import { activeKw, monitoredKw } from "@/lib/keywords-shared";
+import { isRival } from "@/lib/handles";
+import type { CompetitorPost } from "@/lib/types";
+import { ageDays, ageLabel, isSensitive, MONTHS, MONTHS_SHORT, radarSignals, seasonOf, STAGE_LABEL, STAGE_ORDER, type Season, type Signal, type Stage } from "@/lib/trend-signals";
 import type { Brand } from "@/lib/types";
 import { PlatformIcon } from "./platform-icon";
 import { Media } from "./ui";
@@ -217,9 +220,98 @@ function Seasonality({ seasons, brand }: { seasons: Season[]; brand: Brand }) {
   );
 }
 
+
+/* ---------- Hashtags do nicho ---------- */
+interface TagRow { tag: string; posts: number; accounts: number; sources: string[] }
+/** Todas as hashtags do nicho encontradas nos dados já recolhidos (concorrentes, publicações das hashtags no Instagram, vídeos do TikTok, relacionadas). Sem custo. */
+function nicheHashtags(brand: Brand, data: RadarData | undefined, posts: CompetitorPost[]): TagRow[] {
+  const stems = nicheStems([...monitoredKw(brand), ...activeKw(brand, ["nicho"], 20), ...(data?.networks ?? []).map((n) => n.k)]);
+  if (!stems.length) return [];
+  const m = new Map<string, { posts: number; acc: Set<string>; src: Set<string> }>();
+  const add = (raw: string, who: string, src: string) => {
+    const t = raw.replace(/^#/, "").toLowerCase();
+    if (t.length < 3 || !isNicheTag(t, stems, brand.name)) return;
+    const o = m.get(t) ?? { posts: 0, acc: new Set<string>(), src: new Set<string>() };
+    o.posts++; if (who) o.acc.add(who.toLowerCase()); o.src.add(src); m.set(t, o);
+  };
+  const tagsIn = (text: string) => [...new Set((text.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((x) => x.toLowerCase()))];
+  for (const p of posts) for (const t of tagsIn(p.caption)) add(t, p.handle || p.competitor_id, "Concorrentes");
+  for (const t of data?.instagram.tags ?? []) for (const p of t.posts) for (const h of new Set([...p.tags, ...tagsIn(p.caption).map((x) => x.slice(1))])) add(h, p.owner, "Instagram");
+  for (const x of data?.tiktok.keyword ?? []) for (const v of x.videos) for (const h of tagsIn(v.caption)) add(h, v.author, "TikTok");
+  for (const n of data?.networks ?? []) for (const r of n.instagram?.related ?? []) add(r, "", "Instagram");
+  return [...m.entries()].map(([tag, o]) => ({ tag, posts: o.posts, accounts: o.acc.size, sources: [...o.src] }))
+    .sort((a, b) => b.accounts - a.accounts || b.posts - a.posts).slice(0, 30);
+}
+
+function NicheHashtags({ rows }: { rows: TagRow[] }) {
+  const [all, setAll] = useState(false);
+  if (!rows.length) return null;
+  const shown = all ? rows : rows.slice(0, 16);
+  const max = Math.max(...rows.map((r) => r.posts));
+  return (
+    <section className="ov-panel" aria-labelledby="ts-tags">
+      <div className="ov-h"><h2 id="ts-tags">Hashtags do nicho</h2><span className="ov-meta">{rows.length} hashtags nas publicações dos concorrentes, do Instagram e do TikTok</span></div>
+      <div className="ts-tags">
+        {shown.map((r) => (
+          <a key={r.tag} className="ts-tag" href={`https://www.instagram.com/explore/tags/${encodeURIComponent(r.tag)}/`} target="_blank" rel="noreferrer">
+            <span className="ts-tag-n">#{r.tag}</span>
+            <span className="tr-track"><i style={{ width: `${Math.max(6, (r.posts / max) * 100)}%` }} /></span>
+            <span className="tiny muted">{r.posts} {r.posts === 1 ? "publicação" : "publicações"}{r.accounts ? ` · ${r.accounts} ${r.accounts === 1 ? "conta" : "contas"}` : ""}</span>
+            <span className="ts-tag-src" aria-label={r.sources.join(", ")}>{r.sources.map((x) => <span key={x} title={x}>{x === "Concorrentes" ? <Users size={11} aria-hidden /> : <PlatformIcon name={x} size={11} />}</span>)}</span>
+          </a>
+        ))}
+      </div>
+      {rows.length > 16 && <button className="btn ghost sm" style={{ alignSelf: "flex-start" }} onClick={() => setAll((v) => !v)}>{all ? "Mostrar menos" : `Mostrar todas (${rows.length})`}</button>}
+    </section>
+  );
+}
+
+/* ---------- Publicações dos concorrentes ---------- */
+const inter = (p: CompetitorPost) => (p.likes ?? 0) + (p.comments ?? 0) + (p.shares ?? 0);
+function RivalPosts({ posts, names }: { posts: CompetitorPost[]; names: Map<string, string> }) {
+  const [net, setNet] = useState("Todas");
+  const [n, setN] = useState(12);
+  const list = useMemo(() => {
+    // Habitual = mediana das interações de cada conta em cada rede, em todas as publicações recolhidas.
+    const med = new Map<string, number>();
+    const by = new Map<string, number[]>();
+    for (const p of posts) { const k = `${p.competitor_id}|${p.platform}`; by.set(k, [...(by.get(k) ?? []), inter(p)]); }
+    for (const [k, v] of by) { const a = [...v].sort((x, y) => x - y); med.set(k, a.length % 2 ? a[a.length >> 1] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2); }
+    return posts.filter((p) => (ageDays(p.posted_at) ?? 99) <= 30)
+      .map((p) => { const md = med.get(`${p.competitor_id}|${p.platform}`) ?? 0; const cnt = by.get(`${p.competitor_id}|${p.platform}`)?.length ?? 0; return { p, x: md > 0 && cnt >= 6 ? inter(p) / md : null }; })
+      .sort((a, b) => inter(b.p) - inter(a.p))
+      // Variedade: cada conta entra no máximo 3 vezes por cada 12 publicações mostradas.
+      .map((x, i, arr) => ({ ...x, r: arr.slice(0, i).filter((y) => y.p.competitor_id === x.p.competitor_id).length }))
+      .sort((a, b) => Math.floor(a.r / 3) - Math.floor(b.r / 3) || inter(b.p) - inter(a.p));
+  }, [posts]);
+  const nets = ["Todas", ...new Set(list.map((x) => x.p.platform))];
+  const shown = list.filter((x) => net === "Todas" || x.p.platform === net);
+  if (!list.length) return null;
+  return (
+    <section className="ov-panel" aria-labelledby="ts-rivals">
+      <div className="ov-h"><h2 id="ts-rivals">Publicações dos concorrentes</h2><span className="ov-meta">{shown.length} nos últimos 30 dias, por interações</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Concorrentes</Link></div>
+      {nets.length > 2 && <div className="tr-seg" role="tablist" aria-label="Rede">{nets.map((x) => <button key={x} role="tab" aria-selected={net === x} className={net === x ? "on" : ""} onClick={() => { setNet(x); setN(12); }}>{x}</button>)}</div>}
+      <div className="rd-posts ts-rposts">{shown.slice(0, n).map(({ p, x }) => (
+        <a key={p.id} href={p.url} target="_blank" rel="noreferrer" className="rd-post">
+          <Media url={p.media_url || undefined} seed={p.id} className="rd-post-img" kind={/video|reel/i.test(p.media_type) ? "video" : "image"} />
+          <b className="small">{names.get(p.competitor_id) ?? `@${p.handle}`}</b>
+          <span className="tiny muted rd-cap">{p.caption.split("\n")[0]}</span>
+          <span className="tiny">{fmt(inter(p))} interações{x != null ? ` · ${x.toLocaleString("pt-PT", { maximumFractionDigits: 1 })}× o habitual` : ""}</span>
+          <span className="tiny faint">{p.platform} · {ageLabel(p.posted_at).toLowerCase()}</span>
+        </a>
+      ))}</div>
+      {shown.length > n && <button className="btn ghost sm" style={{ alignSelf: "flex-start" }} onClick={() => setN((v) => v + 12)}>Mostrar mais ({shown.length - n})</button>}
+    </section>
+  );
+}
+
 export function RadarPage({ brand }: { brand: Brand }) {
-  const { upsert } = useStore();
+  const { upsert, db } = useStore();
   const { data, base, ads, trends, busy, err } = useRadar(brand);
+  const rivals = useMemo(() => db.competitors.filter((c) => c.brand_id === brand.id && isRival(c)), [db.competitors, brand.id]);
+  const rivalPosts = useMemo(() => { const ids = new Set(rivals.map((c) => c.id)); return db.competitor_posts.filter((p) => p.brand_id === brand.id && ids.has(p.competitor_id)); }, [db.competitor_posts, rivals, brand.id]);
+  const rivalNames = useMemo(() => new Map(rivals.map((c) => [c.id, c.name])), [rivals]);
+  const tagRows = useMemo(() => nicheHashtags(brand, data, rivalPosts.filter((p) => (ageDays(p.posted_at) ?? 999) <= 90)), [brand, data, rivalPosts]);
   const [kwTag, setKwTag] = useState("");
   const [tagSel, setTagSel] = useState("");
   const country = COUNTRY[data?.country ?? (brand.country || "PT").toUpperCase()] ?? (brand.country || "PT");
@@ -262,6 +354,10 @@ export function RadarPage({ brand }: { brand: Brand }) {
 
       {data?.networks?.length ? <NicheKeywords nets={data.networks} brand={brand} country={country} /> : null}
 
+      <NicheHashtags rows={tagRows} />
+
+      <RivalPosts posts={rivalPosts} names={rivalNames} />
+
       <Seasonality seasons={seasons} brand={brand} />
 
       <Trends brand={brand} save={(b) => upsert("brands", b)} />
@@ -273,7 +369,7 @@ export function RadarPage({ brand }: { brand: Brand }) {
             {tkCur ? (
               <>
                 <div className="tr-seg" role="tablist" aria-label="Hashtag">{tkKw.map((x) => <button key={x.tag} role="tab" aria-selected={x.tag === tkCur.tag} className={x.tag === tkCur.tag ? "on" : ""} onClick={() => setKwTag(x.tag)}>#{x.tag}</button>)}</div>
-                <div className="tr-videos">{tkCur.videos.slice(0, 6).map((v) => (
+                <div className="tr-videos">{tkCur.videos.slice(0, 12).map((v) => (
                   <a key={v.url} href={v.url} target="_blank" rel="noreferrer" className="tr-video">
                     <Media url={v.cover || undefined} seed={v.url} className="tr-video-img" kind="video" />
                     {v.views != null && <span className="tr-badge">{fmt(v.views)}</span>}
@@ -298,7 +394,7 @@ export function RadarPage({ brand }: { brand: Brand }) {
             {data.instagram.tags.length > 1 && <div className="tr-seg" role="tablist" aria-label="Hashtag">{data.instagram.tags.map((t) => <button key={t.tag} role="tab" aria-selected={tag?.tag === t.tag} className={tag?.tag === t.tag ? "on" : ""} onClick={() => setTagSel(t.tag)}>#{t.tag}</button>)}</div>}
             {tag ? (
               <>
-                <div className="rd-posts">{tag.posts.slice(0, 6).map((p) => (
+                <div className="rd-posts">{tag.posts.slice(0, 12).map((p) => (
                   <a key={p.url} href={p.url} target="_blank" rel="noreferrer" className="rd-post">
                     <Media url={p.image} seed={p.url} className="rd-post-img" />
                     <b className="small">@{p.owner}</b>

@@ -46,6 +46,9 @@ export function activeKw(b: Pick<Brand, "strat">, tiers: KwTier[] = ["nucleo"], 
   return keywordsOf(b).filter((x) => x.on && tiers.includes(x.tier)).sort((a, z) => Number(!!z.own) - Number(!!a.own) || z.n - a.n || a.k.length - z.k.length).map((x) => x.k).slice(0, max);
 }
 
+/** Palavras monitorizadas nas Tendências: até 8 do núcleo e 4 do nicho (Cat, 21/12: 6 eram poucas). */
+export const monitoredKw = (b: Pick<Brand, "strat">): string[] => [...new Set([...activeKw(b, ["nucleo"], 8), ...activeKw(b, ["nicho"], 4)])];
+
 /** Palavras do núcleo que um texto partilha com a marca (bio, legendas, nome, site de um concorrente). */
 export function sharedKw(core: string[], text: string): string[] {
   const t = norm(text);

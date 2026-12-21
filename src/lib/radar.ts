@@ -9,7 +9,7 @@ import { apifyCanSpend, apifyOut, apifyReady, instagramHashtagPosts, secondsLeft
 import { brandContext } from "./brand-context";
 import { keywordNets } from "./keyword-nets";
 import { bdIgHashtag, bdTiktokKeyword, bdTrendsReady } from "./trends-alt";
-import { bdSpend, bdTake } from "./brightdata";
+import { BD_MONTHLY, bdLeft, bdSpend, bdTake } from "./brightdata";
 import { asTag } from "./keywords-shared";
 import { structured, aiReady } from "./claude-run";
 import { persistImage, needsCopy } from "./persist-media";
@@ -17,7 +17,7 @@ import { isNicheTag, isNicheText, looksPT, nicheStems, summariseTag, type Google
 import { ageDays, changeOf, isSensitive } from "./trend-signals";
 import { igHandle } from "./handles";
 import type { Brand } from "./types";
-import { activeKw } from "./keywords-shared";
+import { activeKw, monitoredKw } from "./keywords-shared";
 
 const tag = (xml: string, name: string) => (xml.match(new RegExp(`<${name}>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${name}>`)) ?? [])[1]?.trim() ?? "";
 const unescape = (t: string) => t.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
@@ -122,6 +122,8 @@ export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads 
   if (paid) sources.push("Apify (TikTok, Instagram, anúncios)");
   // Sem Apify hoje: o Bright Data refaz o TikTok por palavra-chave, as hashtags do Instagram e os anúncios uma vez por semana.
   const bdDue = !paid && bdTrendsReady && (!prev?.bd_at || Date.now() - Date.parse(prev.bd_at) > 6.5 * 86400000);
+  // Com mais de metade dos registos do mês por gastar, a recolha semanal pelo Bright Data é maior (5 hashtags e 6 palavras, 8 resultados cada).
+  const bdWide = bdDue && (await bdLeft().catch(() => 0)) > BD_MONTHLY / 2;
   if (bdDue) sources.push("Bright Data (TikTok, Instagram, anúncios)");
   else if (prev) sources.push(apifyOut() ? "TikTok e Instagram da última recolha (Apify sem crédito)" : "TikTok e Instagram da última recolha");
   const kwPairs = (keywords.length ? keywords : kwTags).map((k) => ({ k, tag: asTag(k) }));
@@ -132,10 +134,10 @@ export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads 
     !paid && prev ? Promise.resolve({ hashtags: prev.tiktok.hashtags, sounds: prev.tiktok.sounds, creators: prev.tiktok.creators, errors: [] as string[] }) :
     paid ? timed(tiktokRadar(country), cap, { hashtags: [], sounds: [], creators: [], errors: ["TikTok: sem resposta a tempo, fica para a próxima recolha."] }) : Promise.resolve({ hashtags: [], sounds: [], creators: [], errors: [apifyReady ? "TikTok: sem crédito do Apify, fica para quando houver." : "Sem APIFY_TOKEN: TikTok por recolher."] }),
     googleNow(country).catch((e) => { errors.push(`Google em alta: ${e instanceof Error ? e.message : "erro"}`); return [] as GoogleNow[]; }),
-    bdDue && tags.length ? timed(bdIgHashtag(tags).then((r) => (Object.keys(r).length ? r : null)).catch((e) => { errors.push(`Instagram (Bright Data): ${e instanceof Error ? e.message : "erro"}`); return null; }), cap, null) :
+    bdDue && tags.length ? timed(bdIgHashtag(tags, bdWide ? 8 : 6, bdWide ? 5 : 3).then((r) => (Object.keys(r).length ? r : null)).catch((e) => { errors.push(`Instagram (Bright Data): ${e instanceof Error ? e.message : "erro"}`); return null; }), cap, null) :
     !paid && prev ? Promise.resolve(null) :
     paid && tags.length ? timed(instagramHashtagPosts(tags).catch((e) => { errors.push(`Instagram: ${e instanceof Error ? e.message : "erro"}`); return {} as Record<string, IgTagPost[]>; }), cap, {} as Record<string, IgTagPost[]>) : Promise.resolve({} as Record<string, IgTagPost[]>),
-    bdDue && kwPairs.length ? timed(bdTiktokKeyword(kwPairs, country).then((r) => (r.length ? r : prev?.tiktok.keyword ?? [])).catch((e) => { errors.push(`TikTok (Bright Data): ${e instanceof Error ? e.message : "erro"}`); return prev?.tiktok.keyword ?? [] as KwVideos; }), cap, prev?.tiktok.keyword ?? [] as KwVideos) :
+    bdDue && kwPairs.length ? timed(bdTiktokKeyword(kwPairs, country, bdWide ? 8 : 6, bdWide ? 6 : 4).then((r) => (r.length ? r : prev?.tiktok.keyword ?? [])).catch((e) => { errors.push(`TikTok (Bright Data): ${e instanceof Error ? e.message : "erro"}`); return prev?.tiktok.keyword ?? [] as KwVideos; }), cap, prev?.tiktok.keyword ?? [] as KwVideos) :
     !paid && prev ? Promise.resolve(prev.tiktok.keyword ?? [] as KwVideos) :
     paid && kwTags.length ? timed(tiktokTagVideos(kwTags).catch((e) => { errors.push(`TikTok por palavra-chave: ${e instanceof Error ? e.message : "erro"}`); return [] as KwVideos; }), cap, [] as KwVideos) : Promise.resolve([] as KwVideos),
   ]);
@@ -151,7 +153,7 @@ export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads 
   const tkKw = tkKw0.map((x) => ({ ...x, videos: x.videos.filter((v) => looksPT(v.caption) && v.author.toLowerCase() !== own && fresh(v.date)) })).filter((x) => x.videos.length);
   errors.push(...tk.errors);
   // Palavras-chave da marca em cada rede (Instagram, TikTok, Facebook, Pinterest, YouTube).
-  const kn = keywords.length && secondsLeft() > 60 ? await keywordNets(keywords, country, Math.max(20_000, (Math.min(secondsLeft(), 280) - 60) * 1000), tkKw, { paid, bdAds: bdDue, prev: prev?.networks ?? [] }).catch(() => ({ nets: [], errors: [] })) : { nets: [], errors: [] };
+  const kn = keywords.length && secondsLeft() > 60 ? await keywordNets(keywords, country, Math.max(20_000, (Math.min(secondsLeft(), 280) - 60) * 1000), tkKw, { paid, bdAds: bdDue, bdAdsMax: bdWide ? 6 : 4, prev: prev?.networks ?? [] }).catch(() => ({ nets: [], errors: [] })) : { nets: [], errors: [] };
   errors.push(...kn.errors);
   const news = keywords.length && secondsLeft() > 30 ? await timed(nicheNews(keywords, country, stems), 15_000, [] as NewsItem[]) : prev?.news ?? [];
   if (news.length) sources.push("Google Notícias");
@@ -215,7 +217,7 @@ export async function radarForBrand(brandId: string): Promise<void> {
   const data = await buildRadar({
     brand: brand as Brand,
     ...radarTagsFor(brand as Brand, (posts ?? []) as { caption: string; posted_at: string }[], t.terms ?? []),
-    keywords: activeKw(brand as Brand, ["nucleo"], 6),
+    keywords: monitoredKw(brand as Brand),
     ads: newAds(adList, (brand as Brand).name),
     rising: (t.trends ?? []).flatMap((x) => x.rising.map((r) => r.query)).slice(0, 10),
     prev: await lastRadar(brandId),

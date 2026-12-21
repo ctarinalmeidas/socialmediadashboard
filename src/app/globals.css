@@ -3240,3 +3240,9 @@ a.tr-stat:hover { box-shadow: var(--shadow-1); }
   .ts-tile-d { white-space: normal; }
   .ts-name > a, .ts-name > span:first-child, .ts-name > .tiny { white-space: normal; }
 }
+.ts-tags { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+.ts-tag { display: grid; grid-template-columns: minmax(0, 170px) minmax(40px, 1fr) auto auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid rgba(0,0,0,.05); color: inherit; }
+.ts-tag-n { font-size: 13px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ts-tag-src { display: inline-flex; gap: 4px; color: var(--muted); font-size: 10px; font-weight: 600; }
+.ts-tag-src > span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 99px; background: rgba(0,0,0,.05); }
+@media (max-width: 760px) { .ts-tags { grid-template-columns: 1fr; } .ts-tag { grid-template-columns: minmax(0, 1fr) 60px auto; } .ts-tag-src { display: none; } }
