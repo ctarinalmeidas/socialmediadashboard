@@ -7,9 +7,11 @@ import { Lightbulb } from "lucide-react";
 import { fmt } from "@/lib/metrics";
 import { uid } from "@/lib/format";
 import { useStore } from "@/lib/store";
-import { setMedians, type ContentPlan, type ContentRec, type SetRow } from "@/lib/competitive";
+import { TAG_DIM_LABEL, setMedians, type ContentPlan, type ContentRec, type SetRow, type TagPlan, type TagRec } from "@/lib/competitive";
+import { firstLine as capLine, type PostTags } from "@/lib/content-shared";
 import type { Brand } from "@/lib/types";
 import { Media } from "./ui";
+import type { Scored } from "@/lib/outliers";
 import { Help, Placeholder } from "./analytics";
 
 const pc = (x: number, d = 0) => `${(x * 100).toLocaleString("pt-PT", { maximumFractionDigits: d })}%`;
@@ -93,6 +95,72 @@ export function ContentRecommendations({ plan, brand, onPost, nameOf }: { plan: 
                   )}
                 </div>
                 <button className="btn sm cr-save" onClick={() => save(r)} aria-label={`Guardar como ideia: ${r.action}`}><Lightbulb /> Guardar como ideia</button>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </>
+  );
+}
+
+const RECKIND: Record<TagRec["kind"], string> = { mais: "Fazer mais", manter: "Manter", reduzir: "Reduzir" };
+
+/**
+ * Recomendações pelo conteúdo das publicações (Cat, 21/12 14:55): objetivo, tema, abertura e imagem, lidos nas
+ * publicações da marca e dos concorrentes. Resumo simples, a estrutura que mais resulta nos concorrentes e as
+ * recomendações, cada uma com publicações reais e o que cada uma mostra.
+ */
+export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, selfTag }: { plan: TagPlan; brand: Brand; onPost: (id: string) => void; nameOf: (id: string) => string; rivalTag: (id: string) => PostTags | undefined; selfTag: (id: string) => PostTags | undefined }) {
+  const { upsert, toast } = useStore();
+  const save = (r: TagRec) => {
+    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title: r.action, source: "Concorrência", pillar: r.dim === "subject" ? r.value : "", format: "", link: r.examples[0]?.post.url ?? "", notes: `${r.why} ${r.how}`, used: false, created_at: new Date().toISOString() });
+    toast("Guardada no banco de ideias do calendário.");
+  };
+  const ex = (x: Scored, own: boolean) => {
+    const t = (own ? selfTag : rivalTag)(x.post.id);
+    return (
+      <button key={x.post.id} className="cr-ex" onClick={() => onPost(x.post.id)} aria-label={`Ver a publicação de ${own ? brand.name : nameOf(x.post.competitor_id)}`}>
+        <Media url={x.post.media_url} seed={x.post.id} className="cr-ex-img">{x.ratio >= 1.2 && <span className="rv-x">{`×${x.ratio.toLocaleString("pt-PT", { maximumFractionDigits: 1 })}`}</span>}</Media>
+        <span className="tiny"><b>{own ? brand.name : nameOf(x.post.competitor_id)}</b></span>
+        <span className="tiny cr-ex-cap">{capLine(x.post.caption) || "Sem legenda"}</span>
+        {t?.angle && <span className="tiny muted cr-ex-cap">{t.angle}</span>}
+      </button>
+    );
+  };
+  return (
+    <>
+      <div className="card pad col" style={{ gap: 14 }}>
+        <div className="section-title"><h2>Resumo</h2><span className="tiny muted">o conteúdo da {brand.name} face ao dos concorrentes: {plan.n.brand} e {plan.n.rivals} publicações lidas</span></div>
+        <div className="cr-blocks">
+          {plan.now && <div><span className="cr-k">O que a {brand.name} publica hoje</span><p>{plan.now}</p></div>}
+          {plan.rivals && <div><span className="cr-k">O que resulta nos concorrentes</span><p>{plan.rivals}</p></div>}
+          {plan.strengths && <div><span className="cr-k">O que já resulta na {brand.name}</span><p>{plan.strengths}</p></div>}
+        </div>
+        {plan.recipe.length > 0 && (
+          <div className="cr-recipe" aria-label="Estrutura das publicações com melhores resultados nos concorrentes">
+            <span className="cr-k">Estrutura das publicações com melhores resultados nos concorrentes</span>
+            <div className="row wrap" style={{ gap: 8 }}>
+              {plan.recipe.map((r) => <span key={r.dim} className="cr-pill"><span className="muted">{TAG_DIM_LABEL[r.dim]}</span> {r.value} <span className="muted">{Math.round(r.pct * 100)}%</span></span>)}
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="card pad col" style={{ gap: 14 }}>
+        <div className="section-title"><h2>Recomendações de conteúdo</h2><span className="tiny muted">objetivo, tema, abertura e imagem das publicações, por ordem de prioridade</span></div>
+        {!plan.recs.length ? <p className="small muted" style={{ margin: 0 }}>O conteúdo da {brand.name} e o dos concorrentes não mostram diferenças suficientes neste período para recomendar mudanças.</p> : (
+          <ol className="cr-list">
+            {plan.recs.map((r, i) => (
+              <li key={r.kind + r.value} className="cr-item">
+                <span className="cr-n" aria-hidden>{i + 1}</span>
+                <div className="col" style={{ gap: 6, minWidth: 0 }}>
+                  <span className="tiny muted">{RECKIND[r.kind]} · {TAG_DIM_LABEL[r.dim]}</span>
+                  <b className="cr-action">{r.action}</b>
+                  <p className="small"><span className="muted">Porquê. </span>{r.why}</p>
+                  {r.how && <p className="small"><span className="muted">Como aplicar. </span>{r.how}</p>}
+                  {(r.examples.length > 0 || r.mine.length > 0) && <div className="cr-exs">{r.examples.map((x) => ex(x, false))}{r.mine.map((x) => ex(x, true))}</div>}
+                </div>
+                {r.kind !== "reduzir" && <button className="btn sm cr-save" onClick={() => save(r)} aria-label={`Guardar como ideia: ${r.action}`}><Lightbulb /> Guardar como ideia</button>}
               </li>
             ))}
           </ol>

@@ -16,6 +16,7 @@ import { interactions, type Scored } from "./outliers";
 import type { Finding } from "./post-analysis";
 import type { RadarData } from "./radar-shared";
 import type { Competitor, CompetitorPost, StratTheme } from "./types";
+import { DEF, minGroup, tagValue, type PostTags } from "./content-shared";
 
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); if (!s.length) return 0; const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -309,6 +310,8 @@ export function formatMix(posts: CompetitorPost[]) {
 export interface ContentRec { action: string; why: string; how: string; examples: Scored[]; idea?: { title: string; format: string; pillar: string } }
 export interface ContentPlan { now: string | null; rivals: string | null; strengths: string | null; recs: ContentRec[] }
 
+/** Dimensões da análise das publicações que dizem respeito ao conteúdo (não ao formato, à hora nem às hashtags). */
+const CONTENT_DIMS: string[] = ["Gancho", "Legenda", "Chamada à ação", "Produto"];
 const vezes = (r: number) => `${r.toLocaleString("pt-PT", { maximumFractionDigits: 1 })} vezes`;
 const WHEN_DAY: Record<string, string> = { Segunda: "às segundas", Terça: "às terças", Quarta: "às quartas", Quinta: "às quintas", Sexta: "às sextas", Sábado: "aos sábados", Domingo: "aos domingos" };
 const WHEN_HOUR: Record<string, string> = { Madrugada: "de madrugada", Manhã: "de manhã", "Almoço (12h-15h)": "à hora de almoço", Tarde: "à tarde", Noite: "à noite" };
@@ -365,13 +368,14 @@ export function contentPlan(o: {
   } else now = `A ${bn} não tem publicações recolhidas nos últimos ${o.days} dias, por isso a comparação usa só os concorrentes.`;
 
   // O que resulta nos concorrentes.
-  const top = o.works.filter((f) => !/passatempo|sorteio/i.test(f.group)).map((f) => ({ f, p: plainFinding(f) })).filter((x) => x.p).slice(0, 3);
+  const top = o.works.filter((f) => CONTENT_DIMS.includes(f.dim) && !/passatempo|sorteio/i.test(f.group)).map((f) => ({ f, p: plainFinding(f) })).filter((x) => x.p).slice(0, 3);
   const bt = bestTime(o.rivalScored).best;
   const when = bt && bt.ratio >= 1.3 ? ` As publicações ${bt.day >= 5 ? "ao" : "à"} ${FULL_DAY[bt.day]}, entre as ${HOUR_BLOCKS[bt.block][0]}h e as ${HOUR_BLOCKS[bt.block][1]}h, tiveram ${vezes(bt.ratio)} as interações habituais.` : "";
-  const rivalsTxt = top.length ? `Nos ${rivals.length} concorrentes, o que mais resulta são ${top.map((x, i) => `${i && i === top.length - 1 ? "e " : ""}${x.p!.noun} (${vezes(x.f.ratio)} as interações habituais da conta)`).join(top.length > 2 ? ", " : " ")}.${when}` : when ? when.trim() : null;
+  void when;
+  const rivalsTxt = top.length ? `Nos ${rivals.length} concorrentes, o que mais resulta são ${top.map((x, i) => `${i && i === top.length - 1 ? "e " : ""}${x.p!.noun} (${vezes(x.f.ratio)} as interações habituais da conta)`).join(top.length > 2 ? ", " : " ")}.` : null;
 
   // O que já funciona na marca.
-  const own = o.opps.filter((x) => x.kind === "territorio" || x.kind === "formato");
+  const own = o.opps.filter((x) => x.kind === "territorio");
   const strengths = own.length ? own.map((x) => x.kind === "territorio" ? `A ${bn} é a única a publicar sobre ${x.title.toLowerCase()}, o que a distingue dos concorrentes.` : `O formato ${x.title.toLowerCase()} resulta bem na ${bn} e é pouco usado no setor.`).join(" ") : null;
 
   // Recomendações, pela ordem de impacto.
@@ -379,16 +383,132 @@ export function contentPlan(o: {
   for (const x of o.opps) {
     if (x.kind === "padrao") {
       const f = o.works.find((w) => `${w.dim}: ${w.group}` === x.title); const p = f && plainFinding(f);
-      if (!f || !p) continue;
+      if (!f || !p || !CONTENT_DIMS.includes(f.dim)) continue;
       recs.push({ action: p.action, why: `Nos concorrentes, ${p.noun} tiveram ${vezes(f.ratio)} as interações habituais da conta (${f.n} publicações). Estão em ${pc(f.shareRivals)} das publicações deles e em ${pc(f.shareBrand ?? 0)} das da ${bn}.`, how: p.how, examples: f.examples, idea: { title: p.action, format: f.dim === "Formato" ? f.group : "", pillar: "" } });
     } else if (x.kind === "tema") recs.push({ action: `Publicar sobre ${x.title.toLowerCase()}`, why: x.basis.replace(/×([\d,]+) o habitual/, (_, r) => `${r} vezes as interações habituais`), how: "Incluir pelo menos uma publicação por semana sobre este tema, no tom da marca.", examples: x.examples, idea: x.idea });
     else if (x.kind === "territorio") recs.push({ action: `Manter ${x.title.toLowerCase()} como tema próprio`, why: x.basis.replace(/×([\d,]+) o habitual/, (_, r) => `${r} vezes as interações habituais`), how: "Continuar a publicar sobre este tema com regularidade: nenhum concorrente o ocupa.", examples: [], idea: x.idea });
-    else if (x.kind === "formato") recs.push({ action: `Usar mais ${x.title.toLowerCase()}`, why: x.basis.replace(/×([\d,]+) o habitual/, (_, r) => `${r} vezes as interações habituais`), how: "É um formato pouco usado no setor e que já resulta na marca: usá-lo nas publicações mais importantes.", examples: [], idea: x.idea });
-    else if (x.kind === "rede") recs.push({ action: `Começar a publicar no ${x.title}`, why: x.basis, how: "Adaptar ao formato da rede as publicações que melhor resultam nas outras redes.", examples: [] });
-    else if (x.kind === "ritmo" && self && med.perWeek) recs.push({ action: `Publicar ${Math.round(med.perWeek)} vezes por semana`, why: x.basis, how: "Planear as publicações no calendário com uma semana de antecedência, mantendo os mesmos dias.", examples: [] });
   }
-  if (bt && bt.ratio >= 1.3 && bt.n >= 3) recs.push({ action: `Testar publicar ${bt.day >= 5 ? "ao" : "à"} ${FULL_DAY[bt.day]}, entre as ${HOUR_BLOCKS[bt.block][0]}h e as ${HOUR_BLOCKS[bt.block][1]}h`, why: `Nos concorrentes, as publicações nesse período tiveram ${vezes(bt.ratio)} as interações habituais (${bt.n} publicações).`, how: "Agendar nesse período uma das publicações da semana durante um mês e comparar.", examples: [] });
-  const tag = o.tags.filter((t) => t.n >= 3 && t.ratio >= 1.3 && !t.brandUses).sort((a, b) => b.ratio - a.ratio)[0];
-  if (tag) recs.push({ action: `Experimentar a hashtag ${tag.tag}`, why: `Nos concorrentes, as publicações com ${tag.tag} tiveram ${vezes(tag.ratio)} as interações habituais (${tag.n} publicações de ${tag.accounts} ${tag.accounts === 1 ? "conta" : "contas"}). A ${bn} ainda não a usa.`, how: "Juntá-la às publicações sobre o produto, sem passar de 5 hashtags.", examples: [] });
   return { now, rivals: rivalsTxt, strengths, recs: recs.slice(0, 6) };
+}
+
+/* ---------- Recomendações pelo conteúdo das publicações (Cat, 21/12 14:55) ----------
+ * As mesmas quatro perguntas do "Conteúdo que funciona" (Objetivo, Tema, Abertura, Imagem), lidas pelo modelo nas
+ * publicações da marca (`tags-<marca>`) e dos concorrentes (`tags-rivals-<marca>`). Cada resposta é comparada:
+ * quanto rende nos concorrentes (face ao habitual de cada conta), quanto pesa nos concorrentes e na marca.
+ * Recomenda fazer mais do que rende nos concorrentes e a marca faz menos, manter o que já resulta na marca e
+ * reduzir o que pesa muito na marca e rende pouco nos dois lados. Exemplos sempre reais, com o que cada publicação mostra.
+ */
+export type TagDim = "goal" | "subject" | "hook" | "image";
+export const TAG_DIMS: TagDim[] = ["goal", "subject", "hook", "image"];
+export const TAG_DIM_LABEL: Record<TagDim, string> = { goal: "Objetivo", subject: "Tema", hook: "Abertura", image: "Imagem" };
+type TagOf = (id: string) => PostTags | undefined;
+
+/** "publicações que …" para cada resposta. */
+const THAT: Record<string, string> = {
+  "Mostrar o produto": "mostram o produto", "Ensinar": "ensinam (receitas, modos de usar, dicas)", "Contar a história da marca": "contam a história da marca",
+  "Mostrar clientes": "mostram clientes", "Anunciar novidade ou evento": "anunciam uma novidade ou um evento", "Promoção ou passatempo": "comunicam promoções",
+  "Assinalar uma data": "assinalam uma data do calendário", "Conversar e entreter": "conversam com a comunidade ou entretêm",
+  "Pergunta": "abrem com uma pergunta", "Número ou lista": "abrem com um número ou uma lista", "Promessa de benefício": "abrem com o benefício para quem lê",
+  "Início de história": "abrem a contar uma história", "Convite ou ordem": "abrem com um convite", "Afirmação": "abrem com uma afirmação",
+  "Produto sozinho": "mostram só o produto", "Produto em contexto": "mostram o produto em contexto, sem pessoas", "Pessoas com o produto": "mostram pessoas com o produto",
+  "Pessoas sem o produto": "mostram pessoas, sem o produto", "Produção e lugares": "mostram a produção ou os lugares da marca", "Grafismo ou ilustração": "usam grafismo ou ilustração",
+};
+const DO_MORE: Record<string, string> = {
+  "Mostrar o produto": "Mostrar mais o produto", "Ensinar": "Publicar mais conteúdos que ensinam", "Contar a história da marca": "Contar mais a história da marca",
+  "Mostrar clientes": "Mostrar mais clientes", "Anunciar novidade ou evento": "Anunciar mais novidades", "Assinalar uma data": "Aproveitar mais as datas do calendário",
+  "Conversar e entreter": "Conversar mais com a comunidade",
+  "Pergunta": "Abrir mais legendas com uma pergunta", "Número ou lista": "Abrir mais legendas com um número ou uma lista", "Promessa de benefício": "Abrir as legendas com o benefício para quem lê",
+  "Início de história": "Abrir mais legendas a contar uma história", "Convite ou ordem": "Abrir mais legendas com um convite", "Afirmação": "Abrir mais legendas com uma afirmação direta",
+  "Produto sozinho": "Usar mais imagens só do produto", "Produto em contexto": "Mostrar mais o produto em contexto", "Pessoas com o produto": "Mostrar mais pessoas com o produto",
+  "Pessoas sem o produto": "Mostrar mais pessoas", "Produção e lugares": "Mostrar mais a produção e os lugares", "Grafismo ou ilustração": "Usar mais grafismos",
+};
+const that = (d: TagDim, v: string) => (d === "subject" ? `falam de ${v.toLowerCase()}` : THAT[v] ?? v.toLowerCase());
+
+export interface ValStat { dim: TagDim; value: string; rn: number; rShare: number; rRatio: number; bn: number; bShare: number; bRatio: number; rEx: Scored[]; bEx: Scored[] }
+export interface TagRec { kind: "mais" | "manter" | "reduzir"; dim: TagDim; value: string; action: string; why: string; how: string; examples: Scored[]; mine: Scored[] }
+export interface TagPlan { n: { rivals: number; brand: number; days: number }; now: string | null; rivals: string | null; strengths: string | null; recipe: { dim: TagDim; value: string; pct: number }[]; recs: TagRec[] }
+
+const statsFor = (rivals: Scored[], self: Scored[], rt: TagOf, st: TagOf): ValStat[] => {
+  const out: ValStat[] = [];
+  for (const dim of TAG_DIMS) {
+    const vals = new Set<string>();
+    const val = (t?: PostTags) => (t ? tagValue(t, dim) : "");
+    rivals.forEach((x) => { const v = val(rt(x.post.id)); if (v) vals.add(v); });
+    self.forEach((x) => { const v = val(st(x.post.id)); if (v) vals.add(v); });
+    const rAll = rivals.filter((x) => val(rt(x.post.id))), bAll = self.filter((x) => val(st(x.post.id)));
+    for (const value of vals) {
+      const r = rAll.filter((x) => val(rt(x.post.id)) === value), b = bAll.filter((x) => val(st(x.post.id)) === value);
+      const med = (xs: Scored[]) => { const ok = xs.filter((x) => x.ratio > 0); return ok.length ? median(ok.map((x) => x.ratio)) : 0; };
+      out.push({ dim, value, rn: r.length, rShare: rAll.length ? r.length / rAll.length : 0, rRatio: med(r), bn: b.length, bShare: bAll.length ? b.length / bAll.length : 0, bRatio: med(b),
+        rEx: [...r].sort((a, c) => c.ratio - a.ratio).slice(0, 10), bEx: [...b].sort((a, c) => c.ratio - a.ratio).slice(0, 2) });
+    }
+  }
+  return out;
+};
+
+/** Recomendações pelo conteúdo. Devolve null quando há menos de 12 publicações dos concorrentes lidas (o painel usa então a leitura das legendas). */
+export function tagPlan(o: { brandName: string; days: number; rivals: Scored[]; self: Scored[]; rivalTag: TagOf; selfTag: TagOf }): TagPlan | null {
+  const bn = o.brandName;
+  const rivals = o.rivals.filter((x) => o.rivalTag(x.post.id)), self = o.self.filter((x) => o.selfTag(x.post.id));
+  if (rivals.length < 12) return null;
+  const min = Math.max(3, minGroup(rivals.length));
+  const st = statsFor(rivals, self, o.rivalTag, o.selfTag);
+  // Exemplos diferentes em cada recomendação: as publicações já mostradas passam para o fim.
+  const shown = new Set<string>();
+  const pickEx = (x: ValStat) => {
+    const ex = [...x.rEx.filter((e) => !shown.has(e.post.id)), ...x.rEx.filter((e) => shown.has(e.post.id))].slice(0, 3);
+    ex.forEach((e) => shown.add(e.post.id));
+    return ex;
+  };
+  const how = (x: ValStat, ex: Scored[]) => {
+    const angles = [...new Set(ex.map((e) => o.rivalTag(e.post.id)?.angle?.replace(/[.]+$/, "")).filter((a): a is string => !!a))].slice(0, 2);
+    const def = x.dim === "subject" ? "" : DEF[x.value] ?? "";
+    return `${def}${def && angles.length ? " " : ""}${angles.length ? `Nos concorrentes resultou, por exemplo: ${angles.map((a) => a.replace(/[.]+$/, "")).join("; ")}.` : ""}`.trim();
+  };
+
+  const more = st.filter((x) => x.rn >= min && x.rRatio >= 1.2 && x.bShare < x.rShare && x.value !== "Promoção ou passatempo")
+    .sort((a, b) => (b.rRatio - 1) * Math.sqrt(b.rn) - (a.rRatio - 1) * Math.sqrt(a.rn));
+  const recs: TagRec[] = [];
+  const perDim = new Map<TagDim, number>();
+  for (const x of more) {
+    if ((perDim.get(x.dim) ?? 0) >= 2) continue;
+    perDim.set(x.dim, (perDim.get(x.dim) ?? 0) + 1);
+    const ex = pickEx(x);
+    recs.push({ kind: "mais", dim: x.dim, value: x.value, action: x.dim === "subject" ? `Falar mais de ${x.value.toLowerCase()}` : DO_MORE[x.value] ?? x.value,
+      why: `Nos concorrentes, as publicações que ${that(x.dim, x.value)} tiveram ${vezes(x.rRatio)} as interações habituais da conta (${x.rn} publicações). São ${pc(x.rShare)} das publicações deles e ${pc(x.bShare)} das da ${bn}.`,
+      how: how(x, ex), examples: ex, mine: [] });
+    if (recs.length >= 4) break;
+  }
+  const keep = st.filter((x) => x.bn >= 3 && x.bRatio >= 1.2 && x.value !== "Promoção ou passatempo").sort((a, b) => b.bRatio - a.bRatio)[0];
+  if (keep) recs.push({ kind: "manter", dim: keep.dim, value: keep.value, action: `Manter as publicações que ${that(keep.dim, keep.value)}`,
+    why: `Na ${bn}, estas publicações tiveram ${vezes(keep.bRatio)} as interações habituais (${keep.bn} publicações)${keep.rn ? `; nos concorrentes são ${pc(keep.rShare)} das publicações` : "; os concorrentes não as fazem"}.`,
+    how: "Continuar a usá-las com regularidade e variar o produto ou o momento mostrado.", examples: [], mine: keep.bEx });
+  const cut = st.filter((x) => x.bShare >= 0.25 && x.bn >= 3 && x.bRatio > 0 && x.bRatio <= 0.85 && x.rn >= min && x.rRatio <= 0.95).sort((a, b) => b.bShare - a.bShare)[0];
+  if (cut) recs.push({ kind: "reduzir", dim: cut.dim, value: cut.value, action: `Reduzir as publicações que ${that(cut.dim, cut.value)}`,
+    why: `São ${pc(cut.bShare)} das publicações da ${bn} e tiveram ${vezes(cut.bRatio)} as interações habituais. Nos concorrentes também rendem pouco (${vezes(cut.rRatio)}, ${cut.rn} publicações).`,
+    how: "Trocar parte destas publicações pelas recomendações acima.", examples: [], mine: [] });
+
+  // A estrutura das publicações de melhor resultado nos concorrentes.
+  const top = rivals.filter((x) => x.ratio >= 1.2).sort((a, b) => b.ratio - a.ratio).slice(0, Math.max(6, Math.ceil(rivals.length / 4)));
+  const recipe = top.length >= 4 ? (["goal", "image", "hook"] as TagDim[]).map((dim) => {
+    const c = new Map<string, number>();
+    top.forEach((x) => { const v = tagValue(o.rivalTag(x.post.id)!, dim); if (v) c.set(v, (c.get(v) ?? 0) + 1); });
+    const [value, k] = [...c.entries()].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
+    return { dim, value, pct: k / top.length };
+  }).filter((r) => r.value && r.pct >= 0.4) : [];
+
+  const lead = (dim: TagDim, list: Scored[], tag: TagOf) => {
+    const c = new Map<string, number>(); let n = 0;
+    list.forEach((x) => { const v = tagValue(tag(x.post.id)!, dim); if (v) { c.set(v, (c.get(v) ?? 0) + 1); n++; } });
+    const [v, k] = [...c.entries()].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
+    return v ? { v, pct: k / n } : null;
+  };
+  let now: string | null = null;
+  if (self.length >= 4) {
+    const g = lead("goal", self, o.selfTag), im = lead("image", self, o.selfTag), h = lead("hook", self, o.selfTag), sb = lead("subject", self, o.selfTag);
+    now = `Nos últimos ${o.days} dias, a maior parte das publicações da ${bn} ${g ? `${that("goal", g.v)} (${pc(g.pct)})` : ""}${sb ? `, sobretudo sobre ${sb.v.toLowerCase()} (${pc(sb.pct)})` : ""}.${im ? ` A imagem mais usada ${im.v === "Grafismo ou ilustração" ? "é grafismo ou ilustração" : `mostra ${im.v.toLowerCase()}`} (${pc(im.pct)})` : ""}${h ? `${im ? " e" : " As"} legendas abrem sobretudo com ${h.v === "Início de história" ? "uma história" : h.v === "Convite ou ordem" ? "um convite" : h.v === "Número ou lista" ? "um número ou uma lista" : h.v === "Promessa de benefício" ? "o benefício para quem lê" : `uma ${h.v.toLowerCase()}`} (${pc(h.pct)})` : ""}.`;
+  } else now = `A ${bn} tem poucas publicações lidas neste período (${self.length}); a comparação usa sobretudo os concorrentes.`;
+  const rivalsTxt = recipe.length ? `Nos concorrentes, as ${top.length} publicações com melhores resultados ${recipe.map((r, i) => `${i && i === recipe.length - 1 ? "e " : ""}${that(r.dim, r.value)} (${pc(r.pct)})`).join(recipe.length > 2 ? ", " : " ")}.` : null;
+  const strengths = keep ? `O que mais resulta na ${bn} são as publicações que ${that(keep.dim, keep.value)}: ${vezes(keep.bRatio)} as interações habituais.` : null;
+  return { n: { rivals: rivals.length, brand: self.length, days: o.days }, now, rivals: rivalsTxt, strengths, recipe, recs: recs.slice(0, 6) };
 }

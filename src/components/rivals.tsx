@@ -22,8 +22,11 @@ import { Placeholder } from "./analytics";
 import { PlatformIcon } from "./platform-icon";
 import { useLastRefresh } from "./freshness";
 import { RivalsPostAnalysis } from "./rivals-posts";
-import { CompetitiveSummary, ContentRecommendations } from "./competitive";
-import { contentPlan, followerSeries, hashtagStats, opportunities, setRows, type FollowerDays } from "@/lib/competitive";
+import { CompetitiveSummary, ContentRecommendations, TagRecommendations } from "./competitive";
+import { useContentTags } from "./content-analysis";
+import { isLive, postApi } from "@/lib/api-client";
+import { fullTag, type TagsData } from "@/lib/content-shared";
+import { contentPlan, followerSeries, hashtagStats, opportunities, setRows, tagPlan, type FollowerDays } from "@/lib/competitive";
 import { AccountsTable, BestTime, DailyTable, FollowerGrowth, Hashtags, InteractionTypes, PostsBoard, ProfileGrowth, PublishingBehavior, colorFor } from "./rivals-tabs";
 import { analysePosts } from "@/lib/post-analysis";
 import { activeKw } from "@/lib/keywords-shared";
@@ -83,6 +86,29 @@ function useKeepReadings(brand: Brand, accounts: Competitor[], posts: Competitor
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voice.data, voice.at]);
   return { themesBusy: themes.busy, voiceBusy: voice.busy };
+}
+
+/**
+ * Conteúdo das publicações dos concorrentes (objetivo, tema, abertura, imagem), lido pelo modelo como as da marca
+ * (`tags-rivals-<marca>`). Lê as que faltam ao abrir a página, no máximo 3 pedidos por sessão; o cron das 7h00 também lê.
+ */
+function useRivalTags(brand: Brand, posts: CompetitorPost[]) {
+  const { db } = useStore();
+  const id = `tags-rivals-${brand.id}`;
+  const data = useMemo(() => db.insights.find((i) => i.id === id)?.data as unknown as TagsData | undefined, [db.insights, id]);
+  const since = new Date(Date.now() - 60 * DAY).toISOString();
+  const todo = posts.filter((p) => p.posted_at >= since && !fullTag(data?.tags[p.id]) && (p.caption || p.media_url)).length;
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!isLive || !todo || busy) return;
+    const k = `smd-rtags-${brand.id}`;
+    const runs = Number(sessionStorage.getItem(k) ?? 0);
+    if (runs >= 3) return;
+    sessionStorage.setItem(k, String(runs + 1));
+    setBusy(true);
+    postApi("/api/content-tags", { brand_id: brand.id, rivals: true }).catch(() => undefined).finally(() => setBusy(false));
+  }, [brand.id, todo, busy]);
+  return { data, busy: busy && todo > 0 };
 }
 
 interface AccStat { c: Competitor; posts: CompetitorPost[]; scored: Scored[]; med: number; best: number; followers: number | null }
@@ -194,6 +220,20 @@ export function RivalsOrganic({ brand, find }: { brand: Brand; find: React.React
   const selfScoredPeriod = self?.scored ?? [];
   const selfPostsAll = all.filter((p) => p.competitor_id === self?.c.id);
   const current = rivals.find((r) => r.c.id === open) ?? rivals[0];
+  // Conteúdo (objetivo, tema, abertura, imagem) das publicações da marca e dos concorrentes.
+  const brandTags = useContentTags(brand);
+  const rivalTags = useRivalTags(brand, all.filter((p) => rivalIds.has(p.competitor_id)));
+  const rivalTag = useMemo(() => { const t = rivalTags.data?.tags ?? {}; return (id: string) => t[id]; }, [rivalTags.data]);
+  const selfTag = useMemo(() => { const t = brandTags.data?.tags ?? {}; return (id: string) => t[id]; }, [brandTags.data]);
+  const tplan = useMemo(() => {
+    // O período escolhido, se tiver 12 publicações dos concorrentes lidas; senão os últimos 90 dias.
+    const inP = (x: Scored) => { const t = Date.parse(x.post.posted_at); return t >= since && t <= until; };
+    const r = scoredAll.filter((x) => rivalIds.has(x.post.competitor_id)), m = scoredAll.filter((x) => x.post.competitor_id === self?.c.id);
+    const enough = r.filter(inP).filter((x) => rivalTag(x.post.id)).length >= 12;
+    const win = (x: Scored) => (enough ? inP(x) : Date.parse(x.post.posted_at) >= Date.now() - 90 * DAY);
+    return tagPlan({ brandName: brand.name, days: enough ? days : 90, rivals: r.filter(win), self: m.filter(win), rivalTag, selfTag });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scoredAll, rivalKey, self?.c.id, since, until, rivalTag, selfTag, brand.name, days]);
   const plan = useMemo(() => contentPlan({ brandName: brand.name, days, rows, works: analysis.works, opps, rivalScored: rivalScoredPeriod, tags: hashtagStats(rivalScoredPeriod, selfPostsAll.filter((p) => { const t = Date.parse(p.posted_at); return t >= since && t <= until; })) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [brand.name, days, rows, analysis, rivalScoredPeriod, since, until]);
@@ -220,7 +260,7 @@ export function RivalsOrganic({ brand, find }: { brand: Brand; find: React.React
         const i = TABS.findIndex((t) => t.v === tab), n = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
         setTab(n.v); (e.currentTarget.querySelector(`[data-tab="${n.v}"]`) as HTMLElement | null)?.focus();
       }}>
-        {TABS.map((t) => <button key={t.v} data-tab={t.v} role="tab" aria-selected={tab === t.v} tabIndex={tab === t.v ? 0 : -1} className={tab === t.v ? "on" : ""} onClick={() => setTab(t.v)}>{t.label}{t.v === "oportunidades" && plan.recs.length ? <span className="ct-count">{plan.recs.length}</span> : null}</button>)}
+        {TABS.map((t) => <button key={t.v} data-tab={t.v} role="tab" aria-selected={tab === t.v} tabIndex={tab === t.v ? 0 : -1} className={tab === t.v ? "on" : ""} onClick={() => setTab(t.v)}>{t.label}{t.v === "oportunidades" && (tplan ?? plan).recs.length ? <span className="ct-count">{(tplan ?? plan).recs.length}</span> : null}</button>)}
       </nav>
 
       {tab !== "encontrar" && period}
@@ -252,7 +292,12 @@ export function RivalsOrganic({ brand, find }: { brand: Brand; find: React.React
         </>
       ))}
 
-      {tab === "oportunidades" && (!rivals.length ? empty : <ContentRecommendations plan={plan} brand={brand} onPost={setDetail} nameOf={nameOf} />)}
+      {tab === "oportunidades" && (!rivals.length ? empty : tplan ? <TagRecommendations plan={tplan} brand={brand} onPost={setDetail} nameOf={nameOf} rivalTag={rivalTag} selfTag={selfTag} /> : (
+        <>
+          {rivalTags.busy && <span className="tiny muted">A ler o conteúdo das publicações dos concorrentes…</span>}
+          <ContentRecommendations plan={plan} brand={brand} onPost={setDetail} nameOf={nameOf} />
+        </>
+      ))}
 
       {tab === "conta" && (!current ? empty : (
         <>
