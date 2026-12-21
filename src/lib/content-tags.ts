@@ -6,6 +6,7 @@ import "server-only";
  * Serviço gratuito: Gemini no nível gratuito (ou o Claude, se houver chave).
  */
 import { admin } from "./server";
+import { contentPortrait } from "./content-portrait";
 import { see } from "./claude-run";
 import { brandContext } from "./brand-context";
 import { FOCUS, HOOKS, IMAGES, NO_IMAGE, TAGS_ID, TYPES, fullTag, type PostTags, type TagsData } from "./content-shared";
@@ -84,6 +85,16 @@ export async function tagPosts(brand: Brand, posts: CompetitorPost[], subjects: 
   return { tags: out, subjects: list };
 }
 
+/** Refaz o retrato do conteúdo da marca e guarda-o em `brands.strat.contentPortrait` (lê o `strat` de novo para não apagar outras escritas). */
+async function savePortrait(brandId: string, posts: CompetitorPost[], tags: TagsData) {
+  const portrait = contentPortrait(posts, tags);
+  if (!portrait) return;
+  const sb = admin();
+  const { data: b } = await sb.from("brands").select("strat").eq("id", brandId).maybeSingle();
+  const strat = (b?.strat ?? {}) as NonNullable<Brand["strat"]>;
+  await sb.from("brands").update({ strat: { ...strat, contentPortrait: portrait } }).eq("id", brandId);
+}
+
 /** Lê as publicações por etiquetar da marca (últimos 180 dias) e guarda tudo numa só linha de `insights`. */
 export async function tagBrand(brandId: string, max = 40): Promise<{ added: number; left: number }> {
   const sb = admin();
@@ -97,13 +108,17 @@ export async function tagBrand(brandId: string, max = 40): Promise<{ added: numb
   const prev = (saved?.data as TagsData | undefined) ?? { tags: {}, subjects: [], at: "" };
   // as leituras antigas (sem gancho, ângulo e imagem em concreto) voltam a ser lidas uma vez
   const todo = ((rows ?? []) as CompetitorPost[]).filter((p) => !fullTag(prev.tags[p.id]) && (p.caption || p.media_url));
-  if (!todo.length) return { added: 0, left: 0 };
-  const r = await tagPosts(brand as Brand, todo, prev.subjects, max);
-  const added = Object.keys(r.tags).length;
-  if (added) {
-    const at = new Date().toISOString();
-    const data: TagsData = { tags: { ...prev.tags, ...r.tags }, subjects: r.subjects, at };
-    await sb.from("insights").upsert({ id: TAGS_ID(brandId), brand_id: brandId, kind: "tags", data, sources: [], created_at: at });
+  let data = prev;
+  let added = 0;
+  if (todo.length) {
+    const r = await tagPosts(brand as Brand, todo, prev.subjects, max);
+    added = Object.keys(r.tags).length;
+    if (added) {
+      const at = new Date().toISOString();
+      data = { tags: { ...prev.tags, ...r.tags }, subjects: r.subjects, at };
+      await sb.from("insights").upsert({ id: TAGS_ID(brandId), brand_id: brandId, kind: "tags", data, sources: [], created_at: at });
+    }
   }
+  await savePortrait(brandId, (rows ?? []) as CompetitorPost[], data);
   return { added, left: Math.max(0, todo.length - added) };
 }

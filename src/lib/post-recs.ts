@@ -58,6 +58,9 @@ export function brandFacts(brand: Pick<Brand, "strat">): BrandFact[] {
   const niche = kw.filter((k) => k.tier === "nicho").slice(0, 12).map((k) => k.k);
   if (core.length) out.push({ id: `M${out.length + 1}`, area: "Produtos e categoria", text: `Palavras-chave do núcleo (o que a marca vende): ${core.join(", ")}.`, kw: core });
   if (niche.length) out.push({ id: `M${out.length + 1}`, area: "Processo e origem", text: `Palavras-chave do nicho (processo, origem, variações): ${niche.join(", ")}.`, kw: niche });
+  const cp = brand.strat?.contentPortrait;
+  const subj = cp?.sections.find((x) => x.key === "subject");
+  if (subj) out.push({ id: `M${out.length + 1}`, area: "Conteúdo atual", text: `Assuntos das publicações de hoje: ${subj.text}` });
   return out;
 }
 

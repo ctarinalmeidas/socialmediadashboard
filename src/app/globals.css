@@ -3188,3 +3188,27 @@ a.tr-stat:hover { box-shadow: var(--shadow-1); }
 .cw-chip b { font-weight: 650; font-variant-numeric: tabular-nums; }
 .cw-chip[aria-pressed="true"] { background: #1d1d1f; color: #fff; }
 @media (prefers-reduced-motion: reduce) { .cw-b { transition: none; } .cw-in { animation: none; } }
+
+/* Marca > Ficha > O que a marca publica (content-portrait.tsx) */
+.rt { display: flex; flex-direction: column; gap: 22px; }
+.rt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 36px; }
+@media (max-width: 860px) { .rt-grid { grid-template-columns: minmax(0, 1fr); } }
+.rt-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rt-sec h4 { margin: 0; font-size: 12px; font-weight: 600; color: #6e6e73; letter-spacing: .02em; text-transform: uppercase; }
+.rt-sec > p { margin: 0; font-size: 14px; line-height: 1.5; color: #1d1d1f; }
+.rt-lines { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; }
+.rt-lines li { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 40px 96px; align-items: center; gap: 12px; padding: 7px 0; border-top: 1px solid rgba(0,0,0,.05); font-size: 13px; }
+.rt-lines li:first-child { border-top: 0; }
+.rt-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-pc { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.rt-r { text-align: right; color: #6e6e73; font-size: 12px; font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) { .rt-lines li { grid-template-columns: minmax(0, 1fr) 64px 36px; } .rt-r { grid-column: 1 / -1; text-align: left; margin-top: -4px; } }
+.rt-ex { margin: 4px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.rt-ex div { background: rgba(0,0,0,.028); border-radius: 12px; padding: 9px 12px; }
+.rt-ex dt { font-size: 11px; color: #6e6e73; font-weight: 600; }
+.rt-ex dd { margin: 2px 0 0; font-size: 13px; line-height: 1.45; }
+.rt-sum { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 36px; padding-top: 18px; border-top: 1px solid rgba(0,0,0,.06); }
+@media (max-width: 860px) { .rt-sum { grid-template-columns: minmax(0, 1fr); } }
+.rt-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.rt-list li { font-size: 13.5px; line-height: 1.45; padding: 7px 0; border-top: 1px solid rgba(0,0,0,.05); }
+.rt-list li:first-child { border-top: 0; }

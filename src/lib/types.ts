@@ -224,6 +224,8 @@ export interface StrategyState {
   opps?: Record<string, "feita" | "descartada">;
   /** O que o site diz da marca (sobre, história, produtos…), por área, com a página de origem. Entra no contexto do modelo. */
   siteKnowledge?: SiteKnowledge;
+  /** Retrato do que a marca publica hoje (`content-portrait.ts`), refeito a cada leitura das publicações. */
+  contentPortrait?: import("./content-portrait").ContentPortrait;
   /** Palavras-chave específicas do nicho, da auditoria inicial (`keywords-shared.ts`). */
   keywords?: import("./keywords-shared").BrandKeywords;
   /** Propostas da leitura da manhã (Visão geral): aplicada ao plano ou continuar como está. Chave = título. */

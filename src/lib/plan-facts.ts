@@ -10,6 +10,8 @@
  *
  * Sem dependências do servidor: corre no navegador com os dados do `useStore`.
  */
+import { contentPortrait } from "./content-portrait";
+import type { TagsData } from "./content-shared";
 import type { Brand, Competitor, CompetitorPost, Idea, Insight, Post, Stat, PanoramaData, RhythmSlot } from "./types";
 import type { RadarData } from "./radar-shared";
 import { analyse } from "./analytics";
@@ -198,6 +200,16 @@ export function planFacts(brand: Brand, db: PlanDb, from: string, to: string, to
   let best: { d: number; s: number; e: number; n: number } | null = null;
   a.heat.forEach((row, d) => row.forEach((c, s) => { if (c.n >= 3 && c.eng !== null && (!best || c.eng > best.e)) best = { d, s, e: c.eng, n: c.n }; }));
   if (best) { const b = best as { d: number; s: number; n: number }; add({ source: "Analítica", label: `Melhor altura: ${DOW[b.d]}`, text: `A melhor taxa de interação da marca foi à ${DOW[b.d]} no bloco ${["manhã", "almoço", "tarde", "noite"][b.s] ?? ""} (${b.n} publicações).`, href: "/analitica" }); }
+
+  /* Retrato do conteúdo atual (Marca > Ficha): o que rende acima ou abaixo do habitual e o que nunca aparece */
+  const cp = contentPortrait(db.competitor_posts.filter((p) => p.competitor_id === `self-${brand.id}`), latest<TagsData>(db, brand.id, "tags"), Date.parse(`${today}T12:00:00Z`));
+  if (cp) {
+    for (const s of cp.sections.filter((x) => ["subject", "type", "image", "copy"].includes(x.key))) {
+      for (const l of s.lines.filter((x) => x.ratio !== null && (x.ratio >= 1.15 || x.ratio <= 0.85)).slice(0, 2))
+        add({ source: "Analítica", label: `${l.name} ${times(l.ratio!)}`, text: `Retrato do conteúdo (últimos ${cp.days} dias), ${s.title.toLowerCase()}: “${l.name}” em ${pct(l.share * 100)} das publicações (${l.n}), rende ${times(l.ratio!)} o habitual da conta.${l.examples?.[0] ? ` Exemplo: ${clip(l.examples[0], 140)}` : ""}`, href: "/marca#conteudo" });
+    }
+    for (const g of cp.gaps.slice(0, 2)) add({ source: "Analítica", label: clip(g, 50), text: `Retrato do conteúdo: ${g}.`, href: "/marca#conteudo" });
+  }
 
   /* Temas medidos nas publicações (marca e concorrentes) */
   for (const t of themePoints(db, brand).filter((t) => t.count >= 3 && (t.mineResponse !== null || t.rivalsResponse !== null)).slice(0, 6)) {
