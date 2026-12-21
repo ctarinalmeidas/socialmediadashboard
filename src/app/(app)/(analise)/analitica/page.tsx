@@ -13,6 +13,8 @@ import { fmt } from "@/lib/metrics";
 import { benchmark, byFormat, kpis, periodSeries, recommendations, type SeriesKey } from "@/lib/analytics-overview";
 import { Bench, Formats, Mix, Networks, Recs, Tile, TrendChart } from "@/components/analytics-overview";
 import { Freshness } from "@/components/freshness";
+import { ContentWorks, useContentTags } from "@/components/content-analysis";
+import { contentAnalysis, tagLookup } from "@/lib/content-shared";
 
 const pc = (n: number) => `${n.toLocaleString("pt-PT", { maximumFractionDigits: n < 10 ? 2 : 1 })}%`;
 const UNIT: Record<SeriesKey, string> = { interactions: "interações", views: "visualizações", posts: "publicações", followers: "seguidores" };
@@ -32,6 +34,16 @@ export default function PerformancePage() {
   const bench = useMemo(() => brandId === "all" ? [] : benchmark(db.competitors, db.competitor_posts, brandId, from, to, plat || undefined), [db.competitors, db.competitor_posts, brandId, from, to, plat]);
   const recs = useMemo(() => recommendations(a, k, formats, bench), [a, k, formats, bench]);
   const plats = [...new Set([...posts.filter((p) => brandId === "all" || p.brand_id === brandId).flatMap((p) => p.platforms), ...db.stats.filter((s) => brandId === "all" || s.brand_id === brandId).map((s) => s.platform)])];
+  const tags = useContentTags(brand);
+  const tagOf = useMemo(() => tagLookup(tags.data, db.competitor_posts), [tags.data, db.competitor_posts]);
+  // conteúdo: o período escolhido; com menos de 8 publicações lidas, os últimos 90 dias (mais publicações por grupo)
+  const wide = useMemo(() => analyse(posts, db.stats, { brandId, from: addDays(to, -89), to, platform: plat || undefined }), [posts, db.stats, brandId, to, plat]);
+  const content = useMemo(() => {
+    if (brandId === "all") return null;
+    const own = a.cur.filter((p) => tagOf(p)).length;
+    const list = own >= 8 ? a.cur : wide.cur;
+    return { c: contentAnalysis(list, tagOf), days: own >= 8 ? Number(range) : 90 };
+  }, [a.cur, wide.cur, tagOf, brandId, range]);
   const top = [...a.cur].sort((x, y) => interactionsOf(y) - interactionsOf(x)).slice(0, 4);
   const none = !a.hasData;
   const has = a.cur.length > 0;
@@ -92,6 +104,17 @@ export default function PerformancePage() {
           {none ? <Placeholder kind="heat" /> : <Heatmap a={a} />}
         </div>
       </div>
+
+      {brandId !== "all" && (
+        <div className="card pad">
+          <div className="section-title">
+            <h2>Conteúdo que funciona</h2>
+            <span className="tiny muted">{content?.c ? `${content.c.n} publicações lidas, últimos ${content.days} dias` : "assunto, tipo, foco e imagem de cada publicação"}</span>
+          </div>
+          {content?.c ? <ContentWorks c={content.c} versions={db.versions} />
+            : <Placeholder kind="hbars" note={tags.busy ? `A ler a imagem e a legenda de ${tags.todo} publicações` : "Aparece quando houver pelo menos 6 publicações lidas com números"} />}
+        </div>
+      )}
 
       {a.byPlatform.length > 1 && (
         <div className="card pad">
