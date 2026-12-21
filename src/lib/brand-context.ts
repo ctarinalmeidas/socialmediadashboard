@@ -1,6 +1,6 @@
 import type { Brand } from "./types";
 import { BRAND_FIELDS } from "./constants";
-import { portraitText } from "./content-portrait";
+import { formulaText } from "./content-formula";
 
 /** Resumo da ficha para dar contexto ao Claude. */
 export function brandContext(b: Partial<Brand>): string {
@@ -28,7 +28,7 @@ export function brandContext(b: Partial<Brand>): string {
     channels.length ? `Redes: ${channels.join(", ")}` : "",
     journey.length ? `Customer journey:\n${journey.join("\n")}` : "",
     ...siteContext(b),
-    portraitText(b.strat?.contentPortrait),
+    formulaText(b.strat?.contentFormula),
     ...profileContext(b),
     ...strategyContext(b),
     b.notes ? `Notas: ${b.notes}` : "",

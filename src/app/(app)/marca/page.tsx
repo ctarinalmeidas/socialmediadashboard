@@ -3,7 +3,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { BrandKeywords, SiteKnowledgeCard } from "@/components/brand-keywords";
 import { Globe, Plus, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { ContentPortraitCard } from "@/components/content-portrait";
+import { ContentFormulaCard } from "@/components/content-formula";
 import { isLive, postApi } from "@/lib/api-client";
 import type { TableName } from "@/lib/types";
 import { AutoText } from "@/components/brief";
@@ -31,7 +31,7 @@ const TO_STRATEGY: Record<string, string> = { estrategia: "auditoria", publico: 
 /** Campos tratados noutras secções (voz, público, pilares, plano de comunicação, aprendizagens). */
 const ELSEWHERE = new Set(["audience", "pillars", "goals", "working", "notworking", "competitors"]);
 const SECTIONS = [
-  { id: "proposta", label: "Ficha proposta" }, { id: "imagens", label: "Logótipo e imagens" }, { id: "palavras", label: "Site e palavras-chave" }, { id: "conteudo", label: "Conteúdo publicado" }, { id: "dados", label: "Dados" }, { id: "notas", label: "Notas" },
+  { id: "proposta", label: "Ficha proposta" }, { id: "imagens", label: "Logótipo e imagens" }, { id: "palavras", label: "Site e palavras-chave" }, { id: "estrutura", label: "Estrutura que funciona" }, { id: "dados", label: "Dados" }, { id: "notas", label: "Notas" },
 ];
 
 export default function BrandPage() {
@@ -137,7 +137,7 @@ export default function BrandPage() {
           <BrandResearch brand={brand} />
           <BrandAssets brand={brand} save={save} />
           <div id="palavras" className="col" style={{ gap: 14 }}><SiteKnowledgeCard brand={brand} /><BrandKeywords brand={brand} /></div>
-          <ContentPortraitCard brand={brand} />
+          <ContentFormulaCard brand={brand} />
 
           <div className="card pad" id="dados">
             <div className="section-title"><h2>Dados da marca</h2></div>

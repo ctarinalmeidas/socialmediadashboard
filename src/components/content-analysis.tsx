@@ -213,7 +213,7 @@ const I = {
 const Ico = ({ d }: { d: React.ReactNode }) => <svg viewBox="0 0 24 24" aria-hidden className="cw-ico">{d}</svg>;
 
 /** Uma publicação real como aparece no feed (Instagram ou Facebook), só com a imagem e a legenda. */
-function PostMock({ e, versions, brand }: { e: Pattern["examples"][number]; versions: Version[]; brand: Brand }) {
+export function PostMock({ e, versions, brand, note, full }: { e: Pattern["examples"][number]; versions: Version[]; brand: Brand; note?: string; /** Legenda inteira (para ver o tamanho e a estrutura do copy). */ full?: boolean }) {
   const c = coverOf(e.post, versions);
   const fb = e.post.platforms[0] === "Facebook";
   const cap = (e.post.caption || "").replace(/\n\s*\n+/g, "\n").trim();
@@ -227,7 +227,7 @@ function PostMock({ e, versions, brand }: { e: Pattern["examples"][number]; vers
   const img = <Media url={c?.url} kind={c?.kind} seed={e.post.id} className="cw-m-img" />;
   return (
     <figure className="cw-post">
-      <div className={`cw-m ${fb ? "fb" : "ig"}`}>
+      <div className={`cw-m ${fb ? "fb" : "ig"}${full ? " full" : ""}`}>
         {head}
         {fb ? (
           <>
@@ -243,7 +243,7 @@ function PostMock({ e, versions, brand }: { e: Pattern["examples"][number]; vers
           </>
         )}
       </div>
-      <figcaption className="cw-m-note">{times(e.rel)} o habitual da conta</figcaption>
+      <figcaption className="cw-m-note">{note ?? `${times(e.rel)} o habitual da conta`}</figcaption>
     </figure>
   );
 }

@@ -37,6 +37,16 @@ export const HOOKS = [
   "História ou emoção", "Chamada direta", "Afirmação simples",
 ] as const;
 
+/** Tom da legenda. */
+export const TONES = ["Próximo e caloroso", "Informativo", "Inspirador", "Divertido", "Promocional", "Institucional"] as const;
+/** Como a informação está organizada no texto (legenda e texto da imagem). */
+export const STRUCTURES = [
+  "Uma frase só", "Abertura e descrição curta", "Lista ou passos", "História curta",
+  "Pergunta e resposta", "Anúncio com detalhes (data, preço ou local)",
+] as const;
+/** Quanta informação a publicação dá. */
+export const COMPLEXITY = ["Uma ideia", "Duas ou três informações", "Muitas informações"] as const;
+
 export interface PostTags {
   subject: string;
   type: string;
@@ -51,6 +61,10 @@ export interface PostTags {
   angle?: string;
   /** O que se vê na imagem, concreto (plano, objeto, pessoas, cenário). */
   visual?: string;
+  /** Tom da legenda (`TONES`), como a informação está organizada (`STRUCTURES`) e quanta informação dá (`COMPLEXITY`). */
+  tone?: string;
+  structure?: string;
+  complexity?: string;
 }
 export interface TagsData { tags: Record<string, PostTags>; subjects: string[]; at: string }
 
@@ -76,8 +90,8 @@ const valueOf = (t: PostTags, k: DimKey): string => {
   return v && v !== NO_IMAGE ? v : "";
 };
 export const tagValue = valueOf;
-/** Leitura completa (com gancho, ângulo e o que a imagem mostra). As antigas voltam a ser lidas uma vez. */
-export const fullTag = (t: PostTags | undefined) => !!t && typeof t.angle === "string";
+/** Leitura completa (com gancho, ângulo, imagem em concreto, tom, estrutura e complexidade). As antigas voltam a ser lidas uma vez. */
+export const fullTag = (t: PostTags | undefined) => !!t && typeof t.structure === "string";
 
 export interface TagGroup {
   dim: DimKey;

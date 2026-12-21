@@ -6,10 +6,10 @@ import "server-only";
  * Serviço gratuito: Gemini no nível gratuito (ou o Claude, se houver chave).
  */
 import { admin } from "./server";
-import { contentPortrait } from "./content-portrait";
+import { contentFormula } from "./content-formula";
 import { see } from "./claude-run";
 import { brandContext } from "./brand-context";
-import { FOCUS, HOOKS, IMAGES, NO_IMAGE, TAGS_ID, TYPES, fullTag, type PostTags, type TagsData } from "./content-shared";
+import { COMPLEXITY, FOCUS, HOOKS, IMAGES, NO_IMAGE, STRUCTURES, TAGS_ID, TONES, TYPES, fullTag, type PostTags, type TagsData } from "./content-shared";
 import type { Brand, CompetitorPost } from "./types";
 
 const S = { type: "string" };
@@ -19,7 +19,7 @@ const schema = {
     posts: {
       type: "array",
       items: {
-        type: "object", additionalProperties: false, required: ["id", "subject", "type", "focus", "hook", "angle", "image", "visual", "people", "text"],
+        type: "object", additionalProperties: false, required: ["id", "subject", "type", "focus", "hook", "angle", "image", "visual", "people", "text", "tone", "structure", "complexity"],
         properties: {
           id: S, subject: S,
           type: { type: "string", enum: [...TYPES] },
@@ -28,6 +28,9 @@ const schema = {
           angle: S, visual: S,
           image: { type: "string", enum: [...IMAGES, NO_IMAGE] },
           people: { type: "boolean" }, text: { type: "boolean" },
+          tone: { type: "string", enum: [...TONES] },
+          structure: { type: "string", enum: [...STRUCTURES] },
+          complexity: { type: "string", enum: [...COMPLEXITY] },
         },
       },
     },
@@ -58,6 +61,9 @@ export async function tagPosts(brand: Brand, posts: CompetitorPost[], subjects: 
       `- image: o que a imagem mostra de facto. Se a publicação diz "(sem imagem disponível)", image = "${NO_IMAGE}".\n` +
       `- visual: o que se vê na imagem, em concreto (até 80 caracteres): o plano (perto, de cima, ao longe), os objetos, as pessoas e o cenário. Sem imagem, "".\n` +
       `- people: aparecem pessoas (ou partes, como mãos) na imagem. text: há texto escrito por cima da imagem. Sem imagem, ambos false.\n` +
+      `- tone: o tom da legenda.\n` +
+      `- structure: como a informação está organizada no texto (legenda e texto da imagem juntos).\n` +
+      `- complexity: quanta informação a publicação dá (conta os factos, dados, passos ou pormenores distintos).\n` +
       `Descreve só o que se vê e se lê. Usa os ids dados.\n\nPUBLICAÇÕES`;
     const items = batch.map((p) => ({
       label: `[${p.id}] ${p.platform} · ${p.media_type} · ${p.posted_at.slice(0, 10)}\nLegenda: "${p.caption.slice(0, 600).replace(/\s+/g, " ") || "(sem legenda)"}"`,
@@ -79,20 +85,23 @@ export async function tagPosts(brand: Brand, posts: CompetitorPost[], subjects: 
       out[t.id] = {
         subject, type: t.type, focus: t.focus, image, people: image !== NO_IMAGE && !!t.people, text: image !== NO_IMAGE && !!t.text,
         hook, angle: short(t.angle, 120), visual: image === NO_IMAGE ? "" : short(t.visual, 100),
+        tone: (TONES as readonly string[]).includes(t.tone ?? "") ? t.tone : "",
+        structure: (STRUCTURES as readonly string[]).includes(t.structure ?? "") ? t.structure : "",
+        complexity: (COMPLEXITY as readonly string[]).includes(t.complexity ?? "") ? t.complexity : "",
       };
     }
   }
   return { tags: out, subjects: list };
 }
 
-/** Refaz o retrato do conteúdo da marca e guarda-o em `brands.strat.contentPortrait` (lê o `strat` de novo para não apagar outras escritas). */
-async function savePortrait(brandId: string, posts: CompetitorPost[], tags: TagsData) {
-  const portrait = contentPortrait(posts, tags);
-  if (!portrait) return;
+/** Refaz a estrutura que funciona e guarda-a em `brands.strat.contentFormula` (lê o `strat` de novo para não apagar outras escritas). */
+async function saveFormula(brandId: string, posts: CompetitorPost[], tags: TagsData) {
+  const formula = contentFormula(posts, tags);
+  if (!formula) return;
   const sb = admin();
   const { data: b } = await sb.from("brands").select("strat").eq("id", brandId).maybeSingle();
   const strat = (b?.strat ?? {}) as NonNullable<Brand["strat"]>;
-  await sb.from("brands").update({ strat: { ...strat, contentPortrait: portrait } }).eq("id", brandId);
+  await sb.from("brands").update({ strat: { ...strat, contentFormula: formula } }).eq("id", brandId);
 }
 
 /** Lê as publicações por etiquetar da marca (últimos 180 dias) e guarda tudo numa só linha de `insights`. */
@@ -119,6 +128,6 @@ export async function tagBrand(brandId: string, max = 40): Promise<{ added: numb
       await sb.from("insights").upsert({ id: TAGS_ID(brandId), brand_id: brandId, kind: "tags", data, sources: [], created_at: at });
     }
   }
-  await savePortrait(brandId, (rows ?? []) as CompetitorPost[], data);
+  await saveFormula(brandId, (rows ?? []) as CompetitorPost[], data);
   return { added, left: Math.max(0, todo.length - added) };
 }
