@@ -14,8 +14,8 @@ import type { RadarData } from "@/lib/radar-shared";
 
 /**
  * Análise de concorrentes. Os dados chegam sozinhos (auditoria inicial e atualização diária às 6h00);
- * o único botão é "Atualizar dados". Orgânico: Resumo, Comparação, O que funciona, Oportunidades, Publicações;
- * no fim as Sugestões de concorrentes (contas do nicho vistas nas Tendências) e os concorrentes acompanhados, fechados.
+ * o único botão é "Atualizar dados". A 21/12 juntaram-se o Resumo, as Oportunidades e as Sugestões de concorrentes
+ * (contas do nicho vistas nas Tendências); a gestão das contas acompanhadas fica no fim, fechada.
  */
 export default function CompetitorsPage() {
   const { brand, db } = useStore();
@@ -38,7 +38,7 @@ export default function CompetitorsPage() {
       {view === "organico" && <RivalSuggestions list={sugs} brand={brand} />}
 
       <details className="card pad fold">
-        <summary><b>Concorrentes acompanhados</b> <span className="tiny muted">como foi encontrado cada um, juntar ou retirar</span></summary>
+        <summary><b>Contas acompanhadas</b> <span className="tiny muted">juntar ou retirar concorrentes</span></summary>
         <div style={{ marginTop: 14 }}><CompetitorsSection brand={brand} /></div>
       </details>
     </>

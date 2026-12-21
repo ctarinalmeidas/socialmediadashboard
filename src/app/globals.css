@@ -3249,18 +3249,6 @@ a.tr-stat:hover { box-shadow: var(--shadow-1); }
 
 /* Concorrentes (Cat, 21/12): Resumo, Comparação, Oportunidades e Sugestões. */
 .cp-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.cp-table tr.me th, .cp-table tr.me td { background: rgba(226, 239, 230, .45); }
-.cp-table tbody th { min-width: 170px; }
-.cp-table thead th { white-space: normal; vertical-align: bottom; min-width: 84px; line-height: 1.3; }
-.cp-table td { vertical-align: middle; }
-.cp-name { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; text-align: left; }
-.cp-name:hover { text-decoration: underline; }
-.cp-name:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
-.cp-nets { display: flex; gap: 4px; margin-top: 3px; color: var(--muted); }
-.cp-share { display: inline-flex; align-items: center; gap: 8px; }
-.cp-share .pa-track { width: 72px; }
-.cp-table tr.me .cp-share .pa-track i { background: var(--ink); }
-.cp-stale { color: var(--muted); }
 .cp-opps { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .cp-opp { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: var(--r-md); background: #f7f7f8; border: 1px solid var(--line); }
 .cp-opp.k-padrao, .cp-opp.k-tema { background: linear-gradient(160deg, rgba(226, 239, 230, .7), #f7f7f8 60%); }
@@ -3269,7 +3257,7 @@ a.tr-stat:hover { box-shadow: var(--shadow-1); }
 .cp-opp .cp-save { align-self: flex-start; margin-top: auto; }
 .cp-sugs { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
 .cp-sug { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid var(--line); background: rgba(255, 255, 255, .82); }
-@media (max-width: 760px) { .cp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cp-table tbody th { min-width: 130px; } }
+@media (max-width: 760px) { .cp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .cp-sug-act { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: auto; }
 .cp-sug-act a { font-size: 12px; color: var(--muted); }
 .cp-sug-act .btn { white-space: nowrap; }

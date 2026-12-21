@@ -1,6 +1,6 @@
 "use client";
 /**
- * Peças da página Concorrentes (Cat, 21/12): Resumo, Comparação, Oportunidades e Sugestões de concorrentes.
+ * Peças acrescentadas à página Concorrentes (Cat, 21/12): Resumo, Oportunidades e Sugestões de concorrentes.
  * Contas em `src/lib/competitive.ts`. Só dados recolhidos; sem dados, lugares reservados.
  */
 import { useState } from "react";
@@ -20,7 +20,6 @@ const pc = (x: number, d = 0) => `${(x * 100).toLocaleString("pt-PT", { maximumF
 const rate = (x: number | null) => (x == null ? "–" : `${x.toLocaleString("pt-PT", { maximumFractionDigits: x < 10 ? 2 : 1 })}%`);
 const n1 = (n: number) => n.toLocaleString("pt-PT", { maximumFractionDigits: 1 });
 const DAY = 86400000;
-const ago = (iso: string | null) => { if (!iso) return "–"; const d = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / DAY)); return d === 0 ? "hoje" : d === 1 ? "ontem" : `há ${d} dias`; };
 
 const HELP = {
   ritmo: "Publicações por semana no período, em todas as redes recolhidas.",
@@ -52,46 +51,6 @@ export function CompetitiveSummary({ rows, brand }: { rows: SetRow[]; brand: Bra
       <Kpi label="Taxa de interação" help={HELP.taxa} value={rate(self?.rate ?? null)} note={`${brand.name} · concorrentes ${rate(m.rate)}`} />
       <Kpi label="Interações por publicação" help={HELP.porPub} value={v(self?.perPost, (n) => fmt(Math.round(n)))} note={`${brand.name} · concorrentes ${v(m.perPost, (n) => fmt(Math.round(n)))}`} />
       <Kpi label="Quota de interações" help={HELP.quota} value={v(self?.share, (n) => pc(n))} note={`${brand.name} · ${rivals} ${rivals === 1 ? "concorrente" : "concorrentes"}`} />
-    </div>
-  );
-}
-
-/** Tabela única: cada conta no período, a marca em primeiro como referência. */
-export function Comparison({ rows, brand, onOpen, onPost, showProduct }: { rows: SetRow[]; brand: Brand; onOpen: (id: string) => void; onPost: (id: string) => void; showProduct: boolean }) {
-  const shown = rows.filter((r) => r.n > 0 || !r.self);
-  const maxShare = Math.max(0.01, ...shown.map((r) => r.share));
-  return (
-    <div className="card pad col" style={{ gap: 12 }}>
-      <div className="section-title"><h2>Comparação</h2><span className="tiny muted">mesmo período, só publicações públicas recolhidas</span></div>
-      <div className="pa-table-wrap">
-        <table className="pa-table cp-table">
-          <thead>
-            <tr>
-              <th>Conta</th><th>Publicações por semana</th><th>Taxa de interação</th><th>Interações por publicação</th><th>Quota de interações</th><th>Formato principal</th>
-              {showProduct && <th>Fala do produto</th>}<th>Melhor publicação</th><th>Última publicação</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((r) => (
-              <tr key={r.c.id} className={r.self ? "me" : ""}>
-                <th>
-                  {r.self ? <span className="row" style={{ gap: 6 }}><b>{brand.name}</b><span className="chip t-sage">a marca</span></span>
-                    : <button className="cp-name" onClick={() => onOpen(r.c.id)} aria-label={`Abrir a ficha de ${r.c.name}`}>{r.c.name}</button>}
-                  <span className="cp-nets" aria-label={`Redes: ${r.nets.join(", ")}`}>{r.nets.map((n) => <PlatformIcon key={n} name={n} size={11} />)}</span>
-                </th>
-                <td>{r.n ? n1(r.perWeek) : "–"}</td>
-                <td>{rate(r.rate)}</td>
-                <td>{r.n ? fmt(Math.round(r.perPost)) : "–"}</td>
-                <td><span className="cp-share"><span className="pa-track"><i style={{ width: `${(r.share / maxShare) * 100}%` }} /></span>{pc(r.share)}</span></td>
-                <td>{r.format ? `${r.format.name} (${pc(r.format.pct)})` : "–"}</td>
-                {showProduct && <td>{r.product == null ? "–" : pc(r.product)}</td>}
-                <td>{r.best ? <button className="pa-best" onClick={() => onPost(r.best!.id)} aria-label={`Ver a melhor publicação de ${r.self ? brand.name : r.c.name}`}><Media url={r.best.media_url} seed={r.best.id} className="pa-thumb sm" /><span className="tiny">{fmt(r.best.likes ?? 0)} gostos</span></button> : "–"}</td>
-                <td className={r.last && Date.now() - Date.parse(r.last) > 30 * DAY ? "cp-stale" : ""}>{ago(r.last)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
     </div>
   );
 }

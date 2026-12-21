@@ -1,20 +1,26 @@
 "use client";
 /**
- * Concorrentes > Orgânico > "O que funciona nos concorrentes" (Cat, 20/12; reestruturado a 21/12): o que faz render as publicações
- * da concorrência, medido em cada publicação face ao habitual da própria conta. Em cima o que rende mais e menos
- * (só diferenças que não são acaso, sem mostrar graus de confiança), com quanto a marca faz o mesmo; em baixo o mapa por dimensão.
- * A tabela por concorrente passou para a Comparação (`competitive.tsx`).
+ * Concorrentes > Orgânico > "Análise das publicações" (Cat, 20/12): o que faz render as publicações da concorrência,
+ * medido em cada publicação face ao habitual da própria conta. Em cima o que rende mais e menos (com confiança),
+ * ao lado quanto a marca faz o mesmo; no meio o mapa por dimensão; em baixo como publica cada concorrente.
  * Contas lógicas em `src/lib/post-analysis.ts`. Sem amostra suficiente, só o lugar reservado.
  */
 import { useCallback, useMemo } from "react";
 import { analysePosts, brandGap, DIMS, type Finding } from "@/lib/post-analysis";
 import { activeKw } from "@/lib/keywords-shared";
+import { fmt } from "@/lib/metrics";
+import { interactions } from "@/lib/outliers";
+import { nicheStems } from "@/lib/radar-shared";
 import type { Brand, Competitor, CompetitorPost } from "@/lib/types";
 import { Media } from "./ui";
 import { Placeholder } from "./analytics";
 
 const times = (r: number) => `×${r.toLocaleString("pt-PT", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
+const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); if (!s.length) return 0; const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const FORMAT_PT: Record<string, string> = { Video: "Vídeo", Reel: "Vídeo", Image: "Imagem", Sidecar: "Carrossel" };
+const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const top = (xs: string[]) => { const m = new Map<string, number>(); xs.forEach((x) => m.set(x, (m.get(x) ?? 0) + 1)); return [...m.entries()].sort((a, b) => b[1] - a[1])[0]; };
 
 function FindingCard({ f, brand, onPost, good }: { f: Finding; brand: Brand; onPost: (id: string) => void; good: boolean }) {
   return (
@@ -51,6 +57,22 @@ export function RivalsPostAnalysis({ brand, rivals, accounts, self, since, until
   const inRange = useCallback((p: CompetitorPost) => { const t = Date.parse(p.posted_at); return t >= since && t <= until; }, [since, until]);
   const words = useMemo(() => activeKw(brand, ["nucleo", "nicho"], 40), [brand]);
   const a = useMemo(() => analysePosts(rivals, self, words, inRange), [rivals, self, words, inRange]);
+  const stems = useMemo(() => nicheStems(words), [words]);
+
+  // Como publica cada concorrente, no período.
+  const rows = accounts.filter((c) => c.kind !== "marca").map((c) => {
+    const ps = rivals.filter((p) => p.competitor_id === c.id && inRange(p));
+    if (!ps.length) return null;
+    const first = ps.map((p) => (p.caption.split("\n").find((l) => l.trim()) ?? "").trim());
+    const product = stems.length ? ps.filter((p) => { const t = fold(p.caption).replace(/[^a-z0-9]/g, ""); return stems.some((s) => t.includes(s)); }).length / ps.length : null;
+    const cta = ps.filter((p) => /\b(comenta|partilha|guarda|marca (um|uma|quem)|link na bio|encomenda|compra|visita|reserva)\b/.test(fold(p.caption))).length / ps.length;
+    const f = top(ps.map((p) => FORMAT_PT[p.media_type] ?? p.media_type));
+    const best = [...ps].sort((x, y) => interactions(y) - interactions(x))[0];
+    return {
+      c, n: ps.length, med: median(ps.map(interactions)), format: f ? `${f[0]} (${pct(f[1] / ps.length)})` : "–",
+      cap: median(ps.map((p) => p.caption.trim().length)), q: first.filter((l) => l.includes("?")).length / ps.length, cta, product, best,
+    };
+  }).filter(Boolean) as { c: Competitor; n: number; med: number; format: string; cap: number; q: number; cta: number; product: number | null; best: CompetitorPost }[];
 
   const byDim = DIMS.map((d) => ({ d, list: a.findings.filter((f) => f.dim === d).sort((x, y) => y.ratio - x.ratio) })).filter((x) => x.list.length >= 2);
   const maxR = Math.max(2, ...a.findings.map((f) => f.ratio));
@@ -58,7 +80,7 @@ export function RivalsPostAnalysis({ brand, rivals, accounts, self, since, until
   return (
     <div className="card pad col" style={{ gap: 16 }}>
       <div className="section-title">
-        <h2>O que funciona nos concorrentes</h2>
+        <h2>Análise das publicações</h2>
         <span className="tiny muted">{a.n} publicações dos concorrentes no período, cada uma face ao habitual da própria conta</span>
       </div>
       {a.n < 12 ? <Placeholder kind="tiles" note="Aparece com pelo menos 12 publicações de concorrentes com 6 ou mais publicações recolhidas" /> : (
@@ -92,6 +114,25 @@ export function RivalsPostAnalysis({ brand, rivals, accounts, self, since, until
         </>
       )}
 
+      {rows.length > 0 && (
+        <div className="col" style={{ gap: 8 }}>
+          <b className="small">Como publica cada concorrente</b>
+          <div className="pa-table-wrap">
+            <table className="pa-table">
+              <thead><tr><th>Concorrente</th><th>Publicações</th><th>Interações (mediana)</th><th>Formato mais usado</th><th>Legenda (mediana)</th><th>Abre com pergunta</th><th>Chamada à ação</th>{stems.length > 0 && <th>Fala do produto</th>}<th>Melhor publicação</th></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.c.id}>
+                    <th>{r.c.name}</th><td>{r.n}</td><td>{fmt(Math.round(r.med))}</td><td>{r.format}</td><td>{fmt(Math.round(r.cap))} caracteres</td><td>{pct(r.q)}</td><td>{pct(r.cta)}</td>
+                    {stems.length > 0 && <td>{r.product == null ? "–" : pct(r.product)}</td>}
+                    <td><button className="pa-best" onClick={() => onPost(r.best.id)} aria-label={`Ver a melhor publicação de ${r.c.name}`}><Media url={r.best.media_url} seed={r.best.id} className="pa-thumb sm" /><span className="tiny">{fmt(interactions(r.best))}</span></button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
