@@ -8,7 +8,7 @@ import "server-only";
 import { admin } from "./server";
 import { see } from "./claude-run";
 import { brandContext } from "./brand-context";
-import { FOCUS, HOOKS, IMAGES, NO_IMAGE, TAGS_ID, TYPES, fullTag, type PostTags, type TagsData } from "./content-shared";
+import { DEF, GOALS, HOOKS, IMAGES, NO_IMAGE, TAGS_ID, fullTag, type PostTags, type TagsData } from "./content-shared";
 import type { Brand, CompetitorPost } from "./types";
 
 const S = { type: "string" };
@@ -18,11 +18,10 @@ const schema = {
     posts: {
       type: "array",
       items: {
-        type: "object", additionalProperties: false, required: ["id", "subject", "type", "focus", "hook", "angle", "image", "visual", "people", "text"],
+        type: "object", additionalProperties: false, required: ["id", "subject", "goal", "hook", "angle", "image", "visual", "people", "text"],
         properties: {
           id: S, subject: S,
-          type: { type: "string", enum: [...TYPES] },
-          focus: { type: "string", enum: [...FOCUS] },
+          goal: { type: "string", enum: [...GOALS] },
           hook: { type: "string", enum: [...HOOKS, ""] },
           angle: S, visual: S,
           image: { type: "string", enum: [...IMAGES, NO_IMAGE] },
@@ -33,6 +32,7 @@ const schema = {
   },
 };
 
+const defs = (l: readonly string[]) => l.map((x) => `"${x}" (${DEF[x]})`).join("; ");
 const BATCH = 10;
 const clean = (s: string) => s.replace(/\s+/g, " ").replace(/[.;:]+$/, "").trim().slice(0, 40);
 
@@ -44,17 +44,17 @@ export async function tagPosts(brand: Brand, posts: CompetitorPost[], subjects: 
     const batch = posts.slice(i, Math.min(i + BATCH, max));
     const intro =
       `Classifica o CONTEÚDO de cada publicação real da marca ${brand.name} (vês a imagem ou a capa do vídeo e lês a legenda).\n\nMARCA\n${brandContext(brand)}\n\n` +
-      `Para cada publicação:\n` +
-      `- subject: o assunto concreto de que a publicação fala, em 1 a 4 palavras: o produto, a gama ou coleção, o serviço, a época ou o tema ` +
-      `(por exemplo o nome de uma gama da marca, "Natal", "Verão", "Equipa"). ` +
-      `Usa SEMPRE um destes assuntos se algum servir, escrito tal e qual: ${list.length ? list.map((s) => `"${s}"`).join(", ") : "(ainda nenhum)"}. ` +
-      `Só cria um assunto novo se nenhum servir${list.length >= 10 ? " (já há 10: junta ao mais próximo)" : ""}; mantém-no largo o suficiente para voltar a servir noutras publicações (nunca um assunto de uma só publicação, nunca o nome da marca nem o formato).\n` +
-      `- type: o tipo de publicação (o que ela é).\n` +
-      `- focus: o que a mensagem (legenda e texto da imagem) põe à frente.\n` +
-      `- hook: como a publicação abre (a primeira linha da legenda ou, se houver, o texto da capa). Sem legenda nem texto, "".\n` +
+      `Responde a quatro perguntas diferentes, sem repetir a mesma ideia em duas delas:\n` +
+      `- subject (Tema, de que fala): o produto, a gama, o ingrediente ou o serviço de que a publicação fala, em 1 a 4 palavras ` +
+      `(por exemplo o nome de uma gama da marca). NUNCA uma época ou data, pessoas, bastidores, promoções nem o tipo de publicação: isso responde-se no objetivo e na imagem. ` +
+      `Usa SEMPRE um destes temas se algum servir, escrito tal e qual: ${list.length ? list.map((s) => `"${s}"`).join(", ") : "(ainda nenhum)"}. ` +
+      `Só cria um tema novo se nenhum servir${list.length >= 10 ? " (já há 10: junta ao mais próximo)" : ""}; mantém-no largo o suficiente para voltar a servir noutras publicações (nunca um tema de uma só publicação, nunca o nome da marca nem o formato). ` +
+      `Se a publicação não fala de nenhum produto, usa a gama principal da marca.\n` +
+      `- goal (Objetivo, para que serve a quem a vê), um de: ${defs(GOALS)}.\n` +
+      `- hook (Abertura, a forma da primeira linha da legenda ou do texto da capa), um de: ${defs(HOOKS)}. Sem legenda nem texto, "".\n` +
       `- angle: numa frase curta (até 90 caracteres), o que esta publicação concretamente mostra ou diz, com o pormenor que a distingue das outras ` +
       `(o produto, o momento, a pessoa, o dado ou a história concreta). Nada de rótulos genéricos como "bastidores" ou "produto em destaque".\n` +
-      `- image: o que a imagem mostra de facto. Se a publicação diz "(sem imagem disponível)", image = "${NO_IMAGE}".\n` +
+      `- image (o que se vê), um de: ${defs(IMAGES)}. Se a publicação diz "(sem imagem disponível)", image = "${NO_IMAGE}".\n` +
       `- visual: o que se vê na imagem, em concreto (até 80 caracteres): o plano (perto, de cima, ao longe), os objetos, as pessoas e o cenário. Sem imagem, "".\n` +
       `- people: aparecem pessoas (ou partes, como mãos) na imagem. text: há texto escrito por cima da imagem. Sem imagem, ambos false.\n` +
       `Descreve só o que se vê e se lê. Usa os ids dados.\n\nPUBLICAÇÕES`;
@@ -67,7 +67,7 @@ export async function tagPosts(brand: Brand, posts: CompetitorPost[], subjects: 
     catch (e) { if (Object.keys(out).length) break; throw e; }
     const ids = new Set(batch.map((p) => p.id));
     for (const t of r.posts ?? []) {
-      if (!ids.has(t.id) || !(TYPES as readonly string[]).includes(t.type) || !(FOCUS as readonly string[]).includes(t.focus)) continue;
+      if (!ids.has(t.id) || !(GOALS as readonly string[]).includes(t.goal ?? "")) continue;
       const image = [...IMAGES, NO_IMAGE].includes(t.image as never) ? t.image : NO_IMAGE;
       let subject = clean(t.subject || "");
       if (!subject || subject.toLowerCase() === brand.name.toLowerCase()) continue;
@@ -76,7 +76,7 @@ export async function tagPosts(brand: Brand, posts: CompetitorPost[], subjects: 
       const hook = (HOOKS as readonly string[]).includes(t.hook ?? "") ? t.hook : "";
       const short = (x: string | undefined, max: number) => (x ?? "").replace(/\s+/g, " ").trim().slice(0, max);
       out[t.id] = {
-        subject, type: t.type, focus: t.focus, image, people: image !== NO_IMAGE && !!t.people, text: image !== NO_IMAGE && !!t.text,
+        v: 2, subject, goal: t.goal, image, people: image !== NO_IMAGE && !!t.people, text: image !== NO_IMAGE && !!t.text,
         hook, angle: short(t.angle, 120), visual: image === NO_IMAGE ? "" : short(t.visual, 100),
       };
     }
@@ -98,11 +98,13 @@ export async function tagBrand(brandId: string, max = 40): Promise<{ added: numb
   // as leituras antigas (sem gancho, ângulo e imagem em concreto) voltam a ser lidas uma vez
   const todo = ((rows ?? []) as CompetitorPost[]).filter((p) => !fullTag(prev.tags[p.id]) && (p.caption || p.media_url));
   if (!todo.length) return { added: 0, left: 0 };
-  const r = await tagPosts(brand as Brand, todo, prev.subjects, max);
+  // os temas só valem das leituras novas (as antigas misturavam épocas, pessoas e bastidores)
+  const fresh = new Set(Object.values(prev.tags).filter((t) => t.v === 2).map((t) => t.subject));
+  const r = await tagPosts(brand as Brand, todo, prev.subjects.filter((x) => fresh.has(x)), max);
   const added = Object.keys(r.tags).length;
   if (added) {
     const at = new Date().toISOString();
-    const data: TagsData = { tags: { ...prev.tags, ...r.tags }, subjects: r.subjects, at };
+    const data: TagsData = { tags: { ...prev.tags, ...r.tags }, subjects: [...new Set(r.subjects)], at };
     await sb.from("insights").upsert({ id: TAGS_ID(brandId), brand_id: brandId, kind: "tags", data, sources: [], created_at: at });
   }
   return { added, left: Math.max(0, todo.length - added) };

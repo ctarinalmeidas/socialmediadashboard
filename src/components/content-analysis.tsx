@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
 import { coverOf } from "@/lib/posts";
-import { DIMS, MAP_DIMS, TAGS_ID, dimLabel, fullTag, vsUsual, type ContentAnalysis, type DimKey, type Pattern, type TagGroup, type TagsData } from "@/lib/content-shared";
+import { DEF, DIMS, MAP_DIMS, TAGS_ID, dimLabel, fullTag, vsUsual, type ContentAnalysis, type DimKey, type Pattern, type TagGroup, type TagsData } from "@/lib/content-shared";
 import type { Brand, Version } from "@/lib/types";
 import { Media, Seg } from "./ui";
 
@@ -257,6 +257,7 @@ function Inspector({ g, p }: { g: TagGroup; p: Pattern }) {
       <header className="cw-in-head">
         <span className="tiny muted">{dimLabel(g.dim)}</span>
         <h3>{g.name}</h3>
+        <p className="small muted cw-def">{g.dim === "subject" ? "Publicações que falam deste tema da marca." : DEF[g.name]}</p>
       </header>
       <dl className="cw-in-stats">
         <div><dt>Face ao habitual</dt><dd>{vsUsual(g.ratio)}</dd></div>
@@ -288,7 +289,7 @@ function Inspector({ g, p }: { g: TagGroup; p: Pattern }) {
 
 export function ContentWorks({ c, versions, brand }: { c: ContentAnalysis; versions: Version[]; brand: Brand }) {
   const options = MAP_DIMS.filter((k) => c.groups[k].length > 1);
-  const [dim, setDim] = useState<DimKey>(options.includes("type") ? "type" : options[0] ?? "type");
+  const [dim, setDim] = useState<DimKey>(options.includes("goal") ? "goal" : options[0] ?? "goal");
   const shown = options.includes(dim) ? dim : options[0];
   const groups = useMemo(() => (shown ? c.groups[shown] : []), [c, shown]);
   // abre no grupo com a maior diferença face ao habitual
@@ -302,6 +303,7 @@ export function ContentWorks({ c, versions, brand }: { c: ContentAnalysis; versi
       <div className="cw">
         <div className="cw-left">
           {options.length > 0 && <Seg value={shown} onChange={(v) => { setDim(v as DimKey); setPick(""); }} options={options.map((k) => ({ v: k, label: DIMS.find((d) => d.key === k)!.short }))} />}
+          {shown && <p className="small muted cw-ask">{DIMS.find((d) => d.key === shown)!.ask}</p>}
           {groups.length > 1 ? <BubbleMap key={shown} groups={groups} versions={versions} minN={c.minN} sel={selName} onPick={setPick} /> : <span className="small muted">Ainda poucas publicações por grupo para comparar.</span>}
         </div>
         {g && p && <Inspector g={g} p={p} />}

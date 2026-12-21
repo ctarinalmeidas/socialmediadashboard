@@ -105,7 +105,7 @@ export default function PerformancePage() {
         <div className="card pad">
           <div className="section-title">
             <h2>Conteúdo que funciona</h2>
-            <span className="tiny muted">{content ? `${content.n} publicações lidas, últimos ${content.days} dias` : "assunto, tipo, foco e imagem de cada publicação"}</span>
+            <span className="tiny muted">{content ? `${content.n} publicações lidas, últimos ${content.days} dias` : "objetivo, tema, abertura e imagem de cada publicação"}</span>
           </div>
           {content && brand ? <ContentWorks c={content} versions={db.versions} brand={brand} />
             : <Placeholder kind="hbars" note={tags.busy ? `A ler a imagem e a legenda de ${tags.todo} publicações` : "Aparece quando houver pelo menos 6 publicações lidas com números"} />}
