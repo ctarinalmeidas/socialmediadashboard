@@ -19,7 +19,6 @@ import { PlatformIcon } from "./platform-icon";
 const pc = (x: number, d = 0) => `${(x * 100).toLocaleString("pt-PT", { maximumFractionDigits: d })}%`;
 const rate = (x: number | null) => (x == null ? "–" : `${x.toLocaleString("pt-PT", { maximumFractionDigits: x < 10 ? 2 : 1 })}%`);
 const n1 = (n: number) => n.toLocaleString("pt-PT", { maximumFractionDigits: 1 });
-const DAY = 86400000;
 
 const HELP = {
   ritmo: "Publicações por semana no período, em todas as redes recolhidas.",

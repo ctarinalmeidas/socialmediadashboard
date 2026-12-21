@@ -14,8 +14,8 @@ import type { RadarData } from "@/lib/radar-shared";
 
 /**
  * Análise de concorrentes. Os dados chegam sozinhos (auditoria inicial e atualização diária às 6h00);
- * o único botão é "Atualizar dados". A 21/12 juntaram-se o Resumo, as Oportunidades e as Sugestões de concorrentes
- * (contas do nicho vistas nas Tendências); a gestão das contas acompanhadas fica no fim, fechada.
+ * o único botão é "Atualizar dados". Orgânico em seis separadores (Cat, 21/12, `rivals.tsx`); o último,
+ * "Encontrar concorrentes", junta as sugestões (contas do nicho vistas nas Tendências) e as contas acompanhadas.
  */
 export default function CompetitorsPage() {
   const { brand, db } = useStore();
@@ -33,14 +33,17 @@ export default function CompetitorsPage() {
       </div>
       <Freshness brand={brand} />
 
-      {view === "pago" ? <PaidMedia brand={brand} /> : <RivalsOrganic brand={brand} />}
-
-      {view === "organico" && <RivalSuggestions list={sugs} brand={brand} />}
-
-      <details className="card pad fold">
-        <summary><b>Contas acompanhadas</b> <span className="tiny muted">juntar ou retirar concorrentes</span></summary>
-        <div style={{ marginTop: 14 }}><CompetitorsSection brand={brand} /></div>
-      </details>
+      {view === "pago" ? <PaidMedia brand={brand} /> : (
+        <RivalsOrganic brand={brand} find={(
+          <>
+            <RivalSuggestions list={sugs} brand={brand} />
+            <div className="card pad col" style={{ gap: 12 }}>
+              <div className="section-title"><h2>Contas acompanhadas</h2><span className="tiny muted">provas de cada concorrente; juntar, retirar ou repor</span></div>
+              <CompetitorsSection brand={brand} feed={false} />
+            </div>
+          </>
+        )} />
+      )}
     </>
   );
 }

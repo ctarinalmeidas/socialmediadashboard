@@ -210,7 +210,8 @@ export function JourneySection({ brand, save }: P) {
 /* ---------------- Concorrentes ---------------- */
 type Proposed = { name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string; source: string; followers?: number | null; picture?: string; evidence?: string[] };
 
-export function CompetitorsSection({ brand }: { brand: Brand }) {
+/** `feed = false` (página Concorrentes): sem "Últimas publicações", que já estão no separador Publicações. */
+export function CompetitorsSection({ brand, feed = true }: { brand: Brand; feed?: boolean }) {
   const { db, upsert, remove, toast } = useStore();
   const list = db.competitors.filter((c) => c.brand_id === brand.id && isRival(c));
   const pending = db.competitors.filter((c) => c.brand_id === brand.id && c.kind !== "marca" && !isRival(c) && c.kind !== "excluido");
@@ -309,8 +310,8 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
       )}
 
       {pending.length > 0 && <p className="tiny muted" style={{ margin: 0 }}>{pending.length === 1 ? `${pending[0].name} não aparece` : `${pending.length} concorrentes não aparecem`} enquanto não houver redes confirmadas no país da marca. A procura repete-se sozinha.</p>}
-      <div className="grid comp-grid">
-        <div className="col" style={{ gap: 12 }}>
+      <div className={`grid comp-grid ${feed ? "" : "solo"}`}>
+        <div className={feed ? "col" : "comp-solo"} style={{ gap: 12 }}>
           {list.map((c) => (
             <div key={c.id} role="button" tabIndex={0} aria-pressed={filter === c.id} className={`card comp ${filter === c.id ? "on" : ""}`} onClick={() => setFilter(filter === c.id ? "" : c.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setFilter(filter === c.id ? "" : c.id); } }}>
               <div className="row" style={{ gap: 10 }}>
@@ -361,7 +362,7 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
             <button className="btn sm" type="submit"><Plus /> Acrescentar</button>
           </form>
         </div>
-        <div className="card pad">
+        {feed && <div className="card pad">
           <div className="section-title"><h2>Últimas publicações</h2>{filter && <button className="btn ghost sm" onClick={() => setFilter("")}>Ver todas</button>}</div>
           {posts.length === 0 ? <p className="small muted">{list.length ? "Ainda sem publicações. Carrega em “Atualizar agora”." : "Acrescenta concorrentes, ou carrega em “Encontrar concorrentes”, para ver aqui o que publicam."}</p> : (
             <div className="cfeed">
@@ -387,7 +388,7 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
               })}
             </div>
           )}
-        </div>
+        </div>}
       </div>
     </>
   );

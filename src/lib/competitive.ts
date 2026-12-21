@@ -217,3 +217,87 @@ export function suggestions(radar: RadarData | undefined, competitors: Competito
   // Uma só publicação numa hashtag não chega: precisa de 2 sinais ou de anúncios.
   return [...map.values()].filter((s) => s.weight >= 2).sort((a, b) => b.weight - a.weight || b.proofs.length - a.proofs.length).slice(0, 8);
 }
+
+/* ---------- Estrutura completa (Cat, 21/12 13:12): Hootsuite, Sprout Social, Minter.io e Social Blade ---------- */
+
+/** Seguidores por dia de cada conta: `insights` id `followers-<marca>` (`kind = 'followers'`), gravado por `syncBrand`. O histórico começa no dia em que a conta passa a ser acompanhada. */
+export type FollowerDays = Record<string, Record<string, { ig?: number; tt?: number; fb?: number }>>;
+const total = (v?: { ig?: number; tt?: number; fb?: number }) => (v ? (v.ig ?? 0) + (v.tt ?? 0) + (v.fb ?? 0) || null : null);
+
+export interface FollowerSeries { id: string; points: { day: string; n: number }[]; now: number | null; d7: number | null; d30: number | null }
+/** Série de seguidores (todas as redes somadas) e variação a 7 e 30 dias, só com dias registados. */
+export function followerSeries(days: FollowerDays | undefined, ids: string[], since: number, until: number): FollowerSeries[] {
+  const keys = Object.keys(days ?? {}).sort();
+  const at = (id: string, day: string) => total(days?.[day]?.[id]);
+  const before = (id: string, ms: number) => { const lim = new Date(ms).toISOString().slice(0, 10); for (let i = keys.length - 1; i >= 0; i--) if (keys[i] <= lim && at(id, keys[i]) != null) return at(id, keys[i]); return null; };
+  const from = new Date(since).toISOString().slice(0, 10), to = new Date(until).toISOString().slice(0, 10);
+  return ids.map((id) => {
+    const all = keys.map((day) => ({ day, n: at(id, day) })).filter((p): p is { day: string; n: number } => p.n != null);
+    const now = all.length ? all[all.length - 1].n : null;
+    const first = all[0]?.day;
+    const diff = (d: number) => { if (now == null || !first) return null; const lim = new Date(Date.now() - d * 86400000).toISOString().slice(0, 10); if (first > lim) return null; const b = before(id, Date.now() - d * 86400000); return b == null ? null : now - b; };
+    return { id, points: all.filter((p) => p.day >= from && p.day <= to), now, d7: diff(7), d30: diff(30) };
+  });
+}
+
+/** Hashtags dos concorrentes no período: quantas publicações, contas e interações face ao habitual de cada conta (mediana). */
+export interface TagRow { tag: string; n: number; accounts: number; ratio: number; brandUses: boolean }
+const tagsOf = (caption: string) => [...new Set((caption.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((t) => t.toLowerCase()))];
+export function hashtagStats(rivals: Scored[], brandPosts: CompetitorPost[]): TagRow[] {
+  const mine = new Set(brandPosts.flatMap((p) => tagsOf(p.caption)));
+  const by = new Map<string, Scored[]>();
+  for (const s of rivals) for (const t of tagsOf(s.post.caption)) by.set(t, [...(by.get(t) ?? []), s]);
+  return [...by.entries()].map(([tag, xs]) => ({ tag, n: xs.length, accounts: new Set(xs.map((x) => x.post.competitor_id)).size, ratio: median(xs.map((x) => x.ratio)), brandUses: mine.has(tag) }));
+}
+
+/** Melhor altura no setor: dia da semana × bloco de 3 horas, mediana das vezes o habitual de cada conta (só células com 2 ou mais publicações). */
+export const HOUR_BLOCKS = [[6, 9], [9, 12], [12, 15], [15, 18], [18, 21], [21, 24]] as const;
+export const WEEKDAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+export function bestTime(xs: Scored[]): { cells: ({ n: number; ratio: number } | null)[][]; best: { day: number; block: number; ratio: number; n: number } | null; outside: number } {
+  const grid: Scored[][][] = WEEKDAYS.map(() => HOUR_BLOCKS.map(() => []));
+  let outside = 0;
+  for (const s of xs) {
+    const d = new Date(s.post.posted_at), h = d.getHours(), wd = (d.getDay() + 6) % 7;
+    const b = HOUR_BLOCKS.findIndex(([a, z]) => h >= a && h < z);
+    if (b < 0) { outside++; continue; }
+    grid[wd][b].push(s);
+  }
+  let best: { day: number; block: number; ratio: number; n: number } | null = null;
+  const cells = grid.map((row, day) => row.map((g, block) => {
+    if (g.length < 2) return g.length ? { n: g.length, ratio: NaN } : null;
+    const ratio = median(g.map((x) => x.ratio));
+    if (g.length >= 3 && (!best || ratio > best.ratio)) best = { day, block, ratio, n: g.length };
+    return { n: g.length, ratio };
+  }));
+  return { cells, best, outside };
+}
+
+/** Tabela diária de uma conta (estilo Social Blade): seguidores registados, variação, publicações e interações do dia. */
+export interface DayRow { day: string; followers: number | null; change: number | null; posts: number; inter: number }
+export function dailyRows(days: FollowerDays | undefined, id: string, posts: CompetitorPost[], since: number, until: number): DayRow[] {
+  const from = new Date(since).toISOString().slice(0, 10), to = new Date(Math.min(until, Date.now())).toISOString().slice(0, 10);
+  const all = new Set<string>([...Object.keys(days ?? {}).filter((d) => total(days?.[d]?.[id]) != null), ...posts.map((p) => p.posted_at.slice(0, 10))]);
+  const sorted = [...all].filter((d) => d >= from && d <= to).sort();
+  const fdays = Object.keys(days ?? {}).filter((d) => total(days?.[d]?.[id]) != null).sort();
+  return sorted.map((day) => {
+    const f = total(days?.[day]?.[id]);
+    const prev = fdays.filter((d) => d < day).pop();
+    const pf = prev ? total(days?.[prev]?.[id]) : null;
+    const ps = posts.filter((p) => p.posted_at.slice(0, 10) === day);
+    return { day, followers: f, change: f != null && pf != null ? f - pf : null, posts: ps.length, inter: ps.reduce((s, p) => s + interactions(p), 0) };
+  }).reverse();
+}
+
+/** Interações por tipo (média por publicação): gostos, comentários e partilhas. */
+export function interactionTypes(posts: CompetitorPost[]) {
+  const n = posts.length || 1;
+  const likes = posts.reduce((s, p) => s + (p.likes ?? 0), 0) / n, comments = posts.reduce((s, p) => s + (p.comments ?? 0), 0) / n, shares = posts.reduce((s, p) => s + (p.shares ?? 0), 0) / n;
+  return { likes, comments, shares, total: likes + comments + shares };
+}
+
+/** Mistura de formatos de uma conta (parte de cada formato). */
+export function formatMix(posts: CompetitorPost[]) {
+  const m = new Map<string, number>();
+  posts.forEach((p) => m.set(formatOf(p), (m.get(formatOf(p)) ?? 0) + 1));
+  return [...m.entries()].map(([name, n]) => ({ name, n, pct: posts.length ? n / posts.length : 0 })).sort((a, b) => b.n - a.n);
+}
