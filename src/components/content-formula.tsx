@@ -1,39 +1,32 @@
 "use client";
-/** Marca > Ficha > "Estrutura que funciona" (`src/lib/content-formula.ts`): a publicação que mais rende, elemento a elemento, com publicações reais. */
+/** Marca > Ficha > "Estrutura do post que funciona" (`src/lib/content-formula.ts`): a estrutura numa frase e, por parte, os exemplos reais. */
 import { useMemo } from "react";
 import { useStore } from "@/lib/store";
-import { contentFormula, type ContentFormula, type FormulaExample, type FormulaPart } from "@/lib/content-formula";
+import { contentFormula, formulaRecipe, type ContentFormula, type FormulaExample, type FormulaPart } from "@/lib/content-formula";
 import { publicAsPosts } from "@/lib/public-posts";
-import { PostMock, useContentTags } from "@/components/content-analysis";
+import { coverOf } from "@/lib/posts";
+import { useContentTags } from "@/components/content-analysis";
+import { Media } from "@/components/ui";
 import type { Brand, Post } from "@/lib/types";
 
 const x = (r: number) => `${r.toFixed(1).replace(".", ",")}×`;
 
-function Parts({ parts }: { parts: FormulaPart[] }) {
-  return (
-    <dl className="sf-parts">
-      {parts.map((p) => (
-        <div key={p.key}>
-          <dt>{p.label}</dt>
-          <dd><b>{p.value}</b><span>{x(p.ratio)} o habitual · {p.n} publicações</span></dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function Posts({ list, total, byId, brand }: { list: FormulaExample[]; total: number; byId: Map<string, Post>; brand: Brand }) {
+function Example({ p, e, post }: { p: FormulaPart; e: FormulaExample; post?: Post }) {
   const { db } = useStore();
-  const posts = list.map((e) => ({ e, post: byId.get(e.id) })).filter((y): y is { e: FormulaExample; post: Post } => !!y.post);
-  if (!posts.length) return null;
+  if (p.key === "visual") {
+    const c = post ? coverOf(post, db.versions) : null;
+    return (
+      <figure className="pf-ex-img">
+        <Media url={c?.url} kind={c?.kind} seed={e.id} className="pf-thumb" />
+        <figcaption>{x(e.rel)} o habitual</figcaption>
+      </figure>
+    );
+  }
   return (
-    <div className="sf-posts">
-      {posts.map(({ e, post }) => (
-        <PostMock key={e.id} full brand={brand} versions={db.versions}
-          e={{ post, rel: e.rel, hook: e.hook, angle: "", visual: "" }}
-          note={`${x(e.rel)} o habitual · segue ${e.match} de ${total}`} />
-      ))}
-    </div>
+    <figure className={`pf-ex-txt ${p.key}`}>
+      <p>{e.text}</p>
+      <figcaption>{x(e.rel)} o habitual{p.key === "length" ? ` · ${e.chars} caracteres` : ""}</figcaption>
+    </figure>
   );
 }
 
@@ -41,31 +34,33 @@ export function ContentFormulaCard({ brand }: { brand: Brand }) {
   const { db } = useStore();
   const tags = useContentTags(brand);
   const own = useMemo(() => db.competitor_posts.filter((p) => p.competitor_id === `self-${brand.id}`), [db.competitor_posts, brand.id]);
-  const f: ContentFormula | null = useMemo(() => contentFormula(own, tags.data), [own, tags.data]) ?? brand.strat?.contentFormula ?? null;
+  const saved = brand.strat?.contentFormula;
+  const f: ContentFormula | null = useMemo(() => contentFormula(own, tags.data), [own, tags.data]) ?? (saved?.parts ? saved : null);
   const byId = useMemo(() => new Map(publicAsPosts(own, brand.id, db.posts).map((p) => [p.id, p])), [own, brand.id, db.posts]);
   return (
-    <div className="card pad sf" id="estrutura">
+    <div className="card pad pf" id="estrutura">
       <div className="section-title">
-        <h2>Estrutura que funciona</h2>
+        <h2>Estrutura do post que funciona</h2>
         {f && <span className="tiny muted">{f.n} publicações dos últimos {f.days} dias, afinada todos os dias</span>}
       </div>
       {!f ? (
-        <p className="small muted" style={{ margin: 0 }}>{tags.busy ? `A ler a imagem e a legenda de ${tags.todo} publicações.` : "Aparece quando houver pelo menos 8 publicações públicas da marca com números e uma diferença clara no que rende."}</p>
+        <p className="small muted" style={{ margin: 0 }}>{tags.busy ? `A ler ${tags.todo} publicações.` : "Aparece quando houver pelo menos 8 publicações públicas da marca com números e uma diferença clara no que rende."}</p>
       ) : (
         <>
-          <section className="sf-block">
-            <h4>A seguir em cada publicação</h4>
-            <Parts parts={f.best} />
-            <Posts list={f.examples} total={f.best.length} byId={byId} brand={brand} />
-          </section>
-          {f.worst.length > 0 && (
-            <section className="sf-block">
-              <h4>A evitar</h4>
-              <Parts parts={f.worst} />
-              <Posts list={f.weak} total={f.worst.length} byId={byId} brand={brand} />
-            </section>
-          )}
-          <p className="tiny muted" style={{ margin: 0 }}>Cada elemento compara as publicações que o têm com o habitual da conta na mesma rede. O Gerar calendário e as publicações recomendadas seguem esta estrutura, e cada publicação nova volta a afiná-la.</p>
+          <p className="pf-recipe">{formulaRecipe(f)}</p>
+          <div className="pf-rows">
+            {f.parts.map((p) => (
+              <section key={p.key} className="pf-row">
+                <div className="pf-key">
+                  <span className="pf-label">{p.label}</span>
+                  <b>{p.value}</b>
+                  <span className="pf-num">{x(p.ratio)} o habitual · {p.n} publicações</span>
+                  {p.worse && <span className="pf-worse">Rende menos: {p.worse.value} ({x(p.worse.ratio)})</span>}
+                </div>
+                <div className={`pf-ex ${p.key}`}>{p.examples.map((e) => <Example key={e.id} p={p} e={e} post={byId.get(e.id)} />)}</div>
+              </section>
+            ))}
+          </div>
         </>
       )}
     </div>

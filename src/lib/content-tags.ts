@@ -9,7 +9,7 @@ import { admin } from "./server";
 import { contentFormula } from "./content-formula";
 import { see } from "./claude-run";
 import { brandContext } from "./brand-context";
-import { COMPLEXITY, FOCUS, HOOKS, IMAGES, NO_IMAGE, STRUCTURES, TAGS_ID, TONES, TYPES, fullTag, type PostTags, type TagsData } from "./content-shared";
+import { CLOSES, FOCUS, HOOKS, IMAGES, NO_IMAGE, STRUCTURES, TAGS_ID, TYPES, fullTag, type PostTags, type TagsData } from "./content-shared";
 import type { Brand, CompetitorPost } from "./types";
 
 const S = { type: "string" };
@@ -19,7 +19,7 @@ const schema = {
     posts: {
       type: "array",
       items: {
-        type: "object", additionalProperties: false, required: ["id", "subject", "type", "focus", "hook", "angle", "image", "visual", "people", "text", "tone", "structure", "complexity"],
+        type: "object", additionalProperties: false, required: ["id", "subject", "type", "focus", "hook", "angle", "image", "visual", "people", "text", "structure", "close"],
         properties: {
           id: S, subject: S,
           type: { type: "string", enum: [...TYPES] },
@@ -28,9 +28,8 @@ const schema = {
           angle: S, visual: S,
           image: { type: "string", enum: [...IMAGES, NO_IMAGE] },
           people: { type: "boolean" }, text: { type: "boolean" },
-          tone: { type: "string", enum: [...TONES] },
           structure: { type: "string", enum: [...STRUCTURES] },
-          complexity: { type: "string", enum: [...COMPLEXITY] },
+          close: { type: "string", enum: [...CLOSES] },
         },
       },
     },
@@ -61,9 +60,8 @@ export async function tagPosts(brand: Brand, posts: CompetitorPost[], subjects: 
       `- image: o que a imagem mostra de facto. Se a publicação diz "(sem imagem disponível)", image = "${NO_IMAGE}".\n` +
       `- visual: o que se vê na imagem, em concreto (até 80 caracteres): o plano (perto, de cima, ao longe), os objetos, as pessoas e o cenário. Sem imagem, "".\n` +
       `- people: aparecem pessoas (ou partes, como mãos) na imagem. text: há texto escrito por cima da imagem. Sem imagem, ambos false.\n` +
-      `- tone: o tom da legenda.\n` +
-      `- structure: como a informação está organizada no texto (legenda e texto da imagem juntos).\n` +
-      `- complexity: quanta informação a publicação dá (conta os factos, dados, passos ou pormenores distintos).\n` +
+      `- structure: como o copy se desenvolve depois da primeira linha (legenda e texto da imagem juntos).\n` +
+      `- close: como o copy fecha, na última frase antes das hashtags. Sem legenda, "Sem fecho".\n` +
       `Descreve só o que se vê e se lê. Usa os ids dados.\n\nPUBLICAÇÕES`;
     const items = batch.map((p) => ({
       label: `[${p.id}] ${p.platform} · ${p.media_type} · ${p.posted_at.slice(0, 10)}\nLegenda: "${p.caption.slice(0, 600).replace(/\s+/g, " ") || "(sem legenda)"}"`,
@@ -85,9 +83,8 @@ export async function tagPosts(brand: Brand, posts: CompetitorPost[], subjects: 
       out[t.id] = {
         subject, type: t.type, focus: t.focus, image, people: image !== NO_IMAGE && !!t.people, text: image !== NO_IMAGE && !!t.text,
         hook, angle: short(t.angle, 120), visual: image === NO_IMAGE ? "" : short(t.visual, 100),
-        tone: (TONES as readonly string[]).includes(t.tone ?? "") ? t.tone : "",
         structure: (STRUCTURES as readonly string[]).includes(t.structure ?? "") ? t.structure : "",
-        complexity: (COMPLEXITY as readonly string[]).includes(t.complexity ?? "") ? t.complexity : "",
+        close: (CLOSES as readonly string[]).includes(t.close ?? "") ? t.close : "",
       };
     }
   }

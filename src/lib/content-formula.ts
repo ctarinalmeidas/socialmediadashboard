@@ -1,37 +1,40 @@
 /**
- * Estrutura que funciona (Marca > Ficha; Cat, 21/12: "o objetivo é encontrar a estrutura perfeita para cada post para
- * maximizar a probabilidade dos próximos funcionarem melhor, até encontrarmos uma estrutura exata que nos ajuda a fazer
- * o calendário de conteúdo a longo prazo", sempre com exemplos de publicação, imagem e copy).
+ * Estrutura do post que funciona (Marca > Ficha; Cat, 21/12: encontrar a estrutura de publicação que mais rende, até haver
+ * uma estrutura exata para o calendário de longo prazo; "mais sucinto, a temática não é relevante, é a nível de estrutura
+ * do post", sempre com exemplos reais dos copys, ganchos, perguntas e respostas que funcionaram).
  *
- * Uma publicação é descrita pelos mesmos 9 elementos em qualquer marca: Formato, Tema, Imagem, Gancho, Estrutura do texto,
- * Informação (quanta), Tamanho do copy, Tom e Chamada à ação. Os elementos de leitura vêm do modelo (`content-tags.ts`);
- * formato, tamanho e chamada à ação são contados.
- * Em cada elemento, cada valor é medido face ao habitual da conta (cada publicação contra a mediana da sua rede):
- * a estrutura a seguir junta o valor que mais rende em cada elemento (pelo menos 1,1× e 3 ou mais publicações),
- * a estrutura a evitar o que menos rende (até 0,9×). Exemplos: as publicações reais acima do habitual que seguem mais
- * elementos da estrutura e as abaixo do habitual que seguem mais elementos da que se evita.
+ * Cinco partes da estrutura, iguais para qualquer marca, como um post se lê: Abertura (a primeira linha), Desenvolvimento
+ * (pergunta e resposta, lista, história, problema e solução…), Fecho (o que pede no fim), Tamanho do copy e Visual
+ * (formato e se a imagem leva texto). Abertura, desenvolvimento e fecho são lidos pelo modelo (`content-tags.ts`);
+ * tamanho e visual são contados. Em cada parte, cada valor é medido face ao habitual da conta (cada publicação contra a
+ * mediana da sua rede); fica o que mais rende (1,1× ou mais, 3 ou mais publicações), o que menos rende (0,9× ou menos)
+ * e as 2 publicações com esse valor que mais renderam, com o trecho que mostra essa parte.
  * Janela de 90 dias (180 com menos de 12 publicações com números). Refaz-se a cada leitura diária, por isso afina-se
- * sozinha à medida que as publicações feitas com ela entram nos números.
- * Fica em `brands.strat.contentFormula` (jsonb, sem migração) e entra em todos os pedidos ao modelo (`brand-context.ts`),
- * nos factos do "Gerar calendário" e nas Publicações recomendadas.
+ * com as publicações novas. Fica em `brands.strat.contentFormula` (jsonb, sem migração) e entra em todos os pedidos ao
+ * modelo (`brand-context.ts`), nos factos do "Gerar calendário" e nas Publicações recomendadas.
  */
-import { FORMAT, ctaOf, lengthOf } from "./post-analysis";
+import { FORMAT, lengthOf } from "./post-analysis";
 import { NO_IMAGE, firstLine, minGroup, type PostTags, type TagsData } from "./content-shared";
 import type { CompetitorPost } from "./types";
 
-export type PartKey = "format" | "subject" | "image" | "hook" | "structure" | "complexity" | "length" | "tone" | "cta";
+export type PartKey = "open" | "develop" | "close" | "length" | "visual";
 export const PARTS: { key: PartKey; label: string }[] = [
-  { key: "format", label: "Formato" },
-  { key: "subject", label: "Tema" },
-  { key: "image", label: "Imagem" },
-  { key: "hook", label: "Gancho" },
-  { key: "structure", label: "Estrutura do texto" },
-  { key: "complexity", label: "Informação" },
+  { key: "open", label: "Abertura" },
+  { key: "develop", label: "Desenvolvimento" },
+  { key: "close", label: "Fecho" },
   { key: "length", label: "Tamanho do copy" },
-  { key: "tone", label: "Tom" },
-  { key: "cta", label: "Chamada à ação" },
+  { key: "visual", label: "Visual" },
 ];
 
+export interface FormulaExample {
+  id: string;
+  /** Vezes o habitual da conta. */
+  rel: number;
+  /** O trecho que mostra a parte: a primeira linha, o copy sem hashtags ou a última frase. */
+  text: string;
+  /** Caracteres do copy sem hashtags. */
+  chars: number;
+}
 export interface FormulaPart {
   key: PartKey;
   label: string;
@@ -39,19 +42,17 @@ export interface FormulaPart {
   /** Mediana das publicações com este valor face à mediana da conta. */
   ratio: number;
   n: number;
-  /** Parte das publicações de hoje com este valor, de 0 a 1. */
-  share: number;
+  /** O valor que menos rende na mesma parte. */
+  worse?: { value: string; ratio: number; n: number };
+  /** As publicações com este valor que mais renderam (até 2). */
+  examples: FormulaExample[];
 }
-export interface FormulaExample { id: string; rel: number; /** Elementos da estrutura que a publicação segue. */ match: number; /** Primeira linha da legenda. */ hook: string }
 export interface ContentFormula {
   at: string;
   /** Publicações com números usadas e dias da janela. */
   n: number;
   days: number;
-  best: FormulaPart[];
-  worst: FormulaPart[];
-  examples: FormulaExample[];
-  weak: FormulaExample[];
+  parts: FormulaPart[];
 }
 
 const DAY = 86400000;
@@ -60,16 +61,27 @@ const inter = (p: CompetitorPost) => (p.likes ?? 0) + (p.comments ?? 0) + (p.sha
 const hasNums = (p: CompetitorPost) => p.likes !== null || p.comments !== null;
 const LENGTH: Record<string, string> = { "Curta (até 125 caracteres)": "Curto, até 125 caracteres", "Média (125 a 400)": "Médio, 125 a 400 caracteres", "Longa (mais de 400)": "Longo, mais de 400 caracteres" };
 
+/** O copy sem hashtags nem menções soltas no fim, com as linhas em branco recolhidas. */
+export const copyOf = (caption: string) => caption.split("\n").map((l) => l.trim()).filter((l) => l && !/^([#@][\p{L}\p{N}_.]+\s*)+$/u.test(l)).join("\n");
+const lastLine = (caption: string) => { const l = copyOf(caption).split("\n"); return l[l.length - 1] ?? ""; };
+
 export function partValue(k: PartKey, p: CompetitorPost, t: PostTags | undefined): string {
-  const cap = p.caption?.trim() ?? "";
+  if (k === "visual") {
+    const f = FORMAT[p.media_type] ?? (p.media_type || "");
+    if (!f) return "";
+    return !t || t.image === NO_IMAGE ? f : `${f} ${t.text ? "com texto na imagem" : "sem texto na imagem"}`;
+  }
+  const cap = copyOf(p.caption ?? "");
+  if (!cap) return "";
   switch (k) {
-    case "format": return FORMAT[p.media_type] ?? (p.media_type || "");
-    case "length": return cap ? LENGTH[lengthOf(cap)] : "";
-    case "cta": return cap ? ctaOf(cap) : "";
-    case "image": return t && t.image !== NO_IMAGE ? t.image : "";
-    default: return (t?.[k] as string | undefined) ?? "";
+    case "length": return LENGTH[lengthOf(cap)];
+    case "open": return t?.hook ?? "";
+    case "develop": return t?.structure ?? "";
+    case "close": return t?.close ?? "";
   }
 }
+
+const excerpt = (k: PartKey, caption: string) => (k === "open" ? firstLine(caption) : k === "close" ? lastLine(caption) : copyOf(caption).slice(0, 500));
 
 /**
  * @param own publicações públicas da própria marca (`competitor_posts` com `competitor_id = self-<marca>`)
@@ -89,45 +101,44 @@ export function contentFormula(own: CompetitorPost[], tags: TagsData | undefined
   if (all <= 0) return null;
   const minN = Math.max(3, minGroup(rows.length));
 
-  const best: FormulaPart[] = [];
-  const worst: FormulaPart[] = [];
+  const parts: FormulaPart[] = [];
   for (const { key, label } of PARTS) {
-    const m = new Map<string, number[]>();
-    let counted = 0;
-    for (const r of rows) { const v = partValue(key, r.p, r.t); if (!v) continue; counted++; m.set(v, [...(m.get(v) ?? []), r.rel]); }
-    const groups = [...m.entries()].filter(([, l]) => l.length >= minN).map(([value, l]) => ({ key, label, value, n: l.length, share: l.length / (counted || 1), ratio: med(l) / all }));
+    const m = new Map<string, typeof rows>();
+    for (const r of rows) { const v = partValue(key, r.p, r.t); if (v) m.set(v, [...(m.get(v) ?? []), r]); }
+    const groups = [...m.entries()].filter(([, l]) => l.length >= minN).map(([value, l]) => ({ value, l, ratio: med(l.map((r) => r.rel)) / all }));
     if (groups.length < 2) continue;
     groups.sort((a, b) => b.ratio - a.ratio);
-    if (groups[0].ratio >= 1.1) best.push(groups[0]);
+    const top = groups[0];
+    if (top.ratio < 1.1) continue;
     const low = groups[groups.length - 1];
-    if (low.ratio <= 0.9) worst.push(low);
-  }
-  if (!best.length) return null;
-
-  type R = (typeof rows)[number];
-  const matches = (r: R, parts: FormulaPart[]) => parts.filter((x) => partValue(x.key, r.p, r.t) === x.value).length;
-  const pick = (list: R[], parts: FormulaPart[], up: boolean, max: number) => {
     const seen = new Set<string>();
-    return list.map((r) => ({ r, match: matches(r, parts) })).filter((x) => x.match > 0)
-      .sort((a, b) => b.match - a.match || (up ? b.r.rel - a.r.rel : a.r.rel - b.r.rel))
-      .filter((x) => { const k = firstLine(x.r.p.caption) || x.r.p.id; if (seen.has(k)) return false; seen.add(k); return true; })
-      .slice(0, max).map((x) => ({ id: x.r.p.id, rel: x.r.rel / all, match: x.match, hook: firstLine(x.r.p.caption) }));
-  };
-  const examples = pick(rows.filter((r) => r.rel > all), best, true, 3);
-  const weak = worst.length ? pick(rows.filter((r) => r.rel < all), worst, false, 2) : [];
-  return { at: new Date(now).toISOString(), n: rows.length, days, best, worst, examples, weak };
+    const examples = [...top.l].filter((r) => r.rel > all).sort((a, b) => b.rel - a.rel)
+      .filter((r) => { const k = excerpt(key, r.p.caption ?? "") || r.p.id; if (seen.has(k)) return false; seen.add(k); return true; })
+      .slice(0, 2).map((r) => ({ id: r.p.id, rel: r.rel / all, text: excerpt(key, r.p.caption ?? ""), chars: copyOf(r.p.caption ?? "").length }));
+    parts.push({ key, label, value: top.value, ratio: top.ratio, n: top.l.length, examples,
+      ...(low.ratio <= 0.9 ? { worse: { value: low.value, ratio: low.ratio, n: low.l.length } } : {}) });
+  }
+  if (!parts.length) return null;
+  return { at: new Date(now).toISOString(), n: rows.length, days, parts };
+}
+
+/** A estrutura numa frase: como abre, como se desenvolve, como fecha, tamanho e visual. */
+export function formulaRecipe(f: ContentFormula): string {
+  const v = (k: PartKey) => f.parts.find((p) => p.key === k)?.value.toLowerCase();
+  const steps = [v("open") && `Abre com ${v("open")}`, v("develop") && `desenvolve em ${v("develop")}`, v("close") && `fecha com ${v("close")}`].filter(Boolean).join(", ");
+  const rest = [v("length") && `copy ${v("length")}`, v("visual")].filter(Boolean).join("; ");
+  const cap = (t: string) => `${t.charAt(0).toUpperCase()}${t.slice(1)}.`;
+  return [steps, rest].filter(Boolean).map(cap).join(" ");
 }
 
 const x = (r: number) => `${r.toFixed(1).replace(".", ",")}×`;
 
-/** A estrutura em texto, para os pedidos ao modelo (com a primeira linha das publicações de exemplo). */
+/** A estrutura em texto, para os pedidos ao modelo (com a primeira linha dos exemplos). */
 export function formulaText(f: ContentFormula | undefined | null): string {
-  if (!f) return "";
-  const ex = f.examples.filter((e) => e.hook).map((e) => `"${e.hook}" (${x(e.rel)} o habitual)`);
+  if (!f?.parts?.length) return "";
   return [
-    `Estrutura de publicação que mais rende nesta marca (${f.n} publicações dos últimos ${f.days} dias; seguir esta estrutura em cada nova publicação, elemento a elemento, salvo razão nos dados):`,
-    ...f.best.map((p) => `- ${p.label}: ${p.value} (${x(p.ratio)} o habitual, ${p.n} publicações)`),
-    f.worst.length ? `Evitar: ${f.worst.map((p) => `${p.label.toLowerCase()} ${p.value.toLowerCase()} (${x(p.ratio)})`).join("; ")}.` : "",
-    ex.length ? `Exemplos reais da estrutura: ${ex.join("; ")}.` : "",
-  ].filter(Boolean).join("\n");
+    formulaRecipe(f),
+    `Estrutura de post que mais rende nesta marca (${f.n} publicações dos últimos ${f.days} dias; seguir em cada nova legenda, salvo razão nos dados):`,
+    ...f.parts.map((p) => `- ${p.label}: ${p.value} (${x(p.ratio)} o habitual, ${p.n} publicações)${p.worse ? `; evitar ${p.worse.value.toLowerCase()} (${x(p.worse.ratio)})` : ""}${p.examples[0] ? `. Exemplo real: "${p.examples[0].text.replace(/\s+/g, " ").slice(0, 160)}" (${x(p.examples[0].rel)})` : ""}`),
+  ].join("\n");
 }

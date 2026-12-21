@@ -59,7 +59,7 @@ export function brandFacts(brand: Pick<Brand, "strat">): BrandFact[] {
   if (core.length) out.push({ id: `M${out.length + 1}`, area: "Produtos e categoria", text: `Palavras-chave do núcleo (o que a marca vende): ${core.join(", ")}.`, kw: core });
   if (niche.length) out.push({ id: `M${out.length + 1}`, area: "Processo e origem", text: `Palavras-chave do nicho (processo, origem, variações): ${niche.join(", ")}.`, kw: niche });
   const cf = brand.strat?.contentFormula;
-  if (cf?.best.length) out.push({ id: `M${out.length + 1}`, area: "Estrutura que funciona", text: `Estrutura de publicação que mais rende na marca: ${cf.best.map((p) => `${p.label.toLowerCase()} ${p.value.toLowerCase()} (${p.ratio.toFixed(1).replace(".", ",")}× o habitual)`).join("; ")}.` });
+  if (cf?.parts?.length) out.push({ id: `M${out.length + 1}`, area: "Estrutura do post", text: `Estrutura de post que mais rende na marca: ${cf.parts.map((p) => `${p.label.toLowerCase()} ${p.value.toLowerCase()} (${p.ratio.toFixed(1).replace(".", ",")}× o habitual)`).join("; ")}.` });
   return out;
 }
 

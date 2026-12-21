@@ -10,7 +10,7 @@
  *
  * Sem dependências do servidor: corre no navegador com os dados do `useStore`.
  */
-import { contentFormula } from "./content-formula";
+import { contentFormula, formulaRecipe } from "./content-formula";
 import type { TagsData } from "./content-shared";
 import type { Brand, Competitor, CompetitorPost, Idea, Insight, Post, Stat, PanoramaData, RhythmSlot } from "./types";
 import type { RadarData } from "./radar-shared";
@@ -201,11 +201,12 @@ export function planFacts(brand: Brand, db: PlanDb, from: string, to: string, to
   a.heat.forEach((row, d) => row.forEach((c, s) => { if (c.n >= 3 && c.eng !== null && (!best || c.eng > best.e)) best = { d, s, e: c.eng, n: c.n }; }));
   if (best) { const b = best as { d: number; s: number; n: number }; add({ source: "Analítica", label: `Melhor altura: ${DOW[b.d]}`, text: `A melhor taxa de interação da marca foi à ${DOW[b.d]} no bloco ${["manhã", "almoço", "tarde", "noite"][b.s] ?? ""} (${b.n} publicações).`, href: "/analitica" }); }
 
-  /* Estrutura que funciona (Marca > Ficha): o elemento a elemento da publicação que mais rende e o que menos rende */
+  /* Estrutura do post que funciona (Marca > Ficha): gancho, estrutura do texto, tamanho e chamada à ação, com um exemplo real */
   const cf = contentFormula(db.competitor_posts.filter((p) => p.competitor_id === `self-${brand.id}`), latest<TagsData>(db, brand.id, "tags"), Date.parse(`${today}T12:00:00Z`));
-  if (cf) {
-    add({ source: "Analítica", label: "Estrutura que funciona", text: `Estrutura de publicação que mais rende na marca (últimos ${cf.days} dias, ${cf.n} publicações): ${cf.best.map((p) => `${p.label.toLowerCase()} ${p.value.toLowerCase()} (${times(p.ratio)} o habitual, ${p.n} publicações)`).join("; ")}.${cf.examples[0]?.hook ? ` Exemplo: “${cf.examples[0].hook}” (${times(cf.examples[0].rel)} o habitual).` : ""} Cada proposta segue esta estrutura.`, href: "/marca#estrutura" });
-    if (cf.worst.length) add({ source: "Analítica", label: "Estrutura a evitar", text: `O que menos rende na marca: ${cf.worst.map((p) => `${p.label.toLowerCase()} ${p.value.toLowerCase()} (${times(p.ratio)} o habitual, ${p.n} publicações)`).join("; ")}.`, href: "/marca#estrutura" });
+  if (cf) add({ source: "Analítica", label: "Estrutura do post", text: `Estrutura de post que mais rende na marca (últimos ${cf.days} dias, ${cf.n} publicações): ${formulaRecipe(cf)} Cada proposta segue esta estrutura.`, href: "/marca#estrutura" });
+  for (const p of cf?.parts ?? []) {
+    const ex = p.examples[0];
+    add({ source: "Analítica", label: `${p.label}: ${clip(p.value, 30)} ${times(p.ratio)}`, text: `Estrutura do post (últimos ${cf!.days} dias): ${p.label.toLowerCase()} “${p.value}” rende ${times(p.ratio)} o habitual (${p.n} publicações)${p.worse ? `; “${p.worse.value}” rende ${times(p.worse.ratio)}` : ""}.${ex ? ` Exemplo real (${times(ex.rel)} o habitual): “${clip(ex.text.replace(/\s+/g, " "), 160)}”` : ""}`, href: "/marca#estrutura" });
   }
 
   /* Temas medidos nas publicações (marca e concorrentes) */

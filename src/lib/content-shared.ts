@@ -37,15 +37,16 @@ export const HOOKS = [
   "História ou emoção", "Chamada direta", "Afirmação simples",
 ] as const;
 
-/** Tom da legenda. */
-export const TONES = ["Próximo e caloroso", "Informativo", "Inspirador", "Divertido", "Promocional", "Institucional"] as const;
-/** Como a informação está organizada no texto (legenda e texto da imagem). */
+/** Como o copy se desenvolve depois da abertura (legenda e texto da imagem juntos). */
 export const STRUCTURES = [
-  "Uma frase só", "Abertura e descrição curta", "Lista ou passos", "História curta",
-  "Pergunta e resposta", "Anúncio com detalhes (data, preço ou local)",
+  "Pergunta e resposta", "Lista ou passos", "História curta", "Problema e solução", "Antes e depois",
+  "Descrição do produto", "Anúncio com detalhes (data, preço ou local)", "Uma frase só",
 ] as const;
-/** Quanta informação a publicação dá. */
-export const COMPLEXITY = ["Uma ideia", "Duas ou três informações", "Muitas informações"] as const;
+/** Como o copy fecha (a última frase antes das hashtags). */
+export const CLOSES = [
+  "Pergunta à comunidade", "Convite a guardar ou partilhar", "Convite a comprar ou visitar", "Convite a marcar alguém",
+  "Informação prática (preço, local ou data)", "Sem fecho",
+] as const;
 
 export interface PostTags {
   subject: string;
@@ -61,10 +62,9 @@ export interface PostTags {
   angle?: string;
   /** O que se vê na imagem, concreto (plano, objeto, pessoas, cenário). */
   visual?: string;
-  /** Tom da legenda (`TONES`), como a informação está organizada (`STRUCTURES`) e quanta informação dá (`COMPLEXITY`). */
-  tone?: string;
+  /** Como o copy se desenvolve (`STRUCTURES`) e como fecha (`CLOSES`). */
   structure?: string;
-  complexity?: string;
+  close?: string;
 }
 export interface TagsData { tags: Record<string, PostTags>; subjects: string[]; at: string }
 
@@ -90,8 +90,8 @@ const valueOf = (t: PostTags, k: DimKey): string => {
   return v && v !== NO_IMAGE ? v : "";
 };
 export const tagValue = valueOf;
-/** Leitura completa (com gancho, ângulo, imagem em concreto, tom, estrutura e complexidade). As antigas voltam a ser lidas uma vez. */
-export const fullTag = (t: PostTags | undefined) => !!t && typeof t.structure === "string";
+/** Leitura completa (com gancho, ângulo, imagem em concreto, desenvolvimento e fecho do copy). As antigas voltam a ser lidas uma vez. */
+export const fullTag = (t: PostTags | undefined) => !!t && typeof t.close === "string";
 
 export interface TagGroup {
   dim: DimKey;
