@@ -10,6 +10,7 @@ import { brandContext } from "./brand-context";
 import { research, structured, urlsIn } from "./claude-run";
 import { interactions, scorePosts } from "./outliers";
 import { readContent } from "./content-read";
+import { tagBrand } from "./content-tags";
 import { summarise } from "./panorama-data";
 import { syncBrand } from "./social-sync";
 import { radarForBrand } from "./radar";
@@ -159,6 +160,11 @@ export async function panoramaAll() {
   for (const id of order) {
     if (secondsLeft() < 90) { out[id] = "fica para amanhã"; continue; }
     try { await buildPanorama(id); out[id] = "ok"; } catch (e) { out[id] = e instanceof Error ? e.message : "erro"; }
+  }
+  // Conteúdo das publicações novas (assunto, tipo, foco, imagem) para a Analítica: só as que ainda não foram lidas.
+  for (const id of order) {
+    if (secondsLeft() < 150) break;
+    try { const r = await tagBrand(id, 20); if (r.added) out[`${id}:conteudo`] = `${r.added} publicações lidas`; } catch (e) { out[`${id}:conteudo`] = e instanceof Error ? e.message : "erro"; }
   }
   // Tendências: todos os dias, com o tempo que sobra (as partes pagas só quando há crédito, ver radarPaidToday).
   {
