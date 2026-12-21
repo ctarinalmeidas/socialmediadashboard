@@ -1,11 +1,11 @@
 /**
  * Análise das publicações por CONTEÚDO (Cat, 21/12: "que tipos de posts sobre que assuntos funcionam melhor,
  * focados em quê, com imagens de quê"). Cada publicação pública da marca é lida uma vez pelo modelo (imagem e legenda)
- * e fica com etiquetas: assunto, tipo de publicação, foco da mensagem, o que a imagem mostra, pessoas e texto na imagem
+ * e fica com etiquetas: tema, objetivo, abertura, o que a imagem mostra, pessoas e texto na imagem
  * (`content-tags.ts`, guardadas em `insights` id `tags-<marca>`, `kind = 'tags'`).
  *
  * Regras iguais para todas as marcas (Cat, 21/12: "lógicas e bem aplicadas a qualquer marca"):
- * - Categorias genéricas (servem a comida, moda, serviços…); só o assunto é próprio de cada marca.
+ * - Categorias genéricas (servem a comida, moda, serviços…); só o tema é próprio de cada marca.
  * - Cada publicação conta face à mediana da SUA rede na janela (uma rede maior não pesa mais).
  * - Janela: o período escolhido se tiver pelo menos 12 publicações lidas; senão 90 dias; senão 180 dias.
  * - Um grupo só entra com um mínimo de publicações que cresce com a amostra: 2 até 25 publicações, depois 8% delas.
@@ -17,67 +17,126 @@ import { interactionsOf } from "./analytics";
 import { median } from "./analytics-overview";
 import type { CompetitorPost, Post } from "./types";
 
-export const TYPES = [
-  "Produto ou serviço em destaque", "Novidade ou lançamento", "Como usar, receita ou tutorial", "Dica ou curiosidade",
-  "Bastidores e produção", "História e valores da marca", "Pessoas da marca", "Clientes e testemunhos",
-  "Promoção ou passatempo", "Data ou época do ano", "Evento ou espaço físico", "Humor ou tendência",
+/**
+ * Quatro perguntas, cada uma com respostas que não se repetem entre si (Cat, 21/12: "assunto, tipo, foco e gancho
+ * parecem confusos, generalistas e repetitivos"):
+ * - Tema: de que fala (lista própria de cada marca: produtos, gamas, ingredientes, serviços).
+ * - Objetivo: para que serve a publicação a quem a vê.
+ * - Abertura: como começa a legenda (só a forma da frase, não o assunto).
+ * - Imagem: o que se vê (só o enquadramento, não o objetivo).
+ * Cada resposta tem uma definição curta (`DEF`), mostrada no painel do grupo.
+ */
+export const GOALS = [
+  "Mostrar o produto", "Ensinar", "Contar a história da marca", "Mostrar clientes",
+  "Anunciar novidade ou evento", "Promoção ou passatempo", "Assinalar uma data", "Conversar e entreter",
 ] as const;
-export const FOCUS = [
-  "Experiência e sensações", "Qualidade e características", "Ocasião e momento", "Utilidade e como usar",
-  "Origem e processo", "Preço ou oferta", "Pessoas e emoção", "Valores e causas", "Pergunta à comunidade",
+export const HOOKS = [
+  "Pergunta", "Número ou lista", "Promessa de benefício", "Início de história", "Convite ou ordem", "Afirmação",
 ] as const;
 export const IMAGES = [
-  "Produto isolado", "Produto em uso ou contexto", "Produto com pessoas", "Pessoas sem produto",
-  "Processo ou bastidores", "Espaço físico", "Paisagem ou lugar", "Grafismo com texto", "Montagem ou ilustração",
+  "Produto sozinho", "Produto em contexto", "Pessoas com o produto", "Pessoas sem o produto",
+  "Produção e lugares", "Grafismo ou ilustração",
 ] as const;
 export const NO_IMAGE = "Sem imagem";
-/** Como a publicação abre (primeira linha da legenda ou texto da capa). */
-export const HOOKS = [
-  "Pergunta", "Número ou lista", "Benefício ou promessa", "Novidade ou anúncio",
-  "História ou emoção", "Chamada direta", "Afirmação simples",
-] as const;
+
+/** Definição de cada resposta, com exemplos, igual para qualquer marca. */
+export const DEF: Record<string, string> = {
+  "Mostrar o produto": "Apresenta o produto ou serviço e o que o torna bom: qualidade, características, variedades.",
+  "Ensinar": "Dá ao seguidor algo útil: receita, modo de usar, dica ou curiosidade.",
+  "Contar a história da marca": "Origem, produção, bastidores, a equipa e os valores da marca.",
+  "Mostrar clientes": "Testemunhos, avaliações e publicações de clientes partilhadas pela marca.",
+  "Anunciar novidade ou evento": "Lançamento, produto novo, loja, feira ou evento.",
+  "Promoção ou passatempo": "Desconto, preço especial, oferta ou passatempo.",
+  "Assinalar uma data": "Natal, Páscoa, Dia do Pai, feriados e épocas do ano.",
+  "Conversar e entreter": "Pergunta à comunidade, humor, tendência ou meme, sem vender.",
+  "Pergunta": "A primeira linha é uma pergunta. Ex.: \"Já provou com mel?\"",
+  "Número ou lista": "Abre com um número ou uma lista. Ex.: \"3 formas de servir…\"",
+  "Promessa de benefício": "Abre com o que o seguidor ganha. Ex.: \"O segredo para um presunto sempre fresco.\"",
+  "Início de história": "Abre a contar algo. Ex.: \"Há 50 anos, na serra…\"",
+  "Convite ou ordem": "Abre a pedir uma ação. Ex.: \"Experimente hoje\", \"Marque quem…\"",
+  "Afirmação": "Abre a dizer ou anunciar algo, sem pergunta, número nem história.",
+  "Produto sozinho": "Só o produto, em fundo limpo ou de perto.",
+  "Produto em contexto": "O produto à mesa, num prato, numa cena, sem pessoas.",
+  "Pessoas com o produto": "Pessoas (ou mãos) a usar, provar ou preparar o produto.",
+  "Pessoas sem o produto": "Pessoas sem o produto à vista: equipa, clientes, retratos.",
+  "Produção e lugares": "Fábrica, cozinha, loja, paisagem ou espaço da marca.",
+  "Grafismo ou ilustração": "Design com texto, montagem ou ilustração, mais do que fotografia.",
+};
+
+/** Leituras antigas (tipo, foco e imagem com outras listas): passam às listas novas sem voltar a chamar o modelo. */
+const OLD_GOAL: Record<string, string> = {
+  "Produto ou serviço em destaque": "Mostrar o produto", "Novidade ou lançamento": "Anunciar novidade ou evento",
+  "Como usar, receita ou tutorial": "Ensinar", "Dica ou curiosidade": "Ensinar", "Bastidores e produção": "Contar a história da marca",
+  "História e valores da marca": "Contar a história da marca", "Pessoas da marca": "Contar a história da marca",
+  "Clientes e testemunhos": "Mostrar clientes", "Promoção ou passatempo": "Promoção ou passatempo", "Data ou época do ano": "Assinalar uma data",
+  "Evento ou espaço físico": "Anunciar novidade ou evento", "Humor ou tendência": "Conversar e entreter",
+};
+const OLD_HOOK: Record<string, string> = {
+  "Benefício ou promessa": "Promessa de benefício", "Novidade ou anúncio": "Afirmação", "História ou emoção": "Início de história",
+  "Chamada direta": "Convite ou ordem", "Afirmação simples": "Afirmação",
+};
+const OLD_IMAGE: Record<string, string> = {
+  "Produto isolado": "Produto sozinho", "Produto em uso ou contexto": "Produto em contexto", "Produto com pessoas": "Pessoas com o produto",
+  "Pessoas sem produto": "Pessoas sem o produto", "Processo ou bastidores": "Produção e lugares", "Espaço físico": "Produção e lugares",
+  "Paisagem ou lugar": "Produção e lugares", "Grafismo com texto": "Grafismo ou ilustração", "Montagem ou ilustração": "Grafismo ou ilustração",
+};
 
 export interface PostTags {
+  /** Tema: de que fala (lista própria da marca). */
   subject: string;
-  type: string;
-  focus: string;
+  /** Objetivo (`GOALS`). Leituras antigas não o têm: vem de `type`. */
+  goal?: string;
+  /** Leituras antigas. */
+  type?: string;
+  focus?: string;
   /** O que a imagem (ou a capa do vídeo) mostra; `NO_IMAGE` quando o modelo não a viu. */
   image: string;
   people: boolean;
   text: boolean;
-  /** Como abre (`HOOKS`); vazio sem legenda. Opcional: leituras antigas não o têm. */
+  /** Abertura (`HOOKS`); vazio sem legenda. */
   hook?: string;
   /** O que a publicação concretamente mostra ou diz, numa frase curta. */
   angle?: string;
   /** O que se vê na imagem, concreto (plano, objeto, pessoas, cenário). */
   visual?: string;
+  /** 2 = leitura com as quatro perguntas. */
+  v?: number;
 }
 export interface TagsData { tags: Record<string, PostTags>; subjects: string[]; at: string }
 
+/** Etiquetas nas listas atuais, venham de uma leitura nova ou antiga. */
+export function normTag(t: PostTags): PostTags {
+  if (t.v === 2) return t;
+  const goal = t.goal ?? OLD_GOAL[t.type ?? ""] ?? "";
+  const hook = t.hook ? (HOOKS as readonly string[]).includes(t.hook) ? t.hook : OLD_HOOK[t.hook] ?? "" : "";
+  const image = t.image === NO_IMAGE ? NO_IMAGE : (IMAGES as readonly string[]).includes(t.image) ? t.image : OLD_IMAGE[t.image] ?? NO_IMAGE;
+  return { ...t, goal, hook, image };
+}
+
 export const TAGS_ID = (brandId: string) => `tags-${brandId}`;
 
-export type DimKey = "subject" | "type" | "focus" | "hook" | "image" | "people" | "text";
-export const DIMS: { key: DimKey; label: string; short: string }[] = [
-  { key: "subject", label: "Assunto", short: "Assunto" },
-  { key: "type", label: "Tipo de publicação", short: "Tipo" },
-  { key: "focus", label: "Foco da mensagem", short: "Foco" },
-  { key: "hook", label: "Gancho", short: "Gancho" },
-  { key: "image", label: "Imagem", short: "Imagem" },
-  { key: "people", label: "Pessoas", short: "Pessoas" },
-  { key: "text", label: "Texto na imagem", short: "Texto" },
+export type DimKey = "subject" | "goal" | "hook" | "image" | "people" | "text";
+export const DIMS: { key: DimKey; label: string; short: string; ask: string }[] = [
+  { key: "goal", label: "Objetivo", short: "Objetivo", ask: "Para que serve a publicação a quem a vê." },
+  { key: "subject", label: "Tema", short: "Tema", ask: "De que fala: os produtos, gamas e temas da própria marca." },
+  { key: "hook", label: "Abertura", short: "Abertura", ask: "Como começa a legenda: a forma da primeira frase." },
+  { key: "image", label: "Imagem", short: "Imagem", ask: "O que se vê na imagem ou na capa do vídeo." },
+  { key: "people", label: "Pessoas", short: "Pessoas", ask: "" },
+  { key: "text", label: "Texto na imagem", short: "Texto", ask: "" },
 ];
-/** Dimensões do mapa; pessoas e texto só entram no retrato. */
-export const MAP_DIMS: DimKey[] = ["subject", "type", "focus", "image", "hook"];
+/** Dimensões do mapa; pessoas e texto só entram nos traços em comum. */
+export const MAP_DIMS: DimKey[] = ["goal", "subject", "hook", "image"];
 
-const valueOf = (t: PostTags, k: DimKey): string => {
+const valueOf = (raw: PostTags, k: DimKey): string => {
+  const t = normTag(raw);
   if (k === "people") return t.image === NO_IMAGE ? "" : t.people ? "Com pessoas" : "Sem pessoas";
   if (k === "text") return t.image === NO_IMAGE ? "" : t.text ? "Com texto por cima" : "Sem texto por cima";
   const v = t[k];
   return v && v !== NO_IMAGE ? v : "";
 };
 export const tagValue = valueOf;
-/** Leitura completa (com gancho, ângulo e o que a imagem mostra). As antigas voltam a ser lidas uma vez. */
-export const fullTag = (t: PostTags | undefined) => !!t && typeof t.angle === "string";
+/** Leitura com as quatro perguntas. As antigas contam já (via `normTag`) e voltam a ser lidas uma vez, para o tema ficar só com produtos e temas. */
+export const fullTag = (t: PostTags | undefined) => !!t && t.v === 2;
 
 export interface TagGroup {
   dim: DimKey;
@@ -139,7 +198,7 @@ export const firstLine = (caption: string | undefined) => {
   return l.length > 110 ? `${l.slice(0, 107).trimEnd()}…` : l;
 };
 
-const OTHER: DimKey[] = ["subject", "type", "focus", "hook", "image", "people", "text"];
+const OTHER: DimKey[] = ["subject", "goal", "hook", "image", "people", "text"];
 
 /**
  * @param windows publicações publicadas com números, por janela, da mais curta para a mais longa;

@@ -3144,6 +3144,8 @@ a.tr-stat:hover { box-shadow: var(--shadow-1); }
 .cw-in-head { display: flex; flex-direction: column; gap: 3px; }
 .cw-in-head .tiny { font-weight: 500; }
 .cw-in-head h3 { margin: 0; font-size: 21px; font-weight: 650; letter-spacing: -.02em; line-height: 1.2; }
+.cw-def { margin: 4px 0 0; line-height: 1.45; }
+.cw-ask { margin: -6px 0 0; }
 .cw-in-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .cw-in-stats > div { background: rgba(0,0,0,.028); border-radius: 14px; padding: 11px 12px 10px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .cw-in-stats dd { order: -1; margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
