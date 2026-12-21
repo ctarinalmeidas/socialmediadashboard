@@ -9,8 +9,8 @@
  * - Cada publicação conta face à mediana da SUA rede na janela (uma rede maior não pesa mais).
  * - Janela: o período escolhido se tiver pelo menos 12 publicações lidas; senão 90 dias; senão 180 dias.
  * - Um grupo só entra com um mínimo de publicações que cresce com a amostra: 2 até 25 publicações, depois 8% delas.
- * - O retrato "Rende mais" / "Rende menos" pede ainda: pelo menos 3 publicações, 20% de diferença na mediana e
- *   60% das publicações do grupo do mesmo lado do habitual (não pode ser uma só publicação a puxar).
+ * - Cada grupo do mapa é explicado: traços em comum (mais de metade do grupo e 1,3× mais frequentes do que na conta),
+ *   o que separa a metade de melhor resultado da de pior dentro do grupo e até 4 publicações reais.
  * Nada de notas nem graus de confiança.
  */
 import { interactionsOf } from "./analytics";
@@ -120,11 +120,8 @@ export interface ContentAnalysis {
   base: number;
   rows: Row[];
   groups: Record<DimKey, TagGroup[]>;
-  /** Padrões: o grupo mais forte (ou mais fraco) de cada dimensão que passa as regras, explicado. */
-  best: Pattern[];
-  weak: Pattern[];
-  /** Combinações de duas dimensões que rendem mais (ou menos) do que cada uma sozinha. */
-  combos: { up: Pattern[]; down: Pattern[] };
+  /** Detalhe de cada grupo do mapa, pela chave `dim:nome`. */
+  detail: Record<string, Pattern>;
 }
 
 /** Etiquetas de cada publicação do painel: pelo id da publicação pública ou pela ligação (publicações do calendário já publicadas). */
@@ -144,8 +141,6 @@ export const firstLine = (caption: string | undefined) => {
   return l.length > 110 ? `${l.slice(0, 107).trimEnd()}…` : l;
 };
 
-/** Pares de dimensões testados em conjunto (o que é, o que se vê, como abre, de que fala). */
-const PAIRS: [DimKey, DimKey][] = [["type", "image"], ["subject", "type"], ["focus", "image"], ["type", "hook"], ["subject", "image"], ["focus", "hook"]];
 const OTHER: DimKey[] = ["subject", "type", "focus", "hook", "image", "people", "text"];
 
 /**
@@ -165,8 +160,6 @@ export function contentAnalysis(windows: { days: number; posts: Post[] }[], tagO
   const n = rows.length;
   const minN = minGroup(n);
   const base = median(rows.map((r) => r.rel));
-  const strong = Math.max(3, minN);
-  const passes = (ratio: number, above: number, up: boolean) => (up ? ratio >= 1.2 && above >= 0.6 : ratio <= 0.8 && above <= 0.4);
   const stat = (l: Row[]) => ({ ratio: base > 0 ? median(l.map((x) => x.rel)) / base : 0, above: l.filter((x) => x.rel > base).length / l.length });
 
   const groups = {} as Record<DimKey, TagGroup[]>;
@@ -184,7 +177,7 @@ export function contentAnalysis(windows: { days: number; posts: Post[] }[], tagO
   const overall = new Map<string, number>();
   for (const r of rows) for (const k of OTHER) { const v = valueOf(r.t, k); if (v) overall.set(`${k}|${v}`, (overall.get(`${k}|${v}`) ?? 0) + 1); }
 
-  const explain = (parts: { dim: DimKey; name: string }[], l: Row[], up: boolean): Pattern => {
+  const explain = (parts: { dim: DimKey; name: string }[], l: Row[], up: boolean, ex = 2): Pattern => {
     const own = new Set(parts.map((p) => p.dim));
     const cnt = (list: Row[]) => {
       const c = new Map<string, number>();
@@ -212,71 +205,17 @@ export function contentAnalysis(windows: { days: number; posts: Post[] }[], tagO
     }
     const ord = [...l].sort((a, b) => (up ? b.rel - a.rel : a.rel - b.rel));
     // exemplos com ganchos diferentes (a mesma legenda repetida não explica nada de novo)
-    const examples = ord.filter((r, i) => ord.findIndex((o) => firstLine(o.post.caption) === firstLine(r.post.caption)) === i).slice(0, 2).map((r) => ({ post: r.post, rel: r.rel, hook: firstLine(r.post.caption), angle: r.t.angle ?? "", visual: r.t.visual ?? "" }));
+    const examples = ord.filter((r, i) => ord.findIndex((o) => firstLine(o.post.caption) === firstLine(r.post.caption)) === i).slice(0, ex).map((r) => ({ post: r.post, rel: r.rel, hook: firstLine(r.post.caption), angle: r.t.angle ?? "", visual: r.t.visual ?? "" }));
     return { key: parts.map((p) => `${p.dim}:${p.name}`).join("+"), parts, n: l.length, ...stat(l), traits, inside, examples };
   };
 
-  const taken: Record<"up" | "down", Set<string>[]> = { up: [], down: [] };
-  const fresh = (ids: Set<string>, up: boolean) => {
-    const l = taken[up ? "up" : "down"];
-    if (l.some((t) => [...ids].filter((i) => t.has(i)).length / ids.size >= 0.7)) return false;
-    l.push(ids);
-    return true;
-  };
   const rowsOf = (parts: { dim: DimKey; name: string }[]) => rows.filter((r) => parts.every((p) => valueOf(r.t, p.dim) === p.name));
-  const side = (up: boolean) => DIMS.map((d) => {
-    const ok = groups[d.key].filter((g) => g.n >= strong && passes(g.ratio, g.above, up));
-    return up ? ok[0] : ok[ok.length - 1];
-  }).filter((g): g is TagGroup => !!g)
-    // os de maior diferença; um grupo com quase as mesmas publicações de outro já escolhido não se repete
-    // (o valor dele aparece como traço em comum do primeiro); no máximo 4
-    .sort((a, b) => Math.abs(Math.log(b.ratio)) - Math.abs(Math.log(a.ratio)) || b.n - a.n)
-    .filter((g) => fresh(new Set(g.posts.map((x) => x.post.id)), up)).slice(0, 4)
-    .map((g) => explain([{ dim: g.dim, name: g.name }], rowsOf([{ dim: g.dim, name: g.name }]), up));
-
-  // combinações: só contam quando vão mais longe do que cada parte sozinha (10% além da melhor das duas)
-  const single = (dim: DimKey, name: string) => groups[dim].find((g) => g.name === name)?.ratio ?? 1;
-  const combos = (up: boolean) => {
-    const out: Pattern[] = [];
-    for (const [a, b] of PAIRS) {
-      const m = new Map<string, Row[]>();
-      for (const r of rows) { const va = valueOf(r.t, a), vb = valueOf(r.t, b); if (va && vb) m.set(`${va}|${vb}`, [...(m.get(`${va}|${vb}`) ?? []), r]); }
-      for (const [kv, l] of m) {
-        if (l.length < strong) continue;
-        const [va, vb] = kv.split("|");
-        const s = stat(l);
-        if (!passes(s.ratio, s.above, up)) continue;
-        const edge = up ? Math.max(single(a, va), single(b, vb)) * 1.1 : Math.min(single(a, va), single(b, vb)) * 0.9;
-        if (up ? s.ratio < edge : s.ratio > edge) continue;
-        out.push(explain([{ dim: a, name: va }, { dim: b, name: vb }], l, up));
-      }
-    }
-    // sem repetir as mesmas publicações de um padrão já mostrado: fica o mais forte
-    return out.sort((x, y) => Math.abs(Math.log(y.ratio)) - Math.abs(Math.log(x.ratio)) || y.n - x.n)
-      .filter((p) => fresh(new Set(rowsOf(p.parts).map((r) => r.post.id)), up)).slice(0, 3);
-  };
-
-  const best = side(true), weak = side(false);
-  return { n, days: pick.days, minN, base, rows, groups, best, weak, combos: { up: combos(true), down: combos(false) } };
-}
-
-/** Tabela cruzada de duas dimensões: interações face ao habitual em cada célula (só com 2 ou mais publicações). */
-export function crossTab(c: ContentAnalysis, rd: DimKey, cd: DimKey) {
-  const rowsN = c.groups[rd].map((g) => g.name), cols = c.groups[cd].map((g) => g.name);
-  const cells = rowsN.map((rn) => cols.map((cn) => {
-    const l = c.rows.filter((r) => valueOf(r.t, rd) === rn && valueOf(r.t, cd) === cn);
-    return { n: l.length, ratio: l.length >= 2 && c.base > 0 ? median(l.map((x) => x.rel)) / c.base : null, post: [...l].sort((a, b) => b.rel - a.rel)[0]?.post };
-  }));
-  return { rows: rowsN, cols, cells };
+  // detalhe de cada grupo do mapa: explicação e até 4 publicações de exemplo (as que mais rendem, ou as que menos, abaixo do habitual)
+  const detail: Record<string, Pattern> = {};
+  for (const k of MAP_DIMS) for (const g of groups[k]) detail[`${k}:${g.name}`] = explain([{ dim: k, name: g.name }], rowsOf([{ dim: k, name: g.name }]), g.ratio >= 1, 4);
+  return { n, days: pick.days, minN, base, rows, groups, detail };
 }
 
 /** "+80%" ou "−35%" face ao habitual. */
 export const vsUsual = (ratio: number) => { const v = Math.round((ratio - 1) * 100); return v === 0 ? "igual" : `${v > 0 ? "+" : "−"}${Math.abs(v)}%`; };
 export const dimLabel = (k: DimKey) => DIMS.find((d) => d.key === k)!.label;
-
-/** Frase de um traço, igual para qualquer marca: "Imagem: Produto em uso ou contexto". */
-export const traitText = (t: { dim: DimKey; name: string }) => {
-  if (t.dim === "people" || t.dim === "text") return t.name.toLowerCase();
-  const pre: Record<DimKey, string> = { subject: "falam de", type: "são", focus: "põem à frente", hook: "abrem com", image: "mostram", people: "", text: "" };
-  return `${pre[t.dim]} ${t.dim === "subject" ? t.name : t.name.charAt(0).toLowerCase() + t.name.slice(1)}`;
-};
