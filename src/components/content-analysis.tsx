@@ -132,14 +132,9 @@ function BubbleMap({ groups, versions, minN, sel, onPick }: { groups: TagGroup[]
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={groups.map((g) => `${g.name}: ${vsUsual(g.ratio)} face ao habitual, ${many(g.n)}`).join("; ")}>
         <defs>
           {groups.map((g, i) => <clipPath key={g.name} id={`cw-clip-${i}`}><circle cx={pos[i].x} cy={pos[i].y} r={pos[i].r - 2.5} /></clipPath>)}
-          <linearGradient id="cw-bg" x1="0" y1="0" x2="0" y2={H} gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor="#e9f3ec" />
-            <stop offset={Math.max(0.05, Math.min(0.95, midY / H))} stopColor="#fbfbfa" />
-            <stop offset="1" stopColor="#fcefe6" />
-          </linearGradient>
           <filter id="cw-sh" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="2" stdDeviation="3" floodOpacity=".14" /></filter>
         </defs>
-        <rect x={0} y={0} width={W} height={H} rx="20" fill="url(#cw-bg)" />
+        <rect x={0} y={0} width={W} height={H} rx="20" className="cw-plot" />
         <line x1={0} x2={W} y1={midY} y2={midY} className="cw-mid" />
         <line x1={midX} x2={midX} y1={14} y2={H - 14} className="cw-avg" />
         <text x={16} y={26} className="cw-q">Publicar mais</text>
@@ -177,8 +172,8 @@ function BubbleMap({ groups, versions, minN, sel, onPick }: { groups: TagGroup[]
       {narrow && (
         <div className="cw-chips">
           {[...groups].sort((a, b) => b.ratio - a.ratio).map((g) => (
-            <button key={g.name} type="button" className={`cw-chip ${tone(g.ratio)}`} aria-pressed={sel === g.name} onClick={() => onPick(g.name)}>
-              <span className="cw-dot" aria-hidden />{g.name}<b>{vsUsual(g.ratio)}</b>
+            <button key={g.name} type="button" className="cw-chip" aria-pressed={sel === g.name} onClick={() => onPick(g.name)}>
+              {g.name}<b>{vsUsual(g.ratio)}</b>
             </button>
           ))}
         </div>
@@ -196,29 +191,60 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("pt-PT", { day: "numeric", month: "short" });
 
 /** Publicações reais do grupo escolhido (até 4), por baixo do mapa e do painel. */
-function GroupPosts({ g, p, versions }: { g: TagGroup; p: Pattern; versions: Version[] }) {
+function GroupPosts({ g, p, versions, brand }: { g: TagGroup; p: Pattern; versions: Version[]; brand: Brand }) {
   return (
-      <section className="cw-in-sec cw-posts-sec">
-        <h4>Publicações de «{g.name}»</h4>
-        <div className="cw-posts">
-          {p.examples.map((e) => {
-            const c = coverOf(e.post, versions);
-            return (
-              <article key={e.post.id} className="cw-post">
-                <Media url={c?.url} kind={c?.kind} seed={e.post.id} className="cw-post-img">
-                  <span className={`cw-badge ${tone(e.rel)}`}>{times(e.rel)} o habitual</span>
-                </Media>
-                <div className="cw-post-txt">
-                  {e.hook && <p className="small cw-hook">«{e.hook}»</p>}
-                  {e.angle && <p className="tiny">{e.angle}</p>}
-                  {e.visual && <p className="tiny muted">Na imagem: {e.visual}</p>}
-                  <p className="tiny muted">{e.post.platforms[0]} · {day(e.post.date)}</p>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </section>
+    <section className="cw-in-sec cw-posts-sec">
+      <h4>Publicações de {g.name}</h4>
+      <div className="cw-posts">
+        {p.examples.map((e) => <PostMock key={e.post.id} e={e} versions={versions} brand={brand} />)}
+      </div>
+    </section>
+  );
+}
+
+const I = {
+  heart: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
+  talk: <path d="M20 12a8 8 0 1 1-3.2-6.4A8 8 0 0 1 20 12zm0 0l1 5-4.5-1.5" />,
+  send: <path d="M21 4L3 11l7 2.5L13 21l8-17zM10 13.5L21 4" />,
+  save: <path d="M6 3h12v18l-6-4.5L6 21z" />,
+  like: <path d="M7 10v10H4V10h3zm0 0l4-7c1.5 0 2.5 1 2.5 2.5V9H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 20H7" />,
+  share: <path d="M14 5l7 7-7 7v-4c-5 0-8 1.5-11 5 1-5 4-10 11-11V5z" />,
+};
+const Ico = ({ d }: { d: React.ReactNode }) => <svg viewBox="0 0 24 24" aria-hidden className="cw-ico">{d}</svg>;
+
+/** Uma publicação real como aparece no feed (Instagram ou Facebook), só com a imagem e a legenda. */
+function PostMock({ e, versions, brand }: { e: Pattern["examples"][number]; versions: Version[]; brand: Brand }) {
+  const c = coverOf(e.post, versions);
+  const fb = e.post.platforms[0] === "Facebook";
+  const cap = (e.post.caption || "").replace(/\n\s*\n+/g, "\n").trim();
+  const who = fb ? brand.name : (brand.handle || brand.name).replace(/^@/, "");
+  const head = (
+    <div className="cw-m-head">
+      <Media url={brand.logo_url || undefined} seed={brand.id} className="cw-m-av" />
+      <div className="cw-m-who"><b>{who}</b><span>{day(e.post.date)}</span></div>
+    </div>
+  );
+  const img = <Media url={c?.url} kind={c?.kind} seed={e.post.id} className="cw-m-img" />;
+  return (
+    <figure className="cw-post">
+      <div className={`cw-m ${fb ? "fb" : "ig"}`}>
+        {head}
+        {fb ? (
+          <>
+            {cap && <p className="cw-m-cap">{cap}</p>}
+            {img}
+            <div className="cw-m-act fb"><span><Ico d={I.like} />Gosto</span><span><Ico d={I.talk} />Comentar</span><span><Ico d={I.share} />Partilhar</span></div>
+          </>
+        ) : (
+          <>
+            {img}
+            <div className="cw-m-act"><Ico d={I.heart} /><Ico d={I.talk} /><Ico d={I.send} /><span className="cw-m-sp" /><Ico d={I.save} /></div>
+            {cap && <p className="cw-m-cap"><b>{who}</b> {cap}</p>}
+          </>
+        )}
+      </div>
+      <figcaption className="cw-m-note">{times(e.rel)} o habitual da conta</figcaption>
+    </figure>
   );
 }
 
@@ -227,13 +253,13 @@ function Inspector({ g, p }: { g: TagGroup; p: Pattern }) {
   const up = g.ratio >= 1;
   const side = Math.round((up ? g.above : 1 - g.above) * g.n);
   return (
-    <aside className={`cw-in ${up ? "up" : "down"}`} aria-live="polite">
+    <aside className="cw-in" aria-live="polite">
       <header className="cw-in-head">
         <span className="tiny muted">{dimLabel(g.dim)}</span>
         <h3>{g.name}</h3>
       </header>
       <dl className="cw-in-stats">
-        <div><dt>Face ao habitual</dt><dd className={tone(g.ratio)}>{vsUsual(g.ratio)}</dd></div>
+        <div><dt>Face ao habitual</dt><dd>{vsUsual(g.ratio)}</dd></div>
         <div><dt>Publicações</dt><dd>{g.n}</dd></div>
         <div><dt>Do que se publica</dt><dd>{pct(g.share)}</dd></div>
         <div><dt>{up ? "Acima do habitual" : "Abaixo do habitual"}</dt><dd>{side} de {g.n}</dd></div>
@@ -255,27 +281,12 @@ function Inspector({ g, p }: { g: TagGroup; p: Pattern }) {
         ) : <p className="small muted">Nenhum outro traço é partilhado por mais de metade destas publicações.</p>}
       </section>
 
-      {p.inside.length > 0 && (
-        <section className="cw-in-sec">
-          <h4>{up ? "O que distingue as de melhor resultado" : "O que distingue as de pior resultado"}</h4>
-          <ul className="cw-facts">
-            {p.inside.map((t) => (
-              <li key={`${t.dim}${t.name}`}>
-                <span className="tiny muted">{dimLabel(t.dim)}</span>
-                <span className="small">{t.name}</span>
-                <span className="cw-meter" aria-hidden><i style={{ width: pct(t.top / t.half) }} /></span>
-                <span className="tiny cw-num">{t.top} de {t.half}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
     </aside>
   );
 }
 
-export function ContentWorks({ c, versions }: { c: ContentAnalysis; versions: Version[] }) {
+export function ContentWorks({ c, versions, brand }: { c: ContentAnalysis; versions: Version[]; brand: Brand }) {
   const options = MAP_DIMS.filter((k) => c.groups[k].length > 1);
   const [dim, setDim] = useState<DimKey>(options.includes("type") ? "type" : options[0] ?? "type");
   const shown = options.includes(dim) ? dim : options[0];
@@ -295,7 +306,7 @@ export function ContentWorks({ c, versions }: { c: ContentAnalysis; versions: Ve
         </div>
         {g && p && <Inspector g={g} p={p} />}
       </div>
-      {g && p && p.examples.length > 0 && <GroupPosts g={g} p={p} versions={versions} />}
+      {g && p && p.examples.length > 0 && <GroupPosts g={g} p={p} versions={versions} brand={brand} />}
       <span className="cw-note">Cada publicação face às da mesma rede. Entram grupos com {c.minN} ou mais publicações. Traços em comum: presentes em mais de metade do grupo e mais frequentes do que no resto da conta.</span>
     </div>
   );
