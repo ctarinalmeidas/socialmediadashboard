@@ -107,8 +107,6 @@ export interface Pattern {
   above: number;
   /** O que mais se repete no grupo e é mais frequente aqui do que no resto da conta. */
   traits: Trait[];
-  /** Dentro do grupo: o que as metades de cima (ou de baixo) têm e as outras não. */
-  inside: { dim: DimKey; name: string; top: number; half: number }[];
   examples: Example[];
 }
 export interface Row { post: Post; t: PostTags; rel: number }
@@ -190,23 +188,10 @@ export function contentAnalysis(windows: { days: number; posts: Post[] }[], tagO
       return { dim, name, k, n: l.length, lift: k / l.length / ((overall.get(kv) ?? 1) / n) };
     }).filter((x) => x.k / l.length >= 0.5 && x.lift >= 1.3 && x.k >= 2)
       .sort((a, b) => b.k - a.k || b.lift - a.lift).slice(0, 3).map(({ dim, name, k, n }) => ({ dim, name, k, n }));
-    // dentro do grupo: metade de cima face à metade de baixo (4 ou mais publicações)
-    const inside: Pattern["inside"] = [];
-    if (l.length >= 4) {
-      const sorted = [...l].sort((a, b) => b.rel - a.rel), h = Math.floor(l.length / 2);
-      const lead = up ? sorted.slice(0, h) : sorted.slice(-h), rest = up ? sorted.slice(-h) : sorted.slice(0, h);
-      const a = cnt(lead), b = cnt(rest);
-      for (const [kv, k] of a) {
-        const [dim, name] = kv.split("|") as [DimKey, string];
-        if (k >= 2 && k / h - (b.get(kv) ?? 0) / h >= 0.5 && !traits.some((t) => t.dim === dim && t.name === name)) inside.push({ dim, name, top: k, half: h });
-      }
-      inside.sort((x, y) => y.top - x.top);
-      inside.splice(2);
-    }
     const ord = [...l].sort((a, b) => (up ? b.rel - a.rel : a.rel - b.rel));
     // exemplos com ganchos diferentes (a mesma legenda repetida não explica nada de novo)
     const examples = ord.filter((r, i) => ord.findIndex((o) => firstLine(o.post.caption) === firstLine(r.post.caption)) === i).slice(0, ex).map((r) => ({ post: r.post, rel: r.rel, hook: firstLine(r.post.caption), angle: r.t.angle ?? "", visual: r.t.visual ?? "" }));
-    return { key: parts.map((p) => `${p.dim}:${p.name}`).join("+"), parts, n: l.length, ...stat(l), traits, inside, examples };
+    return { key: parts.map((p) => `${p.dim}:${p.name}`).join("+"), parts, n: l.length, ...stat(l), traits, examples };
   };
 
   const rowsOf = (parts: { dim: DimKey; name: string }[]) => rows.filter((r) => parts.every((p) => valueOf(r.t, p.dim) === p.name));
