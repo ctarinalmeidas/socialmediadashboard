@@ -9,6 +9,7 @@ import { uid } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import { TAG_DIM_LABEL, setMedians, type ContentPlan, type ContentRec, type SetRow, type TagPlan, type TagRec } from "@/lib/competitive";
 import { firstLine as capLine, type PostTags } from "@/lib/content-shared";
+import type { RivalIdea } from "@/lib/rival-ideas-shared";
 import type { Brand } from "@/lib/types";
 import { Media } from "./ui";
 import type { Scored } from "@/lib/outliers";
@@ -116,10 +117,11 @@ const RECKIND: Record<TagRec["kind"], string> = { mais: "Fazer mais", manter: "M
  * publicações da marca e dos concorrentes. Resumo simples, a estrutura que mais resulta nos concorrentes e as
  * recomendações, cada uma com publicações reais e o que cada uma mostra.
  */
-export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, selfTag }: { plan: TagPlan; brand: Brand; onPost: (id: string) => void; nameOf: (id: string) => string; rivalTag: (id: string) => PostTags | undefined; selfTag: (id: string) => PostTags | undefined }) {
+export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, selfTag, ideas = {}, busy = false }: { plan: TagPlan; brand: Brand; onPost: (id: string) => void; nameOf: (id: string) => string; rivalTag: (id: string) => PostTags | undefined; selfTag: (id: string) => PostTags | undefined; ideas?: Record<string, RivalIdea>; busy?: boolean }) {
   const { upsert, toast } = useStore();
-  const save = (r: TagRec) => {
-    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title: r.action, source: "Concorrência", pillar: r.dim === "subject" ? r.value : "", format: "", link: r.examples[0]?.post.url ?? "", notes: `${r.why} ${r.how}`, used: false, created_at: new Date().toISOString() });
+  const save = (r: TagRec, idea?: RivalIdea) => {
+    const notes = idea ? [`Abertura: ${idea.hook}`, `Imagem: ${idea.visual}`, `Estrutura: ${idea.structure.join(" / ")}`, `Porquê: ${r.why}`].join("\n") : `${r.why} ${r.how}`;
+    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title: idea?.title ?? r.action, source: "Concorrência", pillar: idea?.theme ?? (r.dim === "subject" ? r.value : ""), format: "", link: r.examples[0]?.post.url ?? "", notes, used: false, created_at: new Date().toISOString() });
     toast("Guardada no banco de ideias do calendário.");
   };
   const ex = (x: Scored, own: boolean) => {
@@ -152,24 +154,38 @@ export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, self
         {!plan.recs.length ? <p className="small muted" style={{ margin: 0 }}>O conteúdo da {brand.name} e o dos concorrentes não mostram diferenças suficientes neste período para recomendar mudanças.</p> : (
           <ol className="cr-list">
             {plan.recs.map((r, i) => {
-              const exs = [...r.examples, ...r.mine];
+              const idea = ideas[`${r.kind}:${r.dim}:${r.value}`];
+              const base = idea ? [...r.examples, ...r.mine].filter((x) => idea.basedOn.includes(x.post.id)) : [];
+              const exs = idea && base.length ? base : [...r.examples, ...r.mine];
               return (
                 <li key={r.kind + r.value} className="cr-item">
                   <span className="cr-n" aria-hidden>{i + 1}</span>
                   <div className="cr-body">
                     <div className="cr-head">
                       <div className="col" style={{ gap: 2, minWidth: 0 }}>
-                        <b className="cr-action">{r.action}</b>
-                        <span className="tiny muted">{RECKIND[r.kind]} · {TAG_DIM_LABEL[r.dim]}</span>
+                        <b className="cr-action">{idea ? idea.title : r.action}</b>
+                        <span className="tiny muted">{idea ? `${r.action} · ${TAG_DIM_LABEL[r.dim]}` : `${RECKIND[r.kind]} · ${TAG_DIM_LABEL[r.dim]}`}</span>
                       </div>
-                      {r.kind !== "reduzir" && <button className="cr-save" onClick={() => save(r)} aria-label={`Guardar como ideia: ${r.action}`} title="Guardar como ideia"><Lightbulb /></button>}
+                      {r.kind !== "reduzir" && <button className="cr-save" onClick={() => save(r, idea)} aria-label={`Guardar como ideia: ${idea?.title ?? r.action}`} title="Guardar como ideia"><Lightbulb /></button>}
                     </div>
-                    <p className="cr-why">{r.why}</p>
-                    {(r.how || exs.length > 0) && (
+                    {idea ? (
+                      <dl className="cr-post">
+                        <dt>Tema</dt><dd>{idea.theme}</dd>
+                        <dt>Abertura</dt><dd className="cr-hook">{idea.hook}</dd>
+                        <dt>Imagem</dt><dd>{idea.visual}</dd>
+                        <dt>Estrutura</dt><dd><ol className="cr-steps">{idea.structure.map((x) => <li key={x}>{x}</li>)}</ol></dd>
+                      </dl>
+                    ) : (
+                      <>
+                        <p className="cr-why">{r.why}</p>
+                        {busy && r.kind !== "reduzir" && <span className="tiny muted">A preparar a publicação proposta…</span>}
+                      </>
+                    )}
+                    {(idea || r.how || exs.length > 0) && (
                       <details className="cr-more">
-                        <summary>{exs.length ? `Como aplicar e ${exs.length} exemplos` : "Como aplicar"}</summary>
-                        {r.how && <p className="cr-why">{r.how}</p>}
-                        {exs.length > 0 && <div className="cr-exs">{r.examples.map((x) => ex(x, false))}{r.mine.map((x) => ex(x, true))}</div>}
+                        <summary>{idea ? `Porquê e ${exs.length} ${exs.length === 1 ? "publicação" : "publicações"} de base` : exs.length ? `Como aplicar e ${exs.length} exemplos` : "Como aplicar"}</summary>
+                        {idea ? <p className="cr-why">{r.why}</p> : r.how && <p className="cr-why">{r.how}</p>}
+                        {exs.length > 0 && <div className="cr-exs">{exs.map((x) => ex(x, x.post.competitor_id === `self-${brand.id}`))}</div>}
                       </details>
                     )}
                   </div>
