@@ -3348,6 +3348,28 @@ a.tr-stat:hover { box-shadow: var(--shadow-1); }
 .cr-save svg { width: 15px; height: 15px; }
 .cr-save:hover { background: #f5f5f7; }
 .cr-save:focus-visible, .cr-more summary:focus-visible { outline: 2px solid #111; outline-offset: 2px; }
+.cr-row { border-top: 1px solid #f0f0f2; }
+.cr-row:first-child { border-top: 0; }
+.cr-toggle { width: 100%; display: flex; align-items: center; gap: 12px; padding: 16px 0; border: 0; background: none; font: inherit; color: #1d1d1f; text-align: left; cursor: pointer; }
+.cr-toggle:focus-visible { outline: 2px solid #111; outline-offset: 2px; border-radius: 8px; }
+.cr-num { color: #86868b; font-variant-numeric: tabular-nums; min-width: 18px; }
+.cr-goal { flex: 1; font-size: 15px; font-weight: 500; }
+.cr-chev { width: 16px; height: 16px; color: #86868b; transition: transform .2s; }
+.cr-row.on .cr-chev { transform: rotate(90deg); }
+.cr-detail { display: flex; flex-direction: column; gap: 14px; padding: 0 0 20px 30px; align-items: flex-start; }
+.cr-real { display: flex; flex-direction: column; gap: 6px; }
+.cr-real .cr-exs { grid-template-columns: 160px; }
+@media (prefers-reduced-motion: reduce) { .cr-chev { transition: none; } }
+.cr-post { display: grid; grid-template-columns: 84px 1fr; gap: 8px 16px; margin: 4px 0 0; max-width: 760px; font-size: 13.5px; line-height: 1.55; }
+.cr-post dt { color: #86868b; font-size: 12.5px; padding-top: 1px; }
+.cr-post dd { margin: 0; color: #1d1d1f; }
+.cr-hook { font-weight: 500; }
+.cr-idea { display: flex; flex-direction: column; gap: 2px; }
+.cr-idea .cr-hook { margin: 0; font-size: 14px; color: #1d1d1f; }
+.cr-idea .cr-why { color: #6e6e73; }
+.cr-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.cr-steps li::marker { color: #86868b; }
+@media (max-width: 600px) { .cr-post { grid-template-columns: 1fr; gap: 2px; } .cr-post dd { margin-bottom: 8px; } }
 .cr-more { display: flex; flex-direction: column; }
 .cr-more summary { cursor: pointer; font-size: 13px; color: #6e6e73; list-style: none; width: fit-content; }
 .cr-more summary::-webkit-details-marker { display: none; }

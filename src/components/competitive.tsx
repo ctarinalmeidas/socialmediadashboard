@@ -3,12 +3,14 @@
  * Peças da página Concorrentes (Cat, 21/12): Resumo e Recomendações de conteúdo.
  * Contas em `src/lib/competitive.ts`. Só dados recolhidos; sem dados, lugares reservados.
  */
-import { Lightbulb } from "lucide-react";
+import { useState } from "react";
+import { ChevronRight, Lightbulb } from "lucide-react";
 import { fmt } from "@/lib/metrics";
 import { uid } from "@/lib/format";
 import { useStore } from "@/lib/store";
-import { TAG_DIM_LABEL, setMedians, type ContentPlan, type ContentRec, type SetRow, type TagPlan, type TagRec } from "@/lib/competitive";
+import { setMedians, type ContentPlan, type ContentRec, type SetRow, type TagPlan, type TagRec } from "@/lib/competitive";
 import { firstLine as capLine, type PostTags } from "@/lib/content-shared";
+import type { RivalIdea } from "@/lib/rival-ideas-shared";
 import type { Brand } from "@/lib/types";
 import { Media } from "./ui";
 import type { Scored } from "@/lib/outliers";
@@ -109,17 +111,18 @@ export function ContentRecommendations({ plan, brand, onPost, nameOf }: { plan: 
   );
 }
 
-const RECKIND: Record<TagRec["kind"], string> = { mais: "Fazer mais", manter: "Manter", reduzir: "Reduzir" };
 
 /**
  * Recomendações pelo conteúdo das publicações (Cat, 21/12 14:55): objetivo, tema, abertura e imagem, lidos nas
  * publicações da marca e dos concorrentes. Resumo simples, a estrutura que mais resulta nos concorrentes e as
  * recomendações, cada uma com publicações reais e o que cada uma mostra.
  */
-export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, selfTag }: { plan: TagPlan; brand: Brand; onPost: (id: string) => void; nameOf: (id: string) => string; rivalTag: (id: string) => PostTags | undefined; selfTag: (id: string) => PostTags | undefined }) {
+export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, selfTag, ideas = {}, busy = false }: { plan: TagPlan; brand: Brand; onPost: (id: string) => void; nameOf: (id: string) => string; rivalTag: (id: string) => PostTags | undefined; selfTag: (id: string) => PostTags | undefined; ideas?: Record<string, RivalIdea>; busy?: boolean }) {
+  const [open, setOpen] = useState<number | null>(null);
   const { upsert, toast } = useStore();
-  const save = (r: TagRec) => {
-    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title: r.action, source: "Concorrência", pillar: r.dim === "subject" ? r.value : "", format: "", link: r.examples[0]?.post.url ?? "", notes: `${r.why} ${r.how}`, used: false, created_at: new Date().toISOString() });
+  const save = (r: TagRec, idea?: RivalIdea) => {
+    const notes = idea ? [`Abertura: ${idea.hook}`, `Imagem: ${idea.visual}`, `Estrutura: ${idea.structure.join(" / ")}`, `Porquê: ${r.why}`].join("\n") : `${r.why} ${r.how}`;
+    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title: idea?.title ?? r.action, source: "Concorrência", pillar: idea?.theme ?? (r.dim === "subject" ? r.value : ""), format: "", link: r.examples[0]?.post.url ?? "", notes, used: false, created_at: new Date().toISOString() });
     toast("Guardada no banco de ideias do calendário.");
   };
   const ex = (x: Scored, own: boolean) => {
@@ -151,28 +154,41 @@ export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, self
         <h2>Recomendações de conteúdo</h2>
         {!plan.recs.length ? <p className="small muted" style={{ margin: 0 }}>O conteúdo da {brand.name} e o dos concorrentes não mostram diferenças suficientes neste período para recomendar mudanças.</p> : (
           <ol className="cr-list">
-            {plan.recs.map((r, i) => {
-              const exs = [...r.examples, ...r.mine];
+            {plan.recs.slice(0, 4).map((r, i) => {
+              const idea = ideas[`${r.kind}:${r.dim}:${r.value}`];
+              const pool = [...r.examples, ...r.mine];
+              const real = (idea ? pool.find((x) => idea.basedOn.includes(x.post.id)) : undefined) ?? pool[0];
+              const id = `cr-d-${i}`;
+              const isOpen = open === i;
               return (
-                <li key={r.kind + r.value} className="cr-item">
-                  <span className="cr-n" aria-hidden>{i + 1}</span>
-                  <div className="cr-body">
-                    <div className="cr-head">
-                      <div className="col" style={{ gap: 2, minWidth: 0 }}>
-                        <b className="cr-action">{r.action}</b>
-                        <span className="tiny muted">{RECKIND[r.kind]} · {TAG_DIM_LABEL[r.dim]}</span>
-                      </div>
-                      {r.kind !== "reduzir" && <button className="cr-save" onClick={() => save(r)} aria-label={`Guardar como ideia: ${r.action}`} title="Guardar como ideia"><Lightbulb /></button>}
+                <li key={r.kind + r.value} className={`cr-row${isOpen ? " on" : ""}`}>
+                  <button className="cr-toggle" aria-expanded={isOpen} aria-controls={id} onClick={() => setOpen(isOpen ? null : i)}>
+                    <span className="cr-num">{i + 1}.</span>
+                    <span className="cr-goal">{r.action}</span>
+                    <ChevronRight className="cr-chev" aria-hidden />
+                  </button>
+                  {isOpen && (
+                    <div id={id} className="cr-detail">
+                      {idea && (
+                        <dl className="cr-post">
+                          <dt>Publicação</dt><dd className="cr-hook">{idea.title}</dd>
+                          <dt>Abertura</dt><dd>{idea.hook}</dd>
+                          <dt>Imagem</dt><dd>{idea.visual}</dd>
+                          <dt>Estrutura</dt><dd><ol className="cr-steps">{idea.structure.map((x) => <li key={x}>{x}</li>)}</ol></dd>
+                        </dl>
+                      )}
+                      {!idea && r.how && <p className="cr-why">{r.how}</p>}
+                      {!idea && busy && r.kind !== "reduzir" && <span className="tiny muted">A preparar a publicação proposta…</span>}
+                      <p className="cr-why"><span className="muted">Porquê. </span>{r.why}</p>
+                      {real && (
+                        <div className="cr-real">
+                          <span className="cr-k">Exemplo real</span>
+                          <div className="cr-exs">{ex(real, real.post.competitor_id === `self-${brand.id}`)}</div>
+                        </div>
+                      )}
+                      {r.kind !== "reduzir" && <button className="btn sm" onClick={() => save(r, idea)}><Lightbulb /> Guardar como ideia</button>}
                     </div>
-                    <p className="cr-why">{r.why}</p>
-                    {(r.how || exs.length > 0) && (
-                      <details className="cr-more">
-                        <summary>{exs.length ? `Como aplicar e ${exs.length} exemplos` : "Como aplicar"}</summary>
-                        {r.how && <p className="cr-why">{r.how}</p>}
-                        {exs.length > 0 && <div className="cr-exs">{r.examples.map((x) => ex(x, false))}{r.mine.map((x) => ex(x, true))}</div>}
-                      </details>
-                    )}
-                  </div>
+                  )}
                 </li>
               );
             })}

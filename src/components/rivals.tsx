@@ -25,8 +25,9 @@ import { RivalsPostAnalysis } from "./rivals-posts";
 import { CompetitiveSummary, ContentRecommendations, TagRecommendations } from "./competitive";
 import { useContentTags } from "./content-analysis";
 import { isLive, postApi } from "@/lib/api-client";
-import { fullTag, type TagsData } from "@/lib/content-shared";
-import { contentPlan, followerSeries, hashtagStats, opportunities, setRows, tagPlan, type FollowerDays } from "@/lib/competitive";
+import { fullTag, type PostTags, type TagsData } from "@/lib/content-shared";
+import { RIVAL_IDEAS_ID, ideasKey, type IdeaAsk, type IdeaSource, type RivalIdea, type RivalIdeasData } from "@/lib/rival-ideas-shared";
+import { TAG_DIM_LABEL, contentPlan, followerSeries, hashtagStats, opportunities, setRows, tagPlan, type FollowerDays, type TagPlan } from "@/lib/competitive";
 import { AccountsTable, BestTime, DailyTable, FollowerGrowth, Hashtags, InteractionTypes, PostsBoard, ProfileGrowth, PublishingBehavior, colorFor } from "./rivals-tabs";
 import { analysePosts } from "@/lib/post-analysis";
 import { activeKw } from "@/lib/keywords-shared";
@@ -109,6 +110,40 @@ function useRivalTags(brand: Brand, posts: CompetitorPost[]) {
     postApi("/api/content-tags", { brand_id: brand.id, rivals: true }).catch(() => undefined).finally(() => setBusy(false));
   }, [brand.id, todo, busy]);
   return { data, busy: busy && todo > 0 };
+}
+
+/**
+ * Publicações concretas para cada recomendação (Cat, 21/12 16:22): pede-as ao abrir o separador quando as recomendações
+ * mudaram ou têm mais de 7 dias (`rivalideas-<marca>`), no máximo 2 pedidos por sessão.
+ */
+function useRivalIdeas(brand: Brand, plan: TagPlan | null, rivalTag: (id: string) => PostTags | undefined, selfTag: (id: string) => PostTags | undefined, nameOf: (id: string) => string, active: boolean) {
+  const { db } = useStore();
+  const data = useMemo(() => db.insights.find((i) => i.id === RIVAL_IDEAS_ID(brand.id))?.data as unknown as RivalIdeasData | undefined, [db.insights, brand.id]);
+  const asks = useMemo<IdeaAsk[]>(() => (plan?.recs ?? []).map((r, i) => ({ r, i })).filter(({ r }) => r.kind !== "reduzir").map(({ r, i }) => {
+    const src = (x: Scored, own: boolean): IdeaSource => { const t = (own ? selfTag : rivalTag)(x.post.id); return { id: x.post.id, account: own ? brand.name : nameOf(x.post.competitor_id), caption: x.post.caption ?? "", angle: t?.angle ?? "", visual: t?.visual ?? "", ratio: Math.round(x.ratio * 10) / 10, format: x.post.media_type ?? "" }; };
+    return { key: String(i + 1), id: `${r.kind}:${r.dim}:${r.value}`, kind: r.kind as "mais" | "manter", question: TAG_DIM_LABEL[r.dim], value: r.value, action: r.action, why: r.why, sources: [...r.examples.map((x) => src(x, false)), ...r.mine.map((x) => src(x, true))] };
+  }), [plan, rivalTag, selfTag, nameOf, brand.name]);
+  const key = ideasKey(asks);
+  const fresh = !!data && data.key === key && Date.now() - Date.parse(data.at) < 7 * DAY;
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!isLive || !active || !asks.length || fresh || busy) return;
+    const k = `smd-rideas-${brand.id}`;
+    const runs = Number(sessionStorage.getItem(k) ?? 0);
+    if (runs >= 2) return;
+    sessionStorage.setItem(k, String(runs + 1));
+    setBusy(true);
+    postApi("/api/rival-ideas", { brand_id: brand.id, asks }).catch(() => undefined).finally(() => setBusy(false));
+  }, [brand.id, active, asks, fresh, busy]);
+  // Ideias guardadas valem para a recomendação com o mesmo id, mesmo que a ordem tenha mudado.
+  const byRec = useMemo(() => {
+    const out: Record<string, RivalIdea> = {};
+    if (!data) return out;
+    const old = data.key.split("|");
+    for (const a of asks) { const j = old.indexOf(a.id); const x = j >= 0 ? data.ideas[String(j + 1)] : undefined; if (x) out[a.id] = x; }
+    return out;
+  }, [data, asks]);
+  return { ideas: byRec, busy };
 }
 
 interface AccStat { c: Competitor; posts: CompetitorPost[]; scored: Scored[]; med: number; best: number; followers: number | null }
@@ -234,6 +269,7 @@ export function RivalsOrganic({ brand, find }: { brand: Brand; find: React.React
     return tagPlan({ brandName: brand.name, days: enough ? days : 90, rivals: r.filter(win), self: m.filter(win), rivalTag, selfTag });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scoredAll, rivalKey, self?.c.id, since, until, rivalTag, selfTag, brand.name, days]);
+  const rivalIdeas = useRivalIdeas(brand, tplan, rivalTag, selfTag, nameOf, tab === "oportunidades");
   const plan = useMemo(() => contentPlan({ brandName: brand.name, days, rows, works: analysis.works, opps, rivalScored: rivalScoredPeriod, tags: hashtagStats(rivalScoredPeriod, selfPostsAll.filter((p) => { const t = Date.parse(p.posted_at); return t >= since && t <= until; })) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [brand.name, days, rows, analysis, rivalScoredPeriod, since, until]);
@@ -260,7 +296,7 @@ export function RivalsOrganic({ brand, find }: { brand: Brand; find: React.React
         const i = TABS.findIndex((t) => t.v === tab), n = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
         setTab(n.v); (e.currentTarget.querySelector(`[data-tab="${n.v}"]`) as HTMLElement | null)?.focus();
       }}>
-        {TABS.map((t) => <button key={t.v} data-tab={t.v} role="tab" aria-selected={tab === t.v} tabIndex={tab === t.v ? 0 : -1} className={tab === t.v ? "on" : ""} onClick={() => setTab(t.v)}>{t.label}{t.v === "oportunidades" && (tplan ?? plan).recs.length ? <span className="ct-count">{(tplan ?? plan).recs.length}</span> : null}</button>)}
+        {TABS.map((t) => <button key={t.v} data-tab={t.v} role="tab" aria-selected={tab === t.v} tabIndex={tab === t.v ? 0 : -1} className={tab === t.v ? "on" : ""} onClick={() => setTab(t.v)}>{t.label}{t.v === "oportunidades" && (tplan ?? plan).recs.length ? <span className="ct-count">{tplan ? Math.min(4, tplan.recs.length) : plan.recs.length}</span> : null}</button>)}
       </nav>
 
       {tab !== "encontrar" && period}
@@ -292,7 +328,7 @@ export function RivalsOrganic({ brand, find }: { brand: Brand; find: React.React
         </>
       ))}
 
-      {tab === "oportunidades" && (!rivals.length ? empty : tplan ? <TagRecommendations plan={tplan} brand={brand} onPost={setDetail} nameOf={nameOf} rivalTag={rivalTag} selfTag={selfTag} /> : (
+      {tab === "oportunidades" && (!rivals.length ? empty : tplan ? <TagRecommendations plan={tplan} brand={brand} onPost={setDetail} nameOf={nameOf} rivalTag={rivalTag} selfTag={selfTag} ideas={rivalIdeas.ideas} busy={rivalIdeas.busy} /> : (
         <>
           {rivalTags.busy && <span className="tiny muted">A ler o conteúdo das publicações dos concorrentes…</span>}
           <ContentRecommendations plan={plan} brand={brand} onPost={setDetail} nameOf={nameOf} />
