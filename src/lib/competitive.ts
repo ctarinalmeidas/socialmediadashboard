@@ -301,3 +301,94 @@ export function formatMix(posts: CompetitorPost[]) {
   posts.forEach((p) => m.set(formatOf(p), (m.get(formatOf(p)) ?? 0) + 1));
   return [...m.entries()].map(([name, n]) => ({ name, n, pct: posts.length ? n / posts.length : 0 })).sort((a, b) => b.n - a.n);
 }
+
+/* ---------- Recomendações de conteúdo (Cat, 21/12 14:33) ----------
+ * Um resumo simples e formal que junta as análises dos concorrentes com o estado atual da página da marca,
+ * e as recomendações de conteúdo a seguir na gestão da página. Cada frase usa só números calculados.
+ */
+export interface ContentRec { action: string; why: string; how: string; examples: Scored[]; idea?: { title: string; format: string; pillar: string } }
+export interface ContentPlan { now: string | null; rivals: string | null; strengths: string | null; recs: ContentRec[] }
+
+const vezes = (r: number) => `${r.toLocaleString("pt-PT", { maximumFractionDigits: 1 })} vezes`;
+const WHEN_DAY: Record<string, string> = { Segunda: "às segundas", Terça: "às terças", Quarta: "às quartas", Quinta: "às quintas", Sexta: "às sextas", Sábado: "aos sábados", Domingo: "aos domingos" };
+const WHEN_HOUR: Record<string, string> = { Madrugada: "de madrugada", Manhã: "de manhã", "Almoço (12h-15h)": "à hora de almoço", Tarde: "à tarde", Noite: "à noite" };
+const FULL_DAY = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"];
+
+/** Frase simples para cada padrão da análise das publicações: o nome do padrão, a ação e como aplicar. */
+function plainFinding(f: Finding): { noun: string; action: string; how: string } | null {
+  const g = f.group, low = g.toLowerCase();
+  switch (f.dim) {
+    case "Formato": return { noun: `publicações em ${low}`, action: `Dar mais espaço ao formato ${low}`, how: g === "Carrossel" ? "Transformar parte das publicações de imagem única em carrosséis de 3 a 6 imagens, com a mensagem principal na primeira." : g.startsWith("Vídeo") ? "Gravar vídeos curtos, na vertical, com o produto visível nos primeiros segundos." : "Usar uma imagem única e clara do produto, com pouco texto." };
+    case "Gancho": {
+      const m: Record<string, [string, string, string]> = {
+        Pergunta: ["legendas que abrem com uma pergunta", "Abrir mais legendas com uma pergunta", "Começar a primeira linha com uma pergunta sobre o produto ou sobre a forma de o usar."],
+        Novidade: ["publicações que anunciam novidades", "Destacar novidades logo na primeira linha", "Anunciar lançamentos, produtos da época ou chegadas à loja no início da legenda."],
+        Promoção: ["publicações com uma oferta na primeira linha", "Comunicar ofertas de forma direta", "Indicar a oferta ou o preço logo na primeira linha, sem rodeios."],
+        "Com número": ["legendas que abrem com um número", "Abrir com um número concreto", "Começar com quantidades, passos ou prazos, por exemplo \"3 formas de servir\"."],
+        "Convite direto": ["legendas que abrem com um convite", "Abrir com um convite direto", "Começar com um verbo que convida a agir, como \"descobre\", \"prova\" ou \"experimenta\"."],
+        "Começa com emoji": ["legendas que começam com um emoji", "Começar a legenda com um emoji", "Usar um emoji ligado ao produto antes da primeira frase."],
+        Afirmação: ["legendas que abrem com uma afirmação", "Abrir com uma afirmação clara", "Começar com uma frase curta e segura sobre o produto."],
+      };
+      const x = m[g]; return x ? { noun: x[0], action: x[1], how: x[2] } : null;
+    }
+    case "Legenda": {
+      const k = g.startsWith("Curta") ? "curtas" : g.startsWith("Média") ? "de tamanho médio" : "longas";
+      return { noun: `legendas ${k}`, action: `Escrever legendas ${k}`, how: k === "curtas" ? "Dizer o essencial em até 125 caracteres, com a mensagem principal na primeira linha." : k === "longas" ? "Contar a história do produto com mais detalhe, mantendo a primeira linha curta." : "Escrever entre 125 e 400 caracteres: uma frase de abertura, o detalhe e o fecho." };
+    }
+    case "Chamada à ação": return g.startsWith("Com") ? { noun: "publicações que terminam com uma chamada à ação", action: "Terminar as legendas com uma chamada à ação", how: "Pedir um comentário, uma partilha ou uma encomenda no fim da legenda." } : null;
+    case "Produto": return g === "Fala do produto" ? { noun: "publicações sobre o produto", action: "Falar mais do produto", how: "Mostrar e nomear o produto em cada publicação, com a forma de o usar ou servir." } : null;
+    case "Hashtags": return { noun: `publicações com ${low}`, action: g === "Sem hashtags" ? "Reduzir as hashtags" : `Usar ${low} por publicação`, how: g === "Sem hashtags" ? "Publicar sem hashtags ou com poucas, focadas no produto." : "Escolher hashtags do produto e do nicho, em vez de hashtags genéricas." };
+    case "Dia": return WHEN_DAY[g] ? { noun: `publicações ${WHEN_DAY[g]}`, action: `Publicar mais ${WHEN_DAY[g]}`, how: `Marcar no calendário uma publicação forte ${WHEN_DAY[g]}.` } : null;
+    case "Hora": return WHEN_HOUR[g] ? { noun: `publicações ${WHEN_HOUR[g]}`, action: `Publicar mais ${WHEN_HOUR[g]}`, how: `Agendar as publicações principais ${WHEN_HOUR[g]}.` } : null;
+  }
+  return null;
+}
+
+/** Resumo e recomendações de conteúdo para a página da marca, a partir das análises dos concorrentes. No máximo 6. */
+export function contentPlan(o: {
+  brandName: string; days: number; rows: SetRow[]; works: Finding[]; opps: Opportunity[];
+  rivalScored: Scored[]; tags: TagRow[];
+}): ContentPlan {
+  const bn = o.brandName;
+  const self = o.rows.find((r) => r.self && r.n > 0);
+  const rivals = o.rows.filter((r) => !r.self && r.n > 0);
+  const med = setMedians(o.rows);
+  if (!rivals.length) return { now: null, rivals: null, strengths: null, recs: [] };
+
+  // A marca hoje.
+  let now: string | null = null;
+  if (self) {
+    const all = [...o.rows.filter((r) => r.n > 0)].sort((a, b) => b.share - a.share);
+    const rank = all.findIndex((r) => r.self) + 1;
+    const rate = self.rate != null && med.rate != null ? ` A taxa de interação foi de ${self.rate.toLocaleString("pt-PT", { maximumFractionDigits: 2 })}%, ${self.rate >= med.rate ? "acima" : "abaixo"} da mediana dos concorrentes (${med.rate.toLocaleString("pt-PT", { maximumFractionDigits: 2 })}%).` : "";
+    now = `Nos últimos ${o.days} dias, a ${bn} publicou ${n1(self.perWeek)} vezes por semana, face a ${n1(med.perWeek ?? 0)} na mediana dos concorrentes.${rate} Ficou com ${pc(self.share)} das interações do conjunto, em ${rank}.º lugar entre ${all.length} contas.${self.format ? ` O formato mais usado foi ${self.format.name.toLowerCase()} (${pc(self.format.pct)} das publicações).` : ""}`;
+  } else now = `A ${bn} não tem publicações recolhidas nos últimos ${o.days} dias, por isso a comparação usa só os concorrentes.`;
+
+  // O que resulta nos concorrentes.
+  const top = o.works.filter((f) => !/passatempo|sorteio/i.test(f.group)).map((f) => ({ f, p: plainFinding(f) })).filter((x) => x.p).slice(0, 3);
+  const bt = bestTime(o.rivalScored).best;
+  const when = bt && bt.ratio >= 1.3 ? ` As publicações ${bt.day >= 5 ? "ao" : "à"} ${FULL_DAY[bt.day]}, entre as ${HOUR_BLOCKS[bt.block][0]}h e as ${HOUR_BLOCKS[bt.block][1]}h, tiveram ${vezes(bt.ratio)} as interações habituais.` : "";
+  const rivalsTxt = top.length ? `Nos ${rivals.length} concorrentes, o que mais resulta são ${top.map((x, i) => `${i && i === top.length - 1 ? "e " : ""}${x.p!.noun} (${vezes(x.f.ratio)} as interações habituais da conta)`).join(top.length > 2 ? ", " : " ")}.${when}` : when ? when.trim() : null;
+
+  // O que já funciona na marca.
+  const own = o.opps.filter((x) => x.kind === "territorio" || x.kind === "formato");
+  const strengths = own.length ? own.map((x) => x.kind === "territorio" ? `A ${bn} é a única a publicar sobre ${x.title.toLowerCase()}, o que a distingue dos concorrentes.` : `O formato ${x.title.toLowerCase()} resulta bem na ${bn} e é pouco usado no setor.`).join(" ") : null;
+
+  // Recomendações, pela ordem de impacto.
+  const recs: ContentRec[] = [];
+  for (const x of o.opps) {
+    if (x.kind === "padrao") {
+      const f = o.works.find((w) => `${w.dim}: ${w.group}` === x.title); const p = f && plainFinding(f);
+      if (!f || !p) continue;
+      recs.push({ action: p.action, why: `Nos concorrentes, ${p.noun} tiveram ${vezes(f.ratio)} as interações habituais da conta (${f.n} publicações). Estão em ${pc(f.shareRivals)} das publicações deles e em ${pc(f.shareBrand ?? 0)} das da ${bn}.`, how: p.how, examples: f.examples, idea: { title: p.action, format: f.dim === "Formato" ? f.group : "", pillar: "" } });
+    } else if (x.kind === "tema") recs.push({ action: `Publicar sobre ${x.title.toLowerCase()}`, why: x.basis.replace(/×([\d,]+) o habitual/, (_, r) => `${r} vezes as interações habituais`), how: "Incluir pelo menos uma publicação por semana sobre este tema, no tom da marca.", examples: x.examples, idea: x.idea });
+    else if (x.kind === "territorio") recs.push({ action: `Manter ${x.title.toLowerCase()} como tema próprio`, why: x.basis.replace(/×([\d,]+) o habitual/, (_, r) => `${r} vezes as interações habituais`), how: "Continuar a publicar sobre este tema com regularidade: nenhum concorrente o ocupa.", examples: [], idea: x.idea });
+    else if (x.kind === "formato") recs.push({ action: `Usar mais ${x.title.toLowerCase()}`, why: x.basis.replace(/×([\d,]+) o habitual/, (_, r) => `${r} vezes as interações habituais`), how: "É um formato pouco usado no setor e que já resulta na marca: usá-lo nas publicações mais importantes.", examples: [], idea: x.idea });
+    else if (x.kind === "rede") recs.push({ action: `Começar a publicar no ${x.title}`, why: x.basis, how: "Adaptar ao formato da rede as publicações que melhor resultam nas outras redes.", examples: [] });
+    else if (x.kind === "ritmo" && self && med.perWeek) recs.push({ action: `Publicar ${Math.round(med.perWeek)} vezes por semana`, why: x.basis, how: "Planear as publicações no calendário com uma semana de antecedência, mantendo os mesmos dias.", examples: [] });
+  }
+  if (bt && bt.ratio >= 1.3 && bt.n >= 3) recs.push({ action: `Testar publicar ${bt.day >= 5 ? "ao" : "à"} ${FULL_DAY[bt.day]}, entre as ${HOUR_BLOCKS[bt.block][0]}h e as ${HOUR_BLOCKS[bt.block][1]}h`, why: `Nos concorrentes, as publicações nesse período tiveram ${vezes(bt.ratio)} as interações habituais (${bt.n} publicações).`, how: "Agendar nesse período uma das publicações da semana durante um mês e comparar.", examples: [] });
+  const tag = o.tags.filter((t) => t.n >= 3 && t.ratio >= 1.3 && !t.brandUses).sort((a, b) => b.ratio - a.ratio)[0];
+  if (tag) recs.push({ action: `Experimentar a hashtag ${tag.tag}`, why: `Nos concorrentes, as publicações com ${tag.tag} tiveram ${vezes(tag.ratio)} as interações habituais (${tag.n} publicações de ${tag.accounts} ${tag.accounts === 1 ? "conta" : "contas"}). A ${bn} ainda não a usa.`, how: "Juntá-la às publicações sobre o produto, sem passar de 5 hashtags.", examples: [] });
+  return { now, rivals: rivalsTxt, strengths, recs: recs.slice(0, 6) };
+}

@@ -28,6 +28,9 @@ type Plan = { sector: string; related: string[] } & Record<string, unknown>;
 type Candidate = { handle: string; src: string[] };
 type Checked = { handle: string; related: string[] } & Record<string, unknown>;
 export type Step = "rever" | "plano" | "pesquisa" | "confirmar" | "avaliar";
+/** Contagem de cada passo do método de procura (mostrada em Concorrentes > Encontrar concorrentes). */
+export interface Tally { keywords: string[]; searched: number; withSocials: number; confirmed: number; approved: number }
+export const emptyTally = (): Tally => ({ keywords: [], searched: 0, withSocials: 0, confirmed: 0, approved: 0 });
 
 type SiteHit = { domain: string; score?: number; proof?: string[] } & Record<string, unknown>;
 type SiteFound = { domain: string } & Record<string, unknown>;
@@ -39,9 +42,10 @@ type SiteFound = { domain: string } & Record<string, unknown>;
  * Cada etapa é um pedido curto ao servidor. Rondas: 1 e 2 pelos produtos do núcleo, 3 pelo nicho e setor.
  * Só se ainda faltarem concorrentes corre a procura antiga pelas contas do Instagram.
  */
-export async function discoverRivals(brand: Brand, exclude: string[], want = RIVALS_TARGET, onStep?: (s: Step, round: number) => void): Promise<FoundRival[]> {
+export async function discoverRivals(brand: Brand, exclude: string[], want = RIVALS_TARGET, onStep?: (s: Step, round: number) => void, tally: Tally = emptyTally()): Promise<FoundRival[]> {
   onStep?.("plano", 1);
   const { plan } = await postApi<{ plan: Plan }>("/api/discover", { phase: "plan", brand });
+  tally.keywords = ((plan.core as string[] | undefined) ?? []).slice(0, 8);
   const out: FoundRival[] = [];
   const seen = new Set(exclude.map((x) => x.toLowerCase()));
   const keep = (list: FoundRival[]) => { for (const r of list) if (!out.some((x) => (r.instagram && x.instagram === r.instagram) || (r.facebook && x.facebook === r.facebook) || x.name.toLowerCase() === r.name.toLowerCase())) out.push(r); };
@@ -50,14 +54,17 @@ export async function discoverRivals(brand: Brand, exclude: string[], want = RIV
   const throughSites = async (sites: SiteHit[], round: number) => {
     const fresh = sites.filter((x) => !seen.has(x.domain));
     fresh.forEach((x) => seen.add(x.domain));
+    tally.searched += fresh.length;
     if (!fresh.length) return;
     onStep?.("confirmar", round);
     const batches = [fresh.slice(0, 10), fresh.slice(10, 20), fresh.slice(20, 30)].filter((b) => b.length);
     const read = await Promise.all(batches.map((b) => call<{ found: SiteFound[] }>({ phase: "sitecheck", sites: b }, { found: [] })));
     const found = read.flatMap((r) => r.found).filter((f) => !seen.has(String(f.instagram ?? "")));
+    tally.withSocials += found.length;
     if (!found.length) return;
     const conf = await Promise.all([found.slice(0, 12), found.slice(12, 24)].filter((b) => b.length).map((b) => call<{ checked: Checked[] }>({ phase: "confirm", found: b }, { checked: [] })));
     const checked = conf.flatMap((c) => c.checked);
+    tally.confirmed += checked.length;
     if (!checked.length) return;
     onStep?.("avaliar", round);
     const j = await call<{ competitors: FoundRival[] }>({ phase: "judge", checked }, { competitors: [] });
@@ -92,10 +99,12 @@ export async function discoverRivals(brand: Brand, exclude: string[], want = RIV
     const s = await call<{ candidates: Candidate[]; adPages: string[]; fbFound: string[] }>({ phase: "search", round, exclude: [...seen], related, tagOwners: round === 1 ? m.tagOwners : [] }, { candidates: [], adPages: [], fbFound: [] });
     const cands = s.candidates.filter((c) => !seen.has(c.handle));
     cands.forEach((c) => seen.add(c.handle));
+    tally.searched += cands.length; tally.withSocials += cands.length;
     if (!cands.length) continue;
     onStep?.("confirmar", ROUNDS + round);
     const verified = await Promise.all([cands.slice(0, 20), cands.slice(20, 40)].filter((b) => b.length).map((b) => call<{ checked: Checked[] }>({ phase: "verify", candidates: b }, { checked: [] })));
     const checked = verified.flatMap((v) => v.checked);
+    tally.confirmed += checked.length;
     if (!checked.length) continue;
     onStep?.("avaliar", ROUNDS + round);
     const j = await call<{ competitors: FoundRival[] }>({ phase: "judge", checked, adPages: s.adPages, fbFound: s.fbFound }, { competitors: [] });
@@ -103,6 +112,7 @@ export async function discoverRivals(brand: Brand, exclude: string[], want = RIV
     const ok = new Set(j.competitors.map((r) => r.instagram));
     related = checked.filter((c) => ok.has(c.handle)).flatMap((c) => c.related).filter((h) => !seen.has(h)).slice(0, 20);
   }
+  tally.approved = out.length;
   return out;
 }
 
@@ -142,4 +152,20 @@ export async function findAndTrackRivals(
     added++;
   }
   return added;
+}
+
+/* ---------- Reserva de concorrentes (Cat, 21/12 14:33) ----------
+ * Cerca de 20 alternativas por marca, encontradas sempre pelos mesmos passos (`discoverRivals`). A página mostra 6;
+ * quando a equipa retira uma (×), a seguinte ocupa o lugar. Guardada em `insights` id `rivalpool-<marca>` (`kind = 'rivalpool'`).
+ */
+export const POOL_SIZE = 20;
+export const POOL_VISIBLE = 6;
+export const POOL_EVERY = 30;
+export interface RivalPool { at: string; tally: Tally; items: FoundRival[] }
+
+/** Corre o método de procura até juntar `POOL_SIZE` concorrentes aprovados. Não acompanha nenhum: a equipa escolhe. */
+export async function buildRivalPool(brand: Brand, exclude: string[], onStep?: (s: Step, round: number) => void): Promise<RivalPool> {
+  const tally = emptyTally();
+  const items = await discoverRivals(brand, exclude, POOL_SIZE, onStep, tally);
+  return { at: new Date().toISOString(), tally, items: items.filter((x) => x.instagram || x.facebook || x.tiktok) };
 }

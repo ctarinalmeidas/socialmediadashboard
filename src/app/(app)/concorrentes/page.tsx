@@ -7,7 +7,7 @@ import { CompetitorsSection } from "@/components/brand-strategy";
 import { Seg } from "@/components/ui";
 import { PaidMedia } from "@/components/paid-media";
 import { RivalsOrganic } from "@/components/rivals";
-import { RivalSuggestions } from "@/components/competitive";
+import { RivalFinder } from "@/components/rival-finder";
 import { suggestions } from "@/lib/competitive";
 import { stratOf } from "@/lib/strategy";
 import type { RadarData } from "@/lib/radar-shared";
@@ -15,7 +15,7 @@ import type { RadarData } from "@/lib/radar-shared";
 /**
  * Análise de concorrentes. Os dados chegam sozinhos (auditoria inicial e atualização diária às 6h00);
  * o único botão é "Atualizar dados". Orgânico em seis separadores (Cat, 21/12, `rivals.tsx`); o último,
- * "Encontrar concorrentes", junta as sugestões (contas do nicho vistas nas Tendências) e as contas acompanhadas.
+ * "Encontrar concorrentes", tem o método de procura, os concorrentes propostos (cerca de 20 por marca, 6 à vista) e as contas acompanhadas.
  */
 export default function CompetitorsPage() {
   const { brand, db } = useStore();
@@ -36,7 +36,7 @@ export default function CompetitorsPage() {
       {view === "pago" ? <PaidMedia brand={brand} /> : (
         <RivalsOrganic brand={brand} find={(
           <>
-            <RivalSuggestions list={sugs} brand={brand} />
+            <RivalFinder brand={brand} niche={sugs} />
             <div className="card pad col" style={{ gap: 12 }}>
               <div className="section-title"><h2>Contas acompanhadas</h2><span className="tiny muted">provas de cada concorrente; juntar, retirar ou repor</span></div>
               <CompetitorsSection brand={brand} feed={false} />

@@ -22,8 +22,8 @@ import { Placeholder } from "./analytics";
 import { PlatformIcon } from "./platform-icon";
 import { useLastRefresh } from "./freshness";
 import { RivalsPostAnalysis } from "./rivals-posts";
-import { CompetitiveSummary, Opportunities } from "./competitive";
-import { followerSeries, opportunities, setRows, type FollowerDays } from "@/lib/competitive";
+import { CompetitiveSummary, ContentRecommendations } from "./competitive";
+import { contentPlan, followerSeries, hashtagStats, opportunities, setRows, type FollowerDays } from "@/lib/competitive";
 import { AccountsTable, BestTime, DailyTable, FollowerGrowth, Hashtags, InteractionTypes, PostsBoard, ProfileGrowth, PublishingBehavior, colorFor } from "./rivals-tabs";
 import { analysePosts } from "@/lib/post-analysis";
 import { activeKw } from "@/lib/keywords-shared";
@@ -90,7 +90,7 @@ interface AccStat { c: Competitor; posts: CompetitorPost[]; scored: Scored[]; me
 export type OrgTab = "visao" | "publicacoes" | "conteudo" | "oportunidades" | "conta" | "encontrar";
 const TABS: { v: OrgTab; label: string }[] = [
   { v: "visao", label: "Visão geral" }, { v: "publicacoes", label: "Publicações" }, { v: "conteudo", label: "Conteúdo" },
-  { v: "oportunidades", label: "Oportunidades" }, { v: "conta", label: "Por concorrente" }, { v: "encontrar", label: "Encontrar concorrentes" },
+  { v: "oportunidades", label: "Recomendações" }, { v: "conta", label: "Por concorrente" }, { v: "encontrar", label: "Encontrar concorrentes" },
 ];
 
 /**
@@ -194,6 +194,9 @@ export function RivalsOrganic({ brand, find }: { brand: Brand; find: React.React
   const selfScoredPeriod = self?.scored ?? [];
   const selfPostsAll = all.filter((p) => p.competitor_id === self?.c.id);
   const current = rivals.find((r) => r.c.id === open) ?? rivals[0];
+  const plan = useMemo(() => contentPlan({ brandName: brand.name, days, rows, works: analysis.works, opps, rivalScored: rivalScoredPeriod, tags: hashtagStats(rivalScoredPeriod, selfPostsAll.filter((p) => { const t = Date.parse(p.posted_at); return t >= since && t <= until; })) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [brand.name, days, rows, analysis, rivalScoredPeriod, since, until]);
 
   const period = (
     <div className="row wrap" style={{ gap: 10 }}>
@@ -217,7 +220,7 @@ export function RivalsOrganic({ brand, find }: { brand: Brand; find: React.React
         const i = TABS.findIndex((t) => t.v === tab), n = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
         setTab(n.v); (e.currentTarget.querySelector(`[data-tab="${n.v}"]`) as HTMLElement | null)?.focus();
       }}>
-        {TABS.map((t) => <button key={t.v} data-tab={t.v} role="tab" aria-selected={tab === t.v} tabIndex={tab === t.v ? 0 : -1} className={tab === t.v ? "on" : ""} onClick={() => setTab(t.v)}>{t.label}{t.v === "oportunidades" && opps.length ? <span className="ct-count">{opps.length}</span> : null}</button>)}
+        {TABS.map((t) => <button key={t.v} data-tab={t.v} role="tab" aria-selected={tab === t.v} tabIndex={tab === t.v ? 0 : -1} className={tab === t.v ? "on" : ""} onClick={() => setTab(t.v)}>{t.label}{t.v === "oportunidades" && plan.recs.length ? <span className="ct-count">{plan.recs.length}</span> : null}</button>)}
       </nav>
 
       {tab !== "encontrar" && period}
@@ -249,7 +252,7 @@ export function RivalsOrganic({ brand, find }: { brand: Brand; find: React.React
         </>
       ))}
 
-      {tab === "oportunidades" && (!rivals.length ? empty : <Opportunities list={opps} brand={brand} onPost={setDetail} nameOf={nameOf} />)}
+      {tab === "oportunidades" && (!rivals.length ? empty : <ContentRecommendations plan={plan} brand={brand} onPost={setDetail} nameOf={nameOf} />)}
 
       {tab === "conta" && (!current ? empty : (
         <>

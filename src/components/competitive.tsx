@@ -1,20 +1,16 @@
 "use client";
 /**
- * Peças acrescentadas à página Concorrentes (Cat, 21/12): Resumo, Oportunidades e Sugestões de concorrentes.
+ * Peças da página Concorrentes (Cat, 21/12): Resumo e Recomendações de conteúdo.
  * Contas em `src/lib/competitive.ts`. Só dados recolhidos; sem dados, lugares reservados.
  */
-import { useState } from "react";
-import { Lightbulb, Plus, X } from "lucide-react";
+import { Lightbulb } from "lucide-react";
 import { fmt } from "@/lib/metrics";
 import { uid } from "@/lib/format";
-import { MANUAL } from "@/lib/handles";
-import { stratOf } from "@/lib/strategy";
 import { useStore } from "@/lib/store";
-import { OPP_LABEL, setMedians, type Opportunity, type SetRow, type Suggestion } from "@/lib/competitive";
-import type { Brand, Competitor } from "@/lib/types";
+import { setMedians, type ContentPlan, type ContentRec, type SetRow } from "@/lib/competitive";
+import type { Brand } from "@/lib/types";
 import { Media } from "./ui";
 import { Help, Placeholder } from "./analytics";
-import { PlatformIcon } from "./platform-icon";
 
 const pc = (x: number, d = 0) => `${(x * 100).toLocaleString("pt-PT", { maximumFractionDigits: d })}%`;
 const rate = (x: number | null) => (x == null ? "–" : `${x.toLocaleString("pt-PT", { maximumFractionDigits: x < 10 ? 2 : 1 })}%`);
@@ -54,78 +50,54 @@ export function CompetitiveSummary({ rows, brand }: { rows: SetRow[]; brand: Bra
   );
 }
 
-/** Oportunidades calculadas: o que rende nos concorrentes e a marca não faz, temas, formatos, redes e ritmo. */
-export function Opportunities({ list, brand, onPost, nameOf }: { list: Opportunity[]; brand: Brand; onPost: (id: string) => void; nameOf: (id: string) => string }) {
+/**
+ * Recomendações de conteúdo (Cat, 21/12 14:33): um resumo formal e simples que junta as análises dos concorrentes
+ * com o estado atual da página da marca, e as recomendações a seguir na gestão da página. Só números calculados.
+ */
+export function ContentRecommendations({ plan, brand, onPost, nameOf }: { plan: ContentPlan; brand: Brand; onPost: (id: string) => void; nameOf: (id: string) => string }) {
   const { upsert, toast } = useStore();
-  const save = (o: Opportunity) => {
-    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title: o.idea?.title ?? o.title, source: "Concorrência", pillar: o.idea?.pillar ?? "", format: o.idea?.format ?? "", link: o.examples[0]?.post.url ?? "", notes: `${OPP_LABEL[o.kind]}. ${o.basis}`, used: false, created_at: new Date().toISOString() });
+  const save = (r: ContentRec) => {
+    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title: r.idea?.title ?? r.action, source: "Concorrência", pillar: r.idea?.pillar ?? "", format: r.idea?.format ?? "", link: r.examples[0]?.post.url ?? "", notes: `${r.why} Como aplicar: ${r.how}`, used: false, created_at: new Date().toISOString() });
     toast("Guardada no banco de ideias do calendário.");
   };
+  if (!plan.now && !plan.recs.length) return <div className="card pad"><Placeholder kind="text" note="Aparece quando houver publicações recolhidas da marca e dos concorrentes" /></div>;
   return (
-    <div className="card pad col" style={{ gap: 12 }}>
-      <div className="section-title"><h2>Oportunidades para a {brand.name}</h2><span className="tiny muted">o que rende nos concorrentes e a marca faz pouco, temas, formatos e redes por ocupar</span></div>
-      {!list.length ? <Placeholder kind="tiles" note="Aparece quando houver publicações suficientes da marca e dos concorrentes no período" /> : (
-        <div className="cp-opps">
-          {list.map((o) => (
-            <article key={o.kind + o.title} className={`cp-opp k-${o.kind}`}>
-              <span className="tiny muted">{OPP_LABEL[o.kind]}</span>
-              <b>{o.title}</b>
-              <span className="small">{o.basis}</span>
-              {o.examples.length > 0 && (
-                <div className="pa-ex">
-                  {o.examples.map((x) => (
-                    <button key={x.post.id} onClick={() => onPost(x.post.id)} aria-label={`Ver a publicação de ${nameOf(x.post.competitor_id)}`}>
-                      <Media url={x.post.media_url} seed={x.post.id} className="pa-thumb" />
-                    </button>
-                  ))}
-                </div>
-              )}
-              {o.idea && <button className="btn sm cp-save" onClick={() => save(o)}><Lightbulb /> Guardar como ideia</button>}
-            </article>
-          ))}
+    <>
+      <div className="card pad col cr-summary" style={{ gap: 14 }}>
+        <div className="section-title"><h2>Resumo</h2><span className="tiny muted">a página da {brand.name} face aos concorrentes analisados</span></div>
+        <div className="cr-blocks">
+          {plan.now && <div><span className="cr-k">A {brand.name} hoje</span><p>{plan.now}</p></div>}
+          {plan.rivals && <div><span className="cr-k">O que resulta nos concorrentes</span><p>{plan.rivals}</p></div>}
+          {plan.strengths && <div><span className="cr-k">O que já distingue a {brand.name}</span><p>{plan.strengths}</p></div>}
         </div>
-      )}
-    </div>
-  );
-}
-
-/** Contas ativas no nicho que ainda não são acompanhadas, com o sinal que as trouxe. A equipa decide. */
-export function RivalSuggestions({ list, brand }: { list: Suggestion[]; brand: Brand }) {
-  const { upsert, toast } = useStore();
-  const [gone, setGone] = useState<string[]>([]);
-  const left = list.filter((s) => !gone.includes(s.key));
-  if (!left.length) return null;
-  const track = (s: Suggestion) => {
-    const ig = s.net === "Instagram" ? s.handle : "", tt = s.net === "TikTok" ? s.handle : "";
-    upsert("competitors", {
-      id: uid("c_"), brand_id: brand.id, kind: ig || tt ? "concorrente" : "pendente", name: s.name, instagram: ig, tiktok: tt, facebook: "", website: "",
-      notes: `${MANUAL} Sugerido pelos dados do nicho.`, why: `Provas: ${s.proofs.join("; ")}.`, followers: null, tiktok_followers: null, media_count: null, synced_at: "", sync_error: "", created_at: new Date().toISOString(),
-    } as Competitor);
-    setGone((g) => [...g, s.key]);
-    toast(ig || tt ? `${s.name} passa a ser acompanhado. As publicações chegam na próxima atualização.` : `${s.name} passa a ser acompanhado. As redes são procuradas na próxima atualização.`);
-  };
-  const ignore = (s: Suggestion) => {
-    const st = stratOf(brand);
-    upsert("brands", { ...brand, strat: { ...st, rivalsRemoved: [...(st.rivalsRemoved ?? []), s.handle] } });
-    setGone((g) => [...g, s.key]);
-  };
-  return (
-    <div className="card pad col" style={{ gap: 12 }}>
-      <div className="section-title"><h2>Sugestões de concorrentes</h2><span className="tiny muted">contas ativas nas hashtags, vídeos e anúncios do nicho que ainda não são acompanhadas</span></div>
-      <div className="cp-sugs">
-        {left.map((s) => (
-          <div key={s.key} className="cp-sug">
-            <span className="row" style={{ gap: 6 }}><PlatformIcon name={s.net} size={13} /><b className="small">{s.net === "Facebook" ? s.name : `@${s.handle}`}</b></span>
-            <ul className="rv-proofs" aria-label="Porque é sugerido">{s.proofs.slice(0, 3).map((p) => <li key={p}>{p}</li>)}</ul>
-            <span className="cp-sug-act">
-              {s.net !== "Facebook" && <a href={s.net === "Instagram" ? `https://www.instagram.com/${s.handle}/` : `https://www.tiktok.com/@${s.handle}`} target="_blank" rel="noreferrer">Ver perfil</a>}
-              <span className="spacer" />
-              <button className="btn sm ghost icon-btn" onClick={() => ignore(s)} aria-label={`Não sugerir ${s.name} outra vez`}><X /></button>
-              <button className="btn sm" onClick={() => track(s)}><Plus /> Acompanhar</button>
-            </span>
-          </div>
-        ))}
       </div>
-    </div>
+      <div className="card pad col" style={{ gap: 14 }}>
+        <div className="section-title"><h2>Recomendações de conteúdo</h2><span className="tiny muted">o que seguir na gestão da página, por ordem de prioridade</span></div>
+        {!plan.recs.length ? <p className="small muted" style={{ margin: 0 }}>Sem diferenças suficientes entre a marca e os concorrentes neste período para recomendar mudanças.</p> : (
+          <ol className="cr-list">
+            {plan.recs.map((r, i) => (
+              <li key={r.action} className="cr-item">
+                <span className="cr-n" aria-hidden>{i + 1}</span>
+                <div className="col" style={{ gap: 6, minWidth: 0 }}>
+                  <b className="cr-action">{r.action}</b>
+                  <p className="small"><span className="muted">Porquê. </span>{r.why}</p>
+                  <p className="small"><span className="muted">Como aplicar. </span>{r.how}</p>
+                  {r.examples.length > 0 && (
+                    <div className="pa-ex">
+                      {r.examples.map((x) => (
+                        <button key={x.post.id} onClick={() => onPost(x.post.id)} aria-label={`Ver a publicação de ${nameOf(x.post.competitor_id)}`}>
+                          <Media url={x.post.media_url} seed={x.post.id} className="pa-thumb" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button className="btn sm cr-save" onClick={() => save(r)} aria-label={`Guardar como ideia: ${r.action}`}><Lightbulb /> Guardar como ideia</button>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </>
   );
 }
