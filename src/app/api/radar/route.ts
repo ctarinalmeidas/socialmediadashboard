@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { withBudget } from "@/lib/apify";
 import { requireTeam } from "@/lib/server";
 import { apiError } from "@/lib/claude-run";
-import { buildRadar, lastRadar, type RadarInput } from "@/lib/radar";
+import { buildRadar, lastRadar, olderRadar, type RadarInput } from "@/lib/radar";
 
 export const maxDuration = 300;
 
@@ -13,7 +13,7 @@ async function handlePOST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as Partial<RadarInput>;
   if (!body.brand?.name) return NextResponse.json({ error: "Falta a marca." }, { status: 400 });
   try {
-    return NextResponse.json(await buildRadar({ brand: body.brand, tags: body.tags ?? [], kwTags: body.kwTags ?? [], keywords: body.keywords ?? [], ads: body.ads ?? [], rising: body.rising ?? [], prev: body.brand.id ? await lastRadar(body.brand.id).catch(() => null) : null }));
+    return NextResponse.json(await buildRadar({ brand: body.brand, tags: body.tags ?? [], kwTags: body.kwTags ?? [], keywords: body.keywords ?? [], ads: body.ads ?? [], rising: body.rising ?? [], prev: body.brand.id ? await lastRadar(body.brand.id).catch(() => null) : null, base: body.brand.id ? await olderRadar(body.brand.id).catch(() => null) : null }));
   } catch (e) {
     const { error, status } = apiError(e);
     return NextResponse.json({ error }, { status });

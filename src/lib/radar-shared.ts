@@ -29,6 +29,12 @@ export interface KwNet {
 /** Um anúncio ativo da Meta Ad Library encontrado por palavra-chave do nicho. */
 export interface AdSample { page: string; body: string; image: string; url: string; started: string }
 
+/** Vídeo de topo de uma hashtag do nicho no TikTok. `music` é o som usado, quando a fonte o indica. */
+export interface KwVideo { url: string; caption: string; author: string; cover: string; views: number | null; likes: number | null; date: string; music?: string }
+
+/** Notícia recente com uma palavra-chave do núcleo (Google Notícias, feed RSS público e gratuito). */
+export interface NewsItem { title: string; url: string; source: string; date: string; k: string; sensitive: boolean }
+
 export interface YtVideo { title: string; channel: string; url: string; thumb: string; views: number | null; date: string }
 
 export interface RadarData {
@@ -36,7 +42,7 @@ export interface RadarData {
   fetched_at: string;
   tiktok: { hashtags: TkHashtag[]; sounds: TkSound[]; creators: TkCreator[];
     /** Vídeos de topo das hashtags das palavras-chave da marca (#enchidos, #fumeiro). */
-    keyword?: { tag: string; videos: { url: string; caption: string; author: string; cover: string; views: number | null; likes: number | null; date: string }[] }[] };
+    keyword?: { tag: string; videos: KwVideo[] }[] };
   google: { now: GoogleNow[] };
   instagram: { tags: IgTag[] };
   /** Palavras-chave da marca em cada rede. */
@@ -50,6 +56,8 @@ export interface RadarData {
   bd_at?: string;
   /** Vídeos em alta no YouTube no país (YouTube Data API, grátis). */
   youtube?: { trending: YtVideo[] };
+  /** Notícias dos últimos 14 dias com as palavras do núcleo. Temas sensíveis ficam marcados e nunca viram oportunidade. */
+  news?: NewsItem[];
   /** Fontes usadas nesta atualização, para mostrar na página. */
   sources?: string[];
 }
@@ -91,10 +99,11 @@ export function radarTagsFor(brand: { name: string; strat?: unknown }, posts: Pi
   const kws = activeKw(brand as never, ["nucleo", "nicho"]);
   const stems = nicheStems(kws);
   const own = asTag(brand.name);
-  const kwTags = [...new Set(kws.map(asTag).filter((t) => t.length >= 4 && t.length <= 28 && !GENERIC_TAGS.has(t) && t !== own && !t.includes(own)))].slice(0, 6);
+  const kwTags = [...new Set(kws.map(asTag).filter((t) => t.length >= 4 && t.length <= 28 && !GENERIC_TAGS.has(t) && t !== own && !t.includes(own)))].slice(0, 10);
   // Das publicações só ficam hashtags do nicho (com uma raiz das palavras-chave), nunca genéricas nem da própria marca.
-  const fromPosts = radarTags(posts, kwTags.length ? [] : fallbackTerms, 12).filter((t) => (stems.length ? isNicheTag(t, stems, brand.name) : !GENERIC_TAGS.has(t)) && t !== own && !t.includes(own));
-  return { tags: [...new Set([...kwTags.slice(0, 4), ...fromPosts])].slice(0, 6), kwTags: kwTags.slice(0, 3) };
+  const fromPosts = radarTags(posts, kwTags.length ? [] : fallbackTerms, 20).filter((t) => (stems.length ? isNicheTag(t, stems, brand.name) : !GENERIC_TAGS.has(t)) && t !== own && !t.includes(own));
+  // Hashtags recolhidas: até 6 das palavras-chave e as do nicho mais usadas nas publicações, 10 no total; 6 para o TikTok.
+  return { tags: [...new Set([...kwTags.slice(0, 6), ...fromPosts])].slice(0, 10), kwTags: kwTags.slice(0, 6) };
 }
 
 /* ---------- Regra do nicho (igual para todas as marcas) ---------- */

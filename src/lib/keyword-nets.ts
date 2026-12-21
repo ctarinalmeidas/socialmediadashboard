@@ -34,8 +34,8 @@ async function pinSuggest(q: string, cc: string): Promise<string[]> {
   } catch { return []; }
 }
 
-export async function keywordNets(keywords: string[], country: string, budgetMs: number, tiktok: { tag: string; videos: { views: number | null; url: string }[] }[] = [], opts: { paid?: boolean; bdAds?: boolean; prev?: KwNet[] } = {}): Promise<{ nets: KwNet[]; errors: string[] }> {
-  const kws = keywords.slice(0, 6);
+export async function keywordNets(keywords: string[], country: string, budgetMs: number, tiktok: { tag: string; videos: { views: number | null; url: string }[] }[] = [], opts: { paid?: boolean; bdAds?: boolean; bdAdsMax?: number; prev?: KwNet[] } = {}): Promise<{ nets: KwNet[]; errors: string[] }> {
+  const kws = keywords.slice(0, 12);
   if (!kws.length) return { nets: [], errors: [] };
   const cc = (country || "PT").toLowerCase();
   const errors: string[] = [];
@@ -44,12 +44,12 @@ export async function keywordNets(keywords: string[], country: string, budgetMs:
   const adsUrl = (k: string) => `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${cc.toUpperCase()}&q=${encodeURIComponent(k)}&search_type=keyword_unordered`;
   const [ig, fb, gl, pin, red, bdFb] = await Promise.all([
     paid ? timed(instagramTagStats(tags).catch((e) => { errors.push(`Instagram (hashtags): ${e instanceof Error ? e.message : "erro"}`); return []; }), budgetMs, []) : Promise.resolve([]),
-    paid ? Promise.all(kws.slice(0, 4).map((k) => timed(metaAds("", `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${cc.toUpperCase()}&q=${encodeURIComponent(k)}&search_type=keyword_unordered`, true, 10), Math.min(budgetMs, 95_000), null))) : Promise.resolve(kws.map(() => null)),
+    paid ? Promise.all(kws.slice(0, 6).map((k) => timed(metaAds("", `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${cc.toUpperCase()}&q=${encodeURIComponent(k)}&search_type=keyword_unordered`, true, 10), Math.min(budgetMs, 95_000), null))) : Promise.resolve(kws.map(() => null)),
     Promise.all(kws.map((k) => timed(googleLongTail(k, cc), 20_000, { searches: [], questions: [] }))),
     Promise.all(kws.map((k) => pinSuggest(k, cc))),
     Promise.all(kws.slice(0, 4).map((k) => timed(redditThreads(k, cc), 35_000, []))),
     // Sem Apify: anúncios ativos por palavra-chave pelo Bright Data (até 10 por palavra, uma vez por semana).
-    opts.bdAds && !paid ? Promise.all(kws.slice(0, 4).map((k) => timed(bdAdsKeyword(k, cc).catch(() => null), Math.min(budgetMs, 110_000), null))) : Promise.resolve(kws.map(() => null)),
+    opts.bdAds && !paid ? Promise.all(kws.slice(0, opts.bdAdsMax ?? 4).map((k) => timed(bdAdsKeyword(k, cc).catch(() => null), Math.min(budgetMs, 110_000), null))) : Promise.resolve(kws.map(() => null)),
   ]);
   if (pin.every((x) => !x.length)) errors.push("Pinterest: sem sugestões nesta recolha.");
   const nets: KwNet[] = kws.map((k, i) => {
