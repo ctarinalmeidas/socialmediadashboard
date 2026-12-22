@@ -195,7 +195,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </main>
       <div className="toasts" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className="toast">{t.text}</div>
+          <div key={t.id} className="toast">{t.text}{t.action && <Link href={t.action.href}>{t.action.label}</Link>}</div>
         ))}
       </div>
     </div>

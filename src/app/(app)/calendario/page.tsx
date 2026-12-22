@@ -12,10 +12,11 @@ import type { Approval, Post } from "@/lib/types";
 import { useRemindClient, useSendForApproval, useTeamDecide } from "@/lib/send-approval";
 import { keyDatesBetween } from "@/lib/key-dates";
 import { IdeaBank } from "@/components/ideas";
+import { isOpen } from "@/lib/idea-bank";
 import { RhythmGaps } from "@/components/rhythm-gaps";
 import { DecisionBox } from "@/components/decision";
 import { ShareButton } from "@/components/share-button";
-import { BellRing, MessageCircle, Send, Sparkles, Wand2 } from "lucide-react";
+import { BellRing, Lightbulb, MessageCircle, Send, Sparkles, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { INTENT_LABEL } from "@/lib/content-mix";
 import { StrategyAdvice } from "@/components/estrategia/advice";
@@ -113,6 +114,7 @@ export default function CalendarPage() {
         {brandId !== "all" && waiting.length > 0 && (
           <button className="btn sm" onClick={() => remind(waiting)}><BellRing /> Lembrar cliente · {waiting.length}</button>
         )}
+        {brand && <a className="btn sm" href="#ideias"><Lightbulb /> Ideias por usar · {db.ideas.filter((i) => i.brand_id === brand.id && isOpen(i)).length}</a>}
         <label className="row small muted" style={{ cursor: "pointer", gap: 6 }}>
           <input type="checkbox" checked={showDates} onChange={(e) => setShowDates(e.target.checked)} /> Datas-chave
         </label>
@@ -176,7 +178,7 @@ export default function CalendarPage() {
 
       {brand && <StrategyAdvice brand={brand} sources={["Calendário", "Concorrentes", "Público"]} title="Conselhos da estratégia para o calendário" />}
       {brandId !== "all" && <RhythmGaps brandId={brandId} />}
-      {brandId !== "all" && <IdeaBank brandId={brandId} />}
+      {brand && <IdeaBank brand={brand} />}
 
       {undated.length > 0 && (
         <div className="card pad">

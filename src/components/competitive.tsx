@@ -4,10 +4,10 @@
  * Contas em `src/lib/competitive.ts`. Só dados recolhidos; sem dados, lugares reservados.
  */
 import { useState } from "react";
-import { ChevronRight, Lightbulb } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { fmt } from "@/lib/metrics";
-import { uid } from "@/lib/format";
-import { useStore } from "@/lib/store";
+import type { IdeaDraft } from "@/lib/idea-bank";
+import { SaveIdea } from "./save-idea";
 import { setMedians, type ContentPlan, type ContentRec, type SetRow, type TagPlan, type TagRec } from "@/lib/competitive";
 import { firstLine as capLine, type PostTags } from "@/lib/content-shared";
 import type { RivalIdea } from "@/lib/rival-ideas-shared";
@@ -59,11 +59,7 @@ export function CompetitiveSummary({ rows, brand }: { rows: SetRow[]; brand: Bra
  * com o estado atual da página da marca, e as recomendações a seguir na gestão da página. Só números calculados.
  */
 export function ContentRecommendations({ plan, brand, onPost, nameOf }: { plan: ContentPlan; brand: Brand; onPost: (id: string) => void; nameOf: (id: string) => string }) {
-  const { upsert, toast } = useStore();
-  const save = (r: ContentRec) => {
-    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title: r.idea?.title ?? r.action, source: "Concorrência", pillar: r.idea?.pillar ?? "", format: r.idea?.format ?? "", link: r.examples[0]?.post.url ?? "", notes: `${r.why} Como aplicar: ${r.how}`, used: false, created_at: new Date().toISOString() });
-    toast("Guardada no banco de ideias do calendário.");
-  };
+  const draft = (r: ContentRec): IdeaDraft => ({ title: r.idea?.title ?? r.action, page: "Concorrentes", section: "Recomendações", href: "/concorrentes?separador=oportunidades", why: `${r.why} Como aplicar: ${r.how}`, url: r.examples[0]?.post.url, pillar: r.idea?.pillar, format: r.idea?.format });
   if (!plan.now && !plan.recs.length) return <div className="card pad"><Placeholder kind="text" note="Aparece quando houver publicações recolhidas da marca e dos concorrentes" /></div>;
   return (
     <>
@@ -85,7 +81,7 @@ export function ContentRecommendations({ plan, brand, onPost, nameOf }: { plan: 
                 <div className="cr-body">
                   <div className="cr-head">
                     <b className="cr-action">{r.action}</b>
-                    <button className="cr-save" onClick={() => save(r)} aria-label={`Guardar como ideia: ${r.action}`} title="Guardar como ideia"><Lightbulb /></button>
+                    <SaveIdea brand={brand} draft={draft(r)} />
                   </div>
                   <p className="cr-why">{r.why}</p>
                   <details className="cr-more">
@@ -119,12 +115,10 @@ export function ContentRecommendations({ plan, brand, onPost, nameOf }: { plan: 
  */
 export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, selfTag, ideas = {}, busy = false }: { plan: TagPlan; brand: Brand; onPost: (id: string) => void; nameOf: (id: string) => string; rivalTag: (id: string) => PostTags | undefined; selfTag: (id: string) => PostTags | undefined; ideas?: Record<string, RivalIdea>; busy?: boolean }) {
   const [open, setOpen] = useState<number | null>(null);
-  const { upsert, toast } = useStore();
-  const save = (r: TagRec, idea?: RivalIdea) => {
-    const notes = idea ? [`Abertura: ${idea.hook}`, `Imagem: ${idea.visual}`, `Estrutura: ${idea.structure.join(" / ")}`, `Porquê: ${r.why}`].join("\n") : `${r.why} ${r.how}`;
-    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title: idea?.title ?? r.action, source: "Concorrência", pillar: idea?.theme ?? (r.dim === "subject" ? r.value : ""), format: "", link: r.examples[0]?.post.url ?? "", notes, used: false, created_at: new Date().toISOString() });
-    toast("Guardada no banco de ideias do calendário.");
-  };
+  const draft = (r: TagRec, idea?: RivalIdea): IdeaDraft => ({
+    title: idea?.title ?? r.action, page: "Concorrentes", section: "Recomendações", href: "/concorrentes?separador=oportunidades", url: r.examples[0]?.post.url, pillar: idea?.theme ?? (r.dim === "subject" ? r.value : ""),
+    why: idea ? [`Tema: ${idea.theme}`, `Abertura: ${idea.hook}`, `Imagem: ${idea.visual}`, `Estrutura: ${idea.structure.join(" / ")}`, `Porquê: ${r.why}`].join("\n") : `${r.why} ${r.how}`,
+  });
   const ex = (x: Scored, own: boolean) => {
     const t = (own ? selfTag : rivalTag)(x.post.id);
     return (
@@ -167,6 +161,7 @@ export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, self
                     <span className="cr-goal">{r.action}</span>
                     <ChevronRight className="cr-chev" aria-hidden />
                   </button>
+                  {r.kind !== "reduzir" && <SaveIdea brand={brand} draft={draft(r, idea)} />}
                   {isOpen && (
                     <div id={id} className="cr-detail">
                       {idea && (
@@ -186,7 +181,6 @@ export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, self
                           <div className="cr-exs">{ex(real, real.post.competitor_id === `self-${brand.id}`)}</div>
                         </div>
                       )}
-                      {r.kind !== "reduzir" && <button className="btn sm" onClick={() => save(r, idea)}><Lightbulb /> Guardar como ideia</button>}
                     </div>
                   )}
                 </li>

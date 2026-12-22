@@ -21,6 +21,7 @@ import { keyDatesBetween } from "./key-dates";
 import { addDays, parseDate, toISODate } from "./format";
 import { isRival } from "./handles";
 import { PLATFORMS } from "./constants";
+import { isOpen, originsOf } from "./idea-bank";
 
 export type FactSource = "Estratégia" | "Auditoria" | "Analítica" | "Concorrentes" | "Tendências" | "Público" | "Datas" | "Ideias";
 /** Fontes que provam que uma proposta não é genérica (a estratégia sozinha não chega). */
@@ -40,6 +41,8 @@ export interface Fact {
   /** Pilar ou formato a que o facto diz respeito, para a interface agrupar. */
   pillar?: string;
   format?: string;
+  /** Ideia do banco: se a proposta entrar no calendário, a ideia fica usada. */
+  idea?: string;
 }
 
 export interface Slot {
@@ -246,8 +249,8 @@ export function planFacts(brand: Brand, db: PlanDb, from: string, to: string, to
 
   /* Datas-chave do período e ideias por usar */
   for (const k of keyDatesBetween(from, to)) add({ source: "Datas", label: k.name, text: `Data-chave em Portugal: ${k.name}, ${k.date} (${k.kind}).` });
-  for (const i of db.ideas.filter((x) => x.brand_id === brand.id && !x.used).slice(0, 12))
-    add({ source: "Ideias", label: clip(i.title, 50), text: `Ideia guardada no banco (${i.source || "equipa"}${i.pillar ? `, pilar ${i.pillar}` : ""}${i.format ? `, ${i.format}` : ""}): ${clip(i.title, 120)}${i.notes ? `. ${clip(i.notes, 140)}` : ""}`, pillar: i.pillar || undefined });
+  for (const i of db.ideas.filter((x) => x.brand_id === brand.id && isOpen(x)).sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, 12))
+    add({ source: "Ideias", label: clip(i.title, 50), text: `Ideia guardada no banco (${originsOf(i).map((o) => o.page).join(" e ")}${i.pillar ? `, pilar ${i.pillar}` : ""}${i.format ? `, ${i.format}` : ""}): ${clip(i.title, 120)}${i.notes ? `. ${clip(i.notes, 140)}` : ""}`, pillar: i.pillar || undefined, idea: i.id });
 
   return out;
 }

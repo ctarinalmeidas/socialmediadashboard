@@ -10,6 +10,8 @@ import { scorePosts } from "@/lib/outliers";
 import { accountStats, rivalAverage, stratOf, themePoints, QUADRANT, type ThemePoint } from "@/lib/strategy";
 import type { Hook, Stance, StratTheme, WhyItWorked } from "@/lib/types";
 import { ToolStatus } from "../tool-ui";
+import { SaveIdea } from "../save-idea";
+import type { IdeaDraft } from "@/lib/idea-bank";
 import { NeedData, VsBar, pc, n1, x1, saveStrat, verdict, type StepProps } from "./shared";
 
 const clip = (s: string, n: number) => (s || "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -185,7 +187,7 @@ function ThemeExamples({ ids }: { ids: string[] }) {
 /* ---------------- Fora do normal: porque funcionou ---------------- */
 
 function Outliers({ brand, save }: StepProps) {
-  const { db, upsert, toast } = useStore();
+  const { db, toast } = useStore();
   const t = useTool<{ items: (WhyItWorked & { id: string })[] }>("porque");
   const st = stratOf(brand);
   const why = st.why ?? {};
@@ -223,10 +225,13 @@ function Outliers({ brand, save }: StepProps) {
     saveStrat(brand, save, { hooks: [h, ...hooks] });
     toast("Gancho guardado. Aparece no assistente de copy.");
   };
-  const useAsBase = async (s: (typeof list)[number], w?: WhyItWorked) => {
+  const ideaOf = (s: (typeof list)[number], w?: WhyItWorked): IdeaDraft => {
     const c = acc.get(s.post.competitor_id);
-    await upsert("ideas", { id: uid("id"), brand_id: brand.id, title: w?.replicate ? clip(w.replicate, 90) : `Versão própria de ${c?.name ?? "publicação"}`, source: c?.kind === "marca" ? "Equipa" : "Concorrência", pillar: "", format: /video|reel|clip/i.test(s.post.media_type) ? "Reel" : s.post.media_type === "Sidecar" ? "Carrossel" : "Post", link: s.post.url, notes: w ? `Padrão: ${w.pattern}. Gancho original: "${w.hook}"` : clip(s.post.caption, 300), used: false, created_at: new Date().toISOString(), signal: "", stage: "ideia" });
-    toast("Ideia criada no banco de ideias do calendário.");
+    return {
+      title: w?.replicate ? clip(w.replicate, 90) : `Versão própria: ${clip(s.post.caption, 70) || c?.name || "publicação"}`, page: "Estratégia", section: "Publicações muito acima do normal", href: "/estrategia?passo=auditoria",
+      why: `${c?.name ?? "Publicação"}: ${x1(s.ratio)} a mediana da conta. ${w ? `Padrão: ${w.pattern}. Gancho original: "${w.hook}"` : clip(s.post.caption, 300)}`,
+      url: s.post.url, format: /video|reel|clip/i.test(s.post.media_type) ? "Reel" : s.post.media_type === "Sidecar" ? "Carrossel" : "Post",
+    };
   };
 
   return (
@@ -257,9 +262,10 @@ function Outliers({ brand, save }: StepProps) {
                   </>
                 )}
                 <div className="row wrap" style={{ gap: 6, marginTop: "auto" }}>
-                  <button className="btn primary sm" onClick={() => useAsBase(s, w)}>Usar como base</button>
                   {w && <button className="btn sm" onClick={() => keepHook(s.post.id, w, c?.name ?? "")} disabled={saved}><Bookmark /> {saved ? "Guardado" : "Guardar gancho"}</button>}
                   {s.post.url && <a className="btn ghost sm icon-btn" href={s.post.url} target="_blank" rel="noreferrer" aria-label="Abrir a publicação"><ExternalLink /></a>}
+                  <span className="spacer" />
+                  <SaveIdea brand={brand} draft={ideaOf(s, w)} />
                 </div>
               </article>
             );

@@ -4,11 +4,12 @@ import { keywordsOf } from "@/lib/keywords-shared";
 import { refreshKeywords } from "@/lib/use-keywords";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Bookmark, BookmarkCheck, Lightbulb, Plus, Trash2 } from "lucide-react";
+import { ArrowUpRight, Plus, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
 import { findAndTrackRivals, RIVALS_EVERY, RIVALS_RULE, RIVALS_TARGET } from "@/lib/rivals-client";
 import { ConfirmButton, Media } from "./ui";
+import { SaveIdea } from "./save-idea";
 import { FormatIcon, PlatformIcon } from "./platform-icon";
 import { addDays, parseDate, today, uid, weekStart, weekday } from "@/lib/format";
 import { coverOf } from "@/lib/posts";
@@ -204,6 +205,7 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
                       {!r.rec && <span> · A recomendação aparece na próxima leitura da manhã.</span>}
                     </span>
                   </div>
+                  {r.rec && <SaveIdea brand={brand} draft={{ title: r.rec, page: "Visão geral", section: "Diagnóstico de desempenho", href: "/analitica", why: [r.seen, hook && `Publicação de referência: “${hook}”, ${fmt(r.n)} interações.`].filter(Boolean).join(" "), url: r.url }} />}
                 </li>
               );
             })}
@@ -218,7 +220,7 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
 /* ---------------- Benchmark da concorrência: publicações mais populares de outras marcas nos últimos dias, com análise e adaptação ---------------- */
 
 export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight }) {
-  const { db, upsert, toast } = useStore();
+  const { db, upsert } = useStore();
   const router = useRouter();
   const heat = useMemo(() => sectorHeat(db.competitors, db.competitor_posts, brand.id), [db.competitors, db.competitor_posts, brand.id]);
   const nameOf = (id: string) => db.competitors.find((c) => c.id === id)?.name ?? "";
@@ -256,10 +258,6 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
     return `Há ${s.recent} publicações recentes de outras marcas, ainda sem números de interações recolhidos.`;
   }, [empty, db.competitors, db.competitor_posts, brand.id, finding]);
   const brandData = useMemo(() => diagnosis(brand, db, today()), [brand, db]);
-  const save = (title: string, notes: string, format: string, pillar: string, link: string) => {
-    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title, source: "Concorrência", pillar, format, link, notes, used: false, created_at: new Date().toISOString() });
-    toast("Guardada no banco de ideias do calendário.");
-  };
   return (
     <section className="ov-panel" aria-labelledby="ov-hot">
       <div className="ov-h"><h2 id="ov-hot">Benchmark da concorrência</h2><span className="ov-meta">{empty ? "Outras marcas" : `as publicações com mais interações de outras marcas, últimos ${heat.days} dias`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Ver todas as publicações nos Concorrentes</Link></div>
@@ -293,7 +291,6 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
               const idea = r ? r.adapt.split(/(?<=[.:])\s+/)[0].replace(/^(um|uma)?\s*(carrossel|reel|story|stories|imagem única|imagem|fotografia|publicação|vídeo)\s*(de|com|sobre|a mostrar|:)?\s*/i, "").replace(/[.:]$/, "") : "";
               const full = idea.charAt(0).toUpperCase() + idea.slice(1);
               const title = full.length > 150 ? `${full.slice(0, 148).replace(/\s+\S*$/, "")}…` : full;
-              const saved = !!r && db.ideas.some((x) => x.brand_id === brand.id && x.title === title);
               return (
                 <article key={o.post.id} className="ov-bm-i">
                   <div className="ov-bm-src">
@@ -320,9 +317,7 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
                         <span className="ov-bm-chip"><FormatIcon format={r!.format === "Story" ? "Stories" : r!.format} />{r!.format}</span>
                         {r!.pillar && <span className="ov-bm-chip"><i className="ov-bm-dot" />{r!.pillar}</span>}
                         <span className="spacer" />
-                        <button className="ov-bm-save" disabled={saved} aria-label={saved ? "Ideia guardada" : "Guardar ideia"} onClick={() => save(title, `${r!.adapt} · Referência: ${rival}, ${fmt(total)} interações${o.ratio > 0 ? `, ${times(o.ratio)} o habitual` : ""} · ${ev.map((e) => e.text).join("; ")}`, r!.format, r!.pillar, o.post.url)}>
-                          {saved ? <BookmarkCheck aria-hidden="true" /> : <Bookmark aria-hidden="true" />}{saved ? "Guardada" : "Guardar ideia"}
-                        </button>
+                        <SaveIdea brand={brand} draft={{ title, page: "Visão geral", section: "Benchmark da concorrência", href: `/concorrentes?conta=${encodeURIComponent(o.post.competitor_id)}&publicacao=${encodeURIComponent(o.post.id)}`, why: `${r!.adapt} Referência: ${rival}, ${fmt(total)} interações${o.ratio > 0 ? `, ${times(o.ratio)} o habitual` : ""}. ${ev.map((e) => e.text).join("; ")}`, url: o.post.url, format: r!.format, pillar: r!.pillar }} />
                       </div>
                     </div>
                   ) : (
@@ -359,7 +354,7 @@ function sectorLine(f: { name: string; ratio: number; n: number }[]) {
 /* ---------------- Publicações recomendadas ---------------- */
 
 export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insight; busy: boolean }) {
-  const { db, upsert, toast } = useStore();
+  const { upsert } = useStore();
   const router = useRouter();
   const recs: PostRec[] = latest?.data.posts ?? [];
   const notes = (r: PostRec) => [`Primeira linha: “${r.hook}”`, r.concept, r.why, r.measure ? `Medir: ${r.measure}` : "", ...(r.evidence ?? []).map((e) => `${e.source}: ${e.label}`)].filter(Boolean).join("\n");
@@ -367,10 +362,6 @@ export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insi
     const p = { ...emptyPost(uid("p_"), brand.id, ""), title: r.title, concept: notes(r), status: "Ideia" as const, format: r.format, platforms: [r.platform], pillar: r.pillar, kpi: r.measure, caption: r.hook };
     upsert("posts", p);
     router.push(`/publicacao/${p.id}`);
-  };
-  const save = (r: PostRec) => {
-    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title: r.title, source: "Publicações recomendadas", pillar: r.pillar, format: r.format, link: "", notes: notes(r), used: false, created_at: new Date().toISOString() });
-    toast("Guardada no banco de ideias do calendário.");
   };
   return (
     <section className="ov-panel" aria-labelledby="ov-ideas">
@@ -382,7 +373,6 @@ export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insi
       )}
       <div className="ov-pr-list">
         {recs.map((r, i) => {
-          const saved = db.ideas.some((x) => x.brand_id === brand.id && x.title === r.title);
           return (
             <article key={i} className="ov-pr">
               <div className="ov-pr-top">
@@ -392,7 +382,7 @@ export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insi
                   {r.pillar && <><span aria-hidden>·</span> {r.pillar}</>}
                 </span>
                 <span className="ov-idea-a">
-                  {!saved && <button className="ov-icon" onClick={() => save(r)} aria-label={`Guardar no banco de ideias: ${r.title}`} title="Guardar no banco de ideias"><Lightbulb size={14} /></button>}
+                  <SaveIdea brand={brand} draft={{ title: r.title, page: "Visão geral", section: "Publicações recomendadas", href: "/", why: notes(r), format: r.format, pillar: r.pillar }} />
                   <button className="ov-icon" onClick={() => toPost(r)} aria-label={`Criar publicação: ${r.title}`} title="Criar publicação"><Plus size={14} /></button>
                 </span>
               </div>
