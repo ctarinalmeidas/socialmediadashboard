@@ -1,8 +1,10 @@
 import "server-only";
 /**
  * Recolha dos blogs do setor (regras em `blogs-shared.ts`). Só fontes gratuitas:
- * 1. Descoberta, de 7 em 7 dias: pesquisas com as palavras-chave da marca pela cadeia de `web-search.ts` (cache de 7 dias).
- * 2. Artigos novos, todos os dias: feed RSS de cada blog que o tenha; nos sites WordPress, também a pesquisa do próprio feed.
+ * Igual para todas as marcas: parte só das palavras-chave da marca. Não há recolha diária (pedido da Cat a 22/12): corre na
+ * primeira abertura da página e quando a equipa carrega em "Atualizar artigos".
+ * 1. Descoberta: pesquisas com as palavras-chave pela cadeia de `web-search.ts` (cache de 7 dias), com ângulos diferentes a cada atualização.
+ * 2. Artigos novos: feed RSS de cada blog que o tenha; nos sites WordPress, também a pesquisa do próprio feed.
  * 3. Leitura e adaptação: o modelo lê o texto do artigo e propõe uma publicação para a marca; só fica o que passa `checkAdaptation`.
  * Do artigo guardam-se o título, a ligação e as frases que sustentam a proposta, nunca o texto completo.
  */
@@ -17,7 +19,7 @@ import { isSensitive } from "./trend-signals";
 import { isBlockPage, readPage } from "./web-reach";
 import { searchMany } from "./web-search";
 import { SHELF } from "./rival-market";
-import { ARTICLE_TYPES, BLOGS_ID, BLOG_FORMATS, articleKey, blogPrefs, checkAdaptation, domainOf, pendingArticles, type Adaptation, type ArticleType, type BlogArticle, type BlogSource, type BlogsData } from "./blogs-shared";
+import { ARTICLE_TYPES, BLOGS_ID, BLOG_FORMATS, articleKey, blogPrefs, checkAdaptation, domainOf, pendingArticles, type Adaptation, type ArticleType, type BlogArticle, type BlogSource, type BlogsData, type BlogsUpdate } from "./blogs-shared";
 import type { Brand, Competitor } from "./types";
 
 const DAY = 86_400_000;
@@ -86,8 +88,13 @@ async function feedItems(s: BlogSource, words: string[]): Promise<(FeedItem & { 
 
 /* ---------- Descoberta ---------- */
 
-const ANGLES = [(k: string) => `${k} blog como escolher`, (k: string) => `${k} história tradição artigo`, (k: string) => `${k} receitas ideias blog`, (k: string) => `${k} guia dicas`];
-export const blogQueries = (words: string[]) => words.slice(0, 10).map((k, i) => ({ k, q: ANGLES[i % ANGLES.length](k) }));
+const ANGLES = ["blog como escolher", "história origem artigo", "ideias inspiração blog", "guia dicas"];
+const FOOD = /receita|culin[aá]ri|gastronom|cozinha|aliment|restaura[cç][aã]o|restaurante|pastelaria|padaria|charcutaria|bebida|vinho/i;
+/** Uma pesquisa por palavra; `round` roda os ângulos, para cada atualização procurar artigos diferentes. Só marcas de alimentação pesquisam receitas. */
+export const blogQueries = (words: string[], round = 0, food = false) => {
+  const angles = food ? ANGLES.map((a) => a.replace("ideias inspiração", "receitas ideias")) : ANGLES;
+  return words.slice(0, 10).map((k, i) => ({ k, q: `${k} ${angles[(i + round) % angles.length]}` }));
+};
 
 /** Endereço com ar de artigo: um caminho com várias palavras, fora de lojas e páginas de listagem. */
 export function looksArticle(url: string): boolean {
@@ -101,7 +108,7 @@ export function looksArticle(url: string): boolean {
 
 const idOf = (url: string) => createHash("sha1").update(articleKey(url)).digest("hex").slice(0, 14);
 
-async function collect(b: Brand, prev: BlogsData | null, rivals: Set<string>): Promise<BlogsData> {
+async function collect(b: Brand, prev: BlogsData | null, rivals: Set<string>, search: boolean): Promise<BlogsData> {
   const core = activeKw(b, ["nucleo"]), niche = activeKw(b, ["nicho"]);
   const words = [...new Set([...spreadKw(core, 7, 2), ...spreadKw(niche, 3, 1)])];
   const stems = nicheStems([...core, ...niche]);
@@ -126,11 +133,12 @@ async function collect(b: Brand, prev: BlogsData | null, rivals: Set<string>): P
   const wordIn = (t: string) => [...core, ...niche].find((k) => countIn(k, norm(t)) > 0) ?? "";
 
   let searched_at = prev?.searched_at ?? "";
-  const kwAt = b.strat?.keywords?.at ?? "";
-  if (words.length && (!searched_at || Date.now() - new Date(searched_at).getTime() > 7 * DAY || kwAt > searched_at)) {
-    const qs = blogQueries(words);
+  let round = prev?.round ?? 0;
+  if (words.length && (search || !searched_at)) {
+    const food = FOOD.test([b.sector, b.positioning, ...activeKw(b, ["nucleo", "nicho", "contexto"])].join(" "));
+    const qs = blogQueries(words, round, food);
     const res = await searchMany(qs.map((x) => x.q), b.country || "PT");
-    if (res.length) searched_at = at;
+    if (res.length) { searched_at = at; round = (round + 1) % ANGLES.length; }
     for (const r of res) {
       const k = qs.find((x) => x.q.toLowerCase() === r.query.toLowerCase())?.k ?? "";
       for (const o of r.organic.slice(0, 10)) {
@@ -166,7 +174,7 @@ async function collect(b: Brand, prev: BlogsData | null, rivals: Set<string>): P
   const queue = [...old.filter((a) => !a.adapt), ...fresh];
   const turn = new Map<string, number>();
   const order = queue.map((a) => { const n = turn.get(a.domain) ?? 0; turn.set(a.domain, n + 1); return { a, n }; }).sort((x, y) => x.n - y.n).map((x) => x.a);
-  return { at, searched_at, sources: [...sources.values()], articles: [...ready.slice(0, MAX_ARTICLES), ...order.slice(0, MAX_PENDING)], seen: [...seen].slice(-600) };
+  return { at, searched_at, round, sources: [...sources.values()], articles: [...ready.slice(0, MAX_ARTICLES), ...order.slice(0, MAX_PENDING)], seen: [...seen].slice(-600) };
 }
 
 /* ---------- Leitura e adaptação ---------- */
@@ -211,7 +219,7 @@ function prompt(b: Brand, reads: Read[]): string {
     `- visual: o que se vê, em concreto, numa frase.`,
     `- structure: 3 a 5 partes por ordem, curtas, cada uma com a informação concreta que leva, sem escrever "Slide 1" nem numerar.`,
     `- Usa só informação que está no artigo. Não inventes números, factos, preços, prémios nem promoções, e nunca atribuas à marca o que o artigo diz de outros produtores. Escreve por palavras próprias.`,
-    `- confirm: 1 ou 2 coisas que só a marca sabe e que tem de confirmar para publicar (ex.: que produtos entram, tempo de cura).`,
+    `- confirm: 1 ou 2 coisas que só a marca sabe e que tem de confirmar para publicar (ex.: que produtos ou serviços entram, como a marca faz).`,
     `- quotes: 1 a 3 frases copiadas tal e qual do artigo (na língua original, até 25 palavras) que sustentam a proposta.`,
     ``,
     ...reads.map((r) => `### Artigo ${r.a.id}\nTítulo: ${r.a.title}\nTexto: ${r.text}`),
@@ -220,8 +228,8 @@ function prompt(b: Brand, reads: Read[]): string {
 
 type Item = Adaptation & { id: string; fit: boolean; type: ArticleType; lang: string };
 
-/** Lê e adapta os próximos artigos. Altera `d`. */
-async function adaptNext(b: Brand, d: BlogsData): Promise<void> {
+/** Lê e adapta os próximos artigos. Altera `d` e devolve quantos ficaram prontos. */
+async function adaptNext(b: Brand, d: BlogsData): Promise<number> {
   const next = pendingArticles(d, blogPrefs(b)).slice(0, BATCH);
   const reads = await Promise.all(next.map((a) => readArticle(a)));
   const ok = reads.filter((r): r is Read => !!r);
@@ -243,13 +251,14 @@ async function adaptNext(b: Brand, d: BlogsData): Promise<void> {
   const back = [...done.values()].filter((a): a is BlogArticle => !!a);
   d.articles = [...back.filter((a) => a.adapt), ...kept, ...back.filter((a) => !a.adapt)];
   d.seen = [...d.seen, ...[...done].filter(([, a]) => !a).map(([id]) => id)].slice(-600);
+  return back.filter((a) => a.adapt).length;
 }
 
 /**
- * Atualiza os blogs de uma marca: recolha (com mais de 20 horas, ou `force` quando a equipa acrescenta um blog)
- * e leitura dos artigos por adaptar, no máximo `max` lotes e até ao limite de tempo do pedido. Guarda a cada lote.
+ * Blogs de uma marca: recolha (a primeira, ou a pedido: `update` "tudo" procura blogs e artigos novos, "fontes" lê só os
+ * blogs já conhecidos, usado quando a equipa acrescenta um) e leitura dos artigos por adaptar, no máximo `max` lotes e até ao limite de tempo do pedido. Guarda a cada lote.
  */
-export async function buildBlogs(brandId: string, opts: { force?: boolean; max?: number } = {}): Promise<{ ready: number; pending: number }> {
+export async function buildBlogs(brandId: string, opts: { update?: BlogsUpdate; max?: number } = {}): Promise<{ added: number; pending: number }> {
   const sb = admin();
   const id = BLOGS_ID(brandId);
   const [{ data: brand }, { data: row }, { data: comps }] = await Promise.all([
@@ -259,13 +268,14 @@ export async function buildBlogs(brandId: string, opts: { force?: boolean; max?:
   ]);
   if (!brand) throw new Error("Marca não encontrada.");
   const b = brand as Brand;
-  if (!activeKw(b, ["nucleo", "nicho"]).length) return { ready: 0, pending: 0 };
+  if (!activeKw(b, ["nucleo", "nicho"]).length) return { added: 0, pending: 0 };
   let d = (row?.data ?? null) as BlogsData | null;
   const save = async () => { const { error } = await sb.from("insights").upsert({ id, brand_id: brandId, kind: "blogs", data: d, sources: [], created_at: d!.at }); if (error) throw new Error(error.message); };
-  if (!d || opts.force || Date.now() - new Date(d.at).getTime() > 20 * 3_600_000 || (b.strat?.keywords?.at ?? "") > d.at) {
-    d = await collect(b, d, new Set(((comps ?? []) as Pick<Competitor, "website">[]).map((c) => domainOf(c.website ?? "")).filter(Boolean)));
+  if (!d || opts.update) {
+    d = await collect(b, d, new Set(((comps ?? []) as Pick<Competitor, "website">[]).map((c) => domainOf(c.website ?? "")).filter(Boolean)), opts.update === "tudo");
     await save();
   }
-  for (let i = 0; i < (opts.max ?? 3) && secondsLeft() > 100 && pendingArticles(d, blogPrefs(b)).length; i++) { await adaptNext(b, d); await save(); }
-  return { ready: d.articles.filter((a) => a.adapt).length, pending: pendingArticles(d, blogPrefs(b)).length };
+  let added = 0;
+  for (let i = 0; i < (opts.max ?? 3) && secondsLeft() > 100 && pendingArticles(d, blogPrefs(b)).length; i++) { added += await adaptNext(b, d); await save(); }
+  return { added, pending: pendingArticles(d, blogPrefs(b)).length };
 }
