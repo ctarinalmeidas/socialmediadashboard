@@ -261,6 +261,8 @@ export interface BrainstormAsk {
   avoid: string[];
   liked: string[];
   dropped: string[];
+  /** Quantas ideias faltam em cada secção: need[k] = ideias que combinam exatamente k + 1 pontos. */
+  need: number[];
 }
 
 /** Hashtags que a proposta pode usar: as da marca pelo desempenho, as do nicho e as que resultam nos concorrentes. */
@@ -281,12 +283,17 @@ export function tagPool(brand: Brand, db: PlanDb, today: string): BsTag[] {
   return [...out.values()];
 }
 
-export function buildAsk(brand: Brand, db: PlanDb, points: Point[], data: BrainstormData, today: string): BrainstormAsk {
+/** Cada secção (um insight, dois, três…) tem sempre pelo menos estas ideias (pedido da Cat, 22/12). */
+export const PER_SECTION = 4;
+/** O que falta a cada secção com as ideias que já se mostram. */
+export const missing = (shown: BsIdea[], n: number): number[] => Array.from({ length: n }, (_, k) => Math.max(0, PER_SECTION - shown.filter((i) => i.points.length === k + 1).length));
+
+export function buildAsk(brand: Brand, db: PlanDb, points: Point[], data: BrainstormData, today: string, need: number[] = missing([], points.length)): BrainstormAsk {
   const facts = planFacts(brand, db, today, addDays(today, 30), today).filter((f) => f.source !== "Datas" && f.source !== "Ideias");
   const recent = db.posts.filter((p) => p.brand_id === brand.id && (p.date === "" || p.date >= addDays(today, -60))).map((p) => p.title);
   const bank = db.ideas.filter((i) => i.brand_id === brand.id && !points.some((p) => p.idea === i.id)).map((i) => i.title);
   return {
-    brand, facts, points: points.map((p, i) => ({ ...p, key: `P${i + 1}` })), profile: copyProfile(brand, db.posts, db.competitor_posts, today), tags: tagPool(brand, db, today),
+    brand, facts, need, points: points.map((p, i) => ({ ...p, key: `P${i + 1}` })), profile: copyProfile(brand, db.posts, db.competitor_posts, today), tags: tagPool(brand, db, today),
     avoid: [...new Set([...data.ideas.map((i) => i.title), ...recent, ...bank, ...data.past].filter(Boolean))].slice(0, 90),
     liked: data.ideas.filter((i) => i.state === "guardada" || i.state === "usada").slice(0, 8).map((i) => `${i.title} (${i.format})`),
     dropped: data.ideas.filter((i) => i.state === "dispensada").slice(0, 10).map((i) => `${i.title} (${i.format})`),
@@ -295,7 +302,9 @@ export function buildAsk(brand: Brand, db: PlanDb, points: Point[], data: Brains
 
 const S = { type: "string" }, L = { type: "array", items: S };
 const obj = (properties: Record<string, unknown>) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
-export const OPTIONS_N = 14, IDEAS_N = 8;
+/** As secções a preencher: quantos pontos combinam e quantas ideias faltam. */
+export const sectionsOf = (a: BrainstormAsk) => (a.need ?? missing([], a.points.length)).slice(0, a.points.length).map((want, k) => ({ size: k + 1, want: Math.min(want, PER_SECTION) })).filter((s) => s.want > 0);
+const sizeText = (size: number, n: number) => (size === n ? (n === 1 ? "o ponto escolhido" : `os ${n} pontos ao mesmo tempo`) : size === 1 ? "um só ponto" : `exatamente ${size} pontos`);
 
 export const optionsSchema = obj({ options: { type: "array", items: obj({ title: S, insights: L, facts: L, question: S, learns: S, how: S, format: S }) } });
 export interface Option { title: string; insights: string[]; facts: string[]; question: string; learns: string; how: string; format: string }
@@ -311,11 +320,11 @@ const dataText = (a: BrainstormAsk, context: string) =>
 
 /** Passo 1: muitas opções curtas, para escolher depois. */
 export function optionsPrompt(a: BrainstormAsk, context: string): string {
-  const n = a.points.length;
+  const n = a.points.length, plan = sectionsOf(a).map((s) => ({ ...s, ask: s.want + 2 }));
   return (
-    `És a social media manager sénior da marca ${a.brand.name}. Faz um brainstorm de ${OPTIONS_N} ideias de publicação a partir dos pontos escolhidos.\n\n${IDEA_METHOD}\n\n${dataText(a, context)}\n\n` +
+    `És a social media manager sénior da marca ${a.brand.name}. Faz um brainstorm de ${plan.reduce((t, s) => t + s.ask, 0)} ideias de publicação a partir dos pontos escolhidos.\n\n${IDEA_METHOD}\n\n${dataText(a, context)}\n\n` +
     "REGRAS\n" +
-    `- ${n > 1 ? `Combina os pontos: pelo menos ${Math.min(5, OPTIONS_N - 6)} ideias usam os ${n} pontos ao mesmo tempo${n > 2 ? ", outras tantas usam dois" : ", as restantes usam um"}. Combinar é o produto ou tema de um ponto, dito com o mecanismo de outro, no formato ou áudio de outro.` : "Todas partem do ponto escolhido, com abordagens diferentes entre si."} insights = as chaves P usadas a sério na ideia.\n` +
+    `- ${n > 1 ? `Quantas ideias e quantos pontos cada uma usa: ${plan.map((s) => `${s.ask} usam ${sizeText(s.size, n)}`).join("; ")}. Varia os pontos escolhidos de ideia para ideia. Combinar é o produto ou tema de um ponto, dito com o mecanismo de outro, no formato ou áudio de outro.` : "Todas partem do ponto escolhido, com abordagens diferentes entre si."} insights = as chaves P usadas a sério na ideia.\n` +
     "- Cada ideia é sobre um produto, serviço ou tema desta marca e responde ao que a Analítica mostra. facts = os F que a sustentam (pelo menos um de Analítica, Concorrentes, Tendências, Público ou Auditoria). Nunca escolhas um formato que os dados mostram abaixo do habitual da marca.\n" +
     "- question = a dúvida ou tarefa real da pessoa, nas palavras dela. learns = o que fica a saber no fim, já com a informação concreta (não a promessa). how = o que se mostra, passo a passo, numa frase.\n" +
     `- format: um de ${FORMATS.join(", ")}.\n` +
@@ -344,12 +353,14 @@ const FIELD_RULES = (a: BrainstormAsk) => {
 const allowedTags = (a: BrainstormAsk) => a.tags.map((t) => t.tag).join(" ") || "(sem lista: deixa vazio)";
 
 /** Passo 2: escolher as melhores e desenvolvê-las por completo. */
-export function developPrompt(a: BrainstormAsk, options: Option[], context: string): string {
+export function developPrompt(a: BrainstormAsk, options: Option[], context: string, section: { size: number; want: number }): string {
+  const n = section.want + 1, uses = sizeText(section.size, a.points.length);
   return (
-    `És a social media manager sénior da marca ${a.brand.name}. Escolhe as ${IDEAS_N} melhores opções abaixo e desenvolve cada uma até ficar pronta a entregar ao designer.\n\n${IDEA_METHOD}\n\n${dataText(a, context)}\n\n` +
+    `És a social media manager sénior da marca ${a.brand.name}. Escolhe as ${n} melhores opções abaixo e desenvolve cada uma até ficar pronta a entregar ao designer.\n\n${IDEA_METHOD}\n\n${dataText(a, context)}\n\n` +
     `COMO A MARCA ESCREVE\n${profileText(a.profile)}\n\nHASHTAGS PERMITIDAS\n${allowedTags(a)}\n\n` +
     `OPÇÕES\n${options.map((o, i) => `O${i + 1} (${o.format}; ${(o.insights ?? []).join(", ")}; ${(o.facts ?? []).join(", ")}) ${o.title}. Dúvida: ${o.question} Fica a saber: ${o.learns} Mostra: ${o.how}`).join("\n")}\n\n` +
-    "ESCOLHA: fica com as que resolvem uma dúvida real com informação concreta, têm mais apoio nos dados e só esta marca (ou este tipo de produto) podia publicar. Rejeita as genéricas, as rebuscadas e as que se parecem entre si. Mantém variedade de formatos e quase todas as que combinam mais pontos.\n\n" +
+    "ESCOLHA: fica com as que resolvem uma dúvida real com informação concreta, têm mais apoio nos dados e só esta marca (ou este tipo de produto) podia publicar. Rejeita as genéricas, as rebuscadas e as que se parecem entre si. Mantém variedade de formatos. Se as opções não chegarem, cria outras com o mesmo critério.\n" +
+    `Devolve ${n} ideias e todas usam ${uses}: insights leva ${section.size === 1 ? "uma só chave P" : `${section.size} chaves P`}, e cada ponto indicado tem de se notar na publicação.\n\n` +
     `CADA IDEIA\n- key: I1, I2…\n- title: até 9 palavras, diz do que se trata.\n${FIELD_RULES(a)}`
   );
 }
@@ -400,12 +411,13 @@ const ids = (l: string[] | undefined) => [...new Set((l ?? []).map((x) => String
 const DATA_SOURCES: PointSource[] = ["Analítica", "Concorrentes", "Tendências"];
 
 /** O que falha numa ideia já endireitada. `strict = false` (depois da correção) aceita pequenas diferenças de comprimento. */
-export function faultsOf(i: RawIdea, a: BrainstormAsk, strict = true): string[] {
+export function faultsOf(i: RawIdea, a: BrainstormAsk, strict = true, size = 0): string[] {
   const out: string[] = [];
   const pts = a.points.filter((p) => ids(i.insights).includes(p.key)), fs = a.facts.filter((f) => ids(i.facts).includes(f.id));
   if (!i.title || !i.caption || !i.slides.length || !i.brief) return ["faltam campos"];
   if (!i.format) out.push("o formato não é um dos permitidos");
   if (!pts.length) out.push("não usa nenhum dos pontos escolhidos (insights)");
+  else if (strict && size && pts.length !== size) out.push(`usa ${pts.length} dos pontos escolhidos; tem de usar ${sizeText(size, a.points.length)} (insights)`);
   if (!pts.some((p) => DATA_SOURCES.includes(p.source)) && !fs.some((f) => EVIDENCE_SOURCES.includes(f.source))) out.push("falta um dado de Analítica, Concorrentes, Tendências, Público ou Auditoria que a sustente (facts)");
   if (a.avoid.some((t) => sameIdea(t, i.title))) out.push("repete uma ideia que já existe");
   if (GENERIC.test(`${i.title} ${i.caption}`)) out.push("usa uma mecânica genérica (passatempo, marcar amigos, data comemorativa)");
@@ -487,22 +499,22 @@ export function pickImages(i: Pick<BsIdea, "title" | "brief" | "slides" | "point
 }
 
 /** Junta as imagens a cada ideia sem repetir a mesma capa em todas. */
-export function withImages(list: BsIdea[], pool: Candidate[]): BsIdea[] {
-  const used = new Set<string>();
+export function withImages(list: BsIdea[], pool: Candidate[], shown: BsIdea[] = []): BsIdea[] {
+  const used = new Set(shown.map((i) => i.images[0]?.url).filter(Boolean));
   return list.map((i) => { const images = pickImages(i, pool, used); if (images[0]) used.add(images[0].url); return { ...i, images }; });
 }
 export const SHOWN_IMAGES = 3;
 
 /* ---------- Memória e calendário ---------- */
 
-/** Guarda uma leva nova: as guardadas e usadas ficam; as anteriores ficam enquanto couberem; o resto passa à lista do que não se repete. */
-export function addBatch(d: BrainstormData, batch: BsIdea[], points: Point[], max = 48): BrainstormData {
+/** Guarda uma leva nova: as guardadas e usadas ficam; as anteriores ficam enquanto couberem; o resto passa à lista do que não se repete. `fill` só acrescenta às que estão no ecrã. */
+export function addBatch(d: BrainstormData, batch: BsIdea[], points: Point[], fill = false, max = 64): BrainstormData {
   const keep = d.ideas.filter((i) => i.state === "guardada" || i.state === "usada");
   const rest = d.ideas.filter((i) => !keep.includes(i));
   const same = (i: BsIdea) => groupKey(i.points) !== "" && i.points.every((p) => points.some((q) => q.id === p.id));
-  // Com os mesmos pontos, a leva nova substitui a anterior no ecrã.
-  const out = rest.filter((i) => i.state === "dispensada" || same(i));
-  const stay = rest.filter((i) => !out.includes(i)).slice(0, Math.max(0, max - keep.length - batch.length));
+  // Com os mesmos pontos, a leva nova substitui a anterior no ecrã; a completar, as do ecrã são as primeiras a ficar.
+  const out = rest.filter((i) => i.state === "dispensada" || (!fill && same(i)));
+  const stay = rest.filter((i) => !out.includes(i)).sort((a, b) => Number(same(b)) - Number(same(a))).slice(0, Math.max(0, max - keep.length - batch.length));
   const dropped = out.filter((i) => i.state === "dispensada").slice(0, 12);
   const gone = rest.filter((i) => !stay.includes(i) && !dropped.includes(i));
   return { ...d, ideas: [...batch, ...keep, ...stay, ...dropped], past: [...new Set([...gone.map((i) => i.title), ...d.past])].slice(0, 160), at: batch[0]?.at ?? d.at };
@@ -532,3 +544,10 @@ export function postOfIdea(i: BsIdea, brandId: string, id: string, newId: (p: st
 export const noteOfIdea = (i: BsIdea) => [i.brief, `Legenda: ${i.caption.split("\n")[0]}`, `Combina: ${i.points.map((p) => p.title).join(" + ")}`].join("\n");
 /** A ideia completa por trás de uma ideia do banco. */
 export const bsIdeaOf = (insights: Insight[], brandId: string, title: string) => brainstormOf(insights, brandId).ideas.find((i) => norm(i.title) === norm(title));
+
+/** As ideias de uma leva que cabem no que falta a cada secção, sem títulos repetidos. */
+export function fitSections<T extends { title: string }>(list: T[], size: (i: T) => number, need: number[]): T[] {
+  const left = [...need], out: T[] = [];
+  for (const i of list) { const k = size(i) - 1; if ((left[k] ?? 0) > 0 && !out.some((o) => sameIdea(o.title, i.title))) { left[k]--; out.push(i); } }
+  return out;
+}

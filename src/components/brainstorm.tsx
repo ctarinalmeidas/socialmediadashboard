@@ -6,7 +6,7 @@
  */
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BarChart3, Bookmark, CalendarPlus, ChevronLeft, Copy, ImagePlus, Link2, PenLine, RefreshCw, TrendingUp, Users, X, type LucideIcon } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
@@ -14,8 +14,8 @@ import { today, uid } from "@/lib/format";
 import { resizeImage } from "@/lib/backend";
 import { findIdea, usedBy } from "@/lib/idea-bank";
 import {
-  addBatch, buildAsk, defaultPoints, finish, ideasFor, imagePool, MAX_POINTS, noteOfIdea, pointId, pointsFor, postOfIdea, SHOWN_IMAGES, sizeOf, spreadPoints, TAG_LABEL, tidy, withImages,
-  type BsIdea, type Point, type PointSource, type RawIdea, type TagOrigin,
+  addBatch, buildAsk, defaultPoints, finish, fitSections, ideasFor, imagePool, MAX_POINTS, missing, noteOfIdea, pointId, pointsFor, postOfIdea, SHOWN_IMAGES, sizeOf, spreadPoints, TAG_LABEL, tidy, withImages,
+  type BrainstormAsk, type BrainstormData, type BsIdea, type Point, type PointSource, type RawIdea, type TagOrigin,
 } from "@/lib/brainstorm-shared";
 import { useBrainstorm } from "@/lib/use-brainstorm";
 import { creativeKind, frameName } from "@/lib/posts";
@@ -30,7 +30,15 @@ const TAG_ICON: Record<TagOrigin, LucideIcon> = { marca: BarChart3, nicho: Trend
 const GROUP = ["", "A partir de um insight", "Combinam dois insights", "Combinam três insights", "Combinam quatro insights"];
 const CHIPS = 6;
 type Read = { title: string; note: string; detail: string; img: string; ok: boolean };
-const running = new Set<string>();
+/** Pedidos em curso, por marca: continuam quando se sai da página, e ao voltar o estado é o verdadeiro. */
+const running = new Set<string>(), watchers = new Set<() => void>();
+const setRunning = (id: string, on: boolean) => { if (on) running.add(id); else running.delete(id); watchers.forEach((f) => f()); };
+const watch = (f: () => void) => { watchers.add(f); return () => { watchers.delete(f); }; };
+/** Pedidos seguidos, no máximo, para cada secção chegar às quatro ideias. */
+const ROUNDS = 3;
+/** Só para testes visuais locais: respostas injetadas no navegador, com a mesma validação das reais. */
+type Mock = (ask: BrainstormAsk) => { ideas: RawIdea[] };
+const mockOf = () => (isLive || typeof window === "undefined" ? undefined : (window as unknown as { __smdTool?: Record<string, Mock> }).__smdTool?.brainstorm);
 const when = (d: string) => new Date(d).toLocaleString("pt-PT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export function BrainstormPage({ brand }: { brand: Brand }) {
@@ -48,62 +56,71 @@ export function BrainstormPage({ brand }: { brand: Brand }) {
   const [all, setAll] = useState(false);
   const [text, setText] = useState("");
   const [reading, setReading] = useState(false);
-  const [t, setT] = useState({ busy: running.has(brand.id), error: "", setup: false });
+  const [end, setEnd] = useState({ error: "", setup: false });
+  const busy = useSyncExternalStore(watch, () => running.has(brand.id), () => false);
+  const t = { busy, ...end };
+  const touched = useRef(false);
   const file = useRef<HTMLInputElement>(null);
   const shown = ideasFor(data, selected);
   const covered = shown.some((i) => i.points.length === selected.length);
+  const full = !missing(shown, selected.length).some(Boolean);
   const open = data.ideas.find((i) => i.id === params.get("ideia"));
 
-  // Um pedido que começou antes de sair da página acaba na mesma: quando as ideias chegam, deixa de estar ocupado.
-  useEffect(() => { if (!running.has(brand.id)) setT((x) => (x.busy ? { ...x, busy: false } : x)); }, [data.at, brand.id]);
-
-  const choose = (l: Point[]) => save((d) => ({ ...d, selected: l }));
+  const choose = (l: Point[]) => { touched.current = true; save((d) => ({ ...d, selected: l })); };
   const add = (p: Point) => {
     if (selected.length >= MAX_POINTS) return toast(`Até ${MAX_POINTS} insights de cada vez. Retire um para juntar este.`);
     choose([...selected, p]);
   };
   const addOwn = (p: Point) => {
     const full = selected.length >= MAX_POINTS;
+    touched.current = true;
     save((d) => ({ ...d, inputs: [p, ...d.inputs.filter((x) => x.id !== p.id)].slice(0, 24), selected: full ? selected : [...selected.filter((x) => x.id !== p.id), p] }));
     if (full) toast(`Já há ${MAX_POINTS} insights escolhidos. Este ficou nas sugestões.`);
   };
 
+  /** Com as secções completas, troca as ideias todas; com alguma por completar, só pede as que faltam. */
   const generate = async () => {
-    if (running.has(brand.id) || !selected.length) return;
-    const points = selected;
-    const ask = buildAsk(brand, db, points, data, now);
-    const store = (ideas: BsIdea[]) => { const batch = withImages(ideas, imagePool(brand, db, now)); save((d) => addBatch({ ...d, selected: d.selected ?? points }, batch, points)); };
-    if (!isLive) {
-      // Só para testes visuais locais: respostas injetadas no navegador, com a mesma validação das reais.
-      const mock = (window as unknown as { __smdTool?: Record<string, { ideas: RawIdea[] }> }).__smdTool?.brainstorm;
-      if (mock) store(mock.ideas.map((x) => finish(tidy(x, ask), ask, uid("bi_"), new Date().toISOString())).filter((i) => i.points.length));
-      setT({ busy: false, error: "", setup: !mock });
-      return;
-    }
-    running.add(brand.id);
-    setT({ busy: true, error: "", setup: false });
+    const points = selected, mock = mockOf();
+    if (running.has(brand.id) || !points.length) return;
+    if (!isLive && !mock) return setEnd({ error: "", setup: true });
+    setRunning(brand.id, true);
+    setEnd({ error: "", setup: false });
+    let cur: BrainstormData = { ...data, selected: data.selected ?? points }, fill = !full;
     try {
-      const r = await postApi<{ ideas: BsIdea[] }>("/api/brainstorm", { action: "ideias", ask });
-      running.delete(brand.id);
-      store(r.ideas);
-      setT({ busy: false, error: "", setup: false });
+      for (let k = 0; k < ROUNDS; k++) {
+        const have = fill ? ideasFor(cur, points) : [];
+        const need = missing(have, points.length);
+        if (!need.some(Boolean)) break;
+        const ask = buildAsk(brand, db, points, cur, now, need);
+        const got = mock
+          ? fitSections(mock(ask).ideas.map((x) => finish(tidy(x, ask), ask, uid("bi_"), new Date().toISOString())), (i) => i.points.length, need)
+          : (await postApi<{ ideas: BsIdea[] }>("/api/brainstorm", { action: "ideias", ask })).ideas;
+        if (!got.length) break;
+        const batch = withImages(got, imagePool(brand, db, now), have), add = fill;
+        cur = addBatch(cur, batch, points, add);
+        save((d) => addBatch({ ...d, selected: d.selected ?? points }, batch, points, add));
+        fill = true;
+      }
+      if (missing(ideasFor(cur, points), points.length).some(Boolean)) setEnd({ error: "Algumas secções ainda têm menos de quatro ideias. Use “Completar ideias” para pedir as que faltam.", setup: false });
     } catch (e) {
-      running.delete(brand.id);
       const msg = e instanceof Error ? e.message : "";
       const setup = /GEMINI_API_KEY|ANTHROPIC_API_KEY/.test(msg);
-      setT({ busy: false, error: setup ? "" : msg || "Não foi possível gerar as ideias.", setup });
-    }
+      setEnd({ error: setup ? "" : msg || "Não foi possível gerar as ideias.", setup });
+    } finally { setRunning(brand.id, false); }
   };
 
-  // Primeira visita com dados: as ideias aparecem sem ser preciso pedir (uma vez por sessão).
-  const first = isLive && !data.ideas.length && selected.length >= 2;
+  // Ao abrir a página e depois de dispensar uma ideia, as secções completam-se sozinhas (um pedido por situação e por sessão).
+  // Enquanto se escolhem insights não: aí é a pessoa que decide quando gerar.
+  const away = data.ideas.filter((i) => i.state === "dispensada").length;
+  const refill = !open && !full && (covered || (!data.ideas.length && selected.length >= 2)) && (isLive || !!mockOf());
+  const situation = `smd-brainstorm-${brand.id}-${selected.map((p) => p.id).join("|")}-${away}`;
+  useEffect(() => { if (open) touched.current = false; }, [open]);
   useEffect(() => {
-    const k = `smd-brainstorm-${brand.id}`;
-    if (!first || sessionStorage.getItem(k)) return;
-    sessionStorage.setItem(k, "1");
+    if (!refill || touched.current || running.has(brand.id) || sessionStorage.getItem(situation)) return;
+    sessionStorage.setItem(situation, "1");
     void generate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [first, brand.id]);
+  }, [refill, situation, brand.id]);
 
   const read = async (action: "link" | "imagem", url: string, own: Point) => {
     if (!isLive) return addOwn(own);
@@ -150,8 +167,8 @@ export function BrainstormPage({ brand }: { brand: Brand }) {
 
   const groups = [4, 3, 2, 1].map((n) => ({ n, list: shown.filter((i) => i.points.length === n) })).filter((g) => g.list.length);
   const run = (
-    <button className={`btn${covered ? "" : " primary"}`} onClick={generate} disabled={t.busy || reading || !selected.length}>
-      <RefreshCw className={t.busy ? "spin" : ""} /> {covered ? "Atualizar ideias" : "Gerar ideias"}
+    <button className={`btn${full ? "" : " primary"}`} onClick={generate} disabled={t.busy || reading || !selected.length}>
+      <RefreshCw className={t.busy ? "spin" : ""} /> {full ? "Atualizar ideias" : covered ? "Completar ideias" : "Gerar ideias"}
     </button>
   );
   return (
@@ -181,7 +198,7 @@ export function BrainstormPage({ brand }: { brand: Brand }) {
       </section>
 
       <section className="bs-ideas" aria-label="Ideias" aria-busy={t.busy}>
-        <ToolStatus t={t} busyText="A cruzar os insights com os dados da marca. Demora 1 a 2 minutos." />
+        <ToolStatus t={t} busyText="A cruzar os insights com os dados da marca. Demora alguns minutos; pode continuar noutra página do painel." />
         {!groups.length && <div className="bs-gh"><h2>Ideias</h2><span className="spacer" />{run}</div>}
         {!groups.length && !t.busy && selected.length > 0 && <p className="bs-none">Ainda não há ideias com esta combinação.</p>}
         {groups.map((g, k) => (
