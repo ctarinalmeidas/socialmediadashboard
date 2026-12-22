@@ -1,13 +1,15 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { stratOf } from "@/lib/strategy";
-import { useRouter } from "next/navigation";
-import { FileText, Lightbulb, Plus, TrendingUp, X } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { FileText, Plus, TrendingUp, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
 import { addDays, today, uid } from "@/lib/format";
 import { emptyPost } from "@/lib/seed";
 import { Lines } from "../charts";
+import { SaveIdea } from "../save-idea";
+import type { IdeaDraft } from "@/lib/idea-bank";
 import type { StepProps } from "./shared";
 import type { TrendsData, TrendIdea } from "@/app/api/trends/route";
 
@@ -61,7 +63,7 @@ export function Trends({ brand }: StepProps) {
     e.preventDefault();
     const t = term.trim();
     if (!t || !data) return;
-    if (data.terms.length >= 5) { toast("O Google Trends compara até 5 termos. Retire um primeiro."); return; }
+    if (data.terms.length >= 5) { toast("O Google Trends compara até 5 termos. Retire um termo para acrescentar outro."); return; }
     setTerm("");
     void fetchTrends([...data.terms, t], false);
   };
@@ -84,10 +86,9 @@ export function Trends({ brand }: StepProps) {
   const wheel = data?.wheels.find((w) => w.term === wheelTerm) ?? data?.wheels[0];
   const group = wheel?.groups.find((g) => g.prefix === prefix) ?? wheel?.groups[0];
 
-  const toIdea = async (title: string, notes: string, format = "") => {
-    await upsert("ideas", { id: uid("id"), brand_id: brand.id, title, source: "Tendência", pillar: "", format, link: "", notes, used: false, created_at: new Date().toISOString(), stage: "ideia" });
-    toast("Enviada para o banco de ideias do calendário.");
-  };
+  // O mesmo bloco aparece na Estratégia e nas Tendências: a origem é a página onde se guarda.
+  const inTrends = usePathname().startsWith("/tendencias");
+  const ideaOf = (title: string, why: string, section: string, format = "", pillar = ""): IdeaDraft => ({ title, page: inTrends ? "Tendências" : "Estratégia", section, href: inTrends ? "/tendencias" : "/estrategia?passo=auditoria", why, format, pillar });
   const toBrief = async (i: TrendIdea) => {
     const p = emptyPost(uid("p_"), brand.id, addDays(today(), 7));
     await upsert("posts", { ...p, title: i.title, pillar: brand.pillars.includes(i.pillar) ? i.pillar : p.pillar, format: i.format || p.format, status: "Briefing", concept: `${i.hook}\n\nPorquê: ${i.why}\nPesquisa: ${i.source}\nQuando: ${i.when}` });
@@ -97,12 +98,12 @@ export function Trends({ brand }: StepProps) {
   return (
     <section className="strat-block trends" aria-labelledby="tr-h">
       <div className="strat-block-h">
-        <h3 id="tr-h"><TrendingUp size={16} aria-hidden /> Tendências de pesquisa e perguntas do público</h3>
-        {data && <span className="tiny muted">Google, {(brand.country || "PT").toUpperCase()}, últimos 12 meses · dados de {new Date(data.fetched_at).toLocaleDateString("pt-PT")}, atualizados automaticamente</span>}
+        <h3 id="tr-h"><TrendingUp size={16} aria-hidden /> Interesse de pesquisa no Google</h3>
+        {data && <span className="tiny muted">Google Trends, {(brand.country || "PT").toUpperCase()}, últimos 12 meses · Última atualização: {new Date(data.fetched_at).toLocaleDateString("pt-PT")}</span>}
       </div>
-      {busy && <p className="tool-busy small" role="status"><span className="tool-dot" aria-hidden />A ler o Google Trends e as perguntas mais feitas no Google. Demora cerca de um minuto.</p>}
+      {busy && <p className="tool-busy small" role="status"><span className="tool-dot" aria-hidden />Recolha de dados do Google Trends em curso.</p>}
       {err && <p className="small late-ink" role="alert" style={{ margin: 0 }}>{err}</p>}
-      {!data && !busy && <p className="tiny faint" style={{ margin: 0 }}>{isLive ? "As tendências aparecem aqui depois da auditoria completa." : "Disponível com o painel ligado ao Supabase e ao Apify."}</p>}
+      {!data && !busy && <p className="tiny faint" style={{ margin: 0 }}>{isLive ? "Os dados ficam disponíveis após a primeira recolha." : "Disponível com o painel ligado."}</p>}
 
       {data && (
         <>
@@ -115,12 +116,12 @@ export function Trends({ brand }: StepProps) {
               </span>
             ))}
             <form onSubmit={addTerm} className="tr-add">
-              <input className="input" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Comparar outro termo" aria-label="Comparar outro termo" disabled={busy} />
+              <input className="input" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Comparar termo" aria-label="Comparar termo" disabled={busy} />
               <button className="btn sm icon-btn" aria-label="Acrescentar termo" disabled={busy || !term.trim()}><Plus /></button>
             </form>
           </div>
 
-          {series.length ? <Lines series={series} height={220} /> : <p className="tiny faint">O Google Trends não devolveu dados para estes termos.</p>}
+          {series.length ? <Lines series={series} height={220} /> : <p className="tiny faint">Sem dados do Google Trends para estes termos.</p>}
 
           {cur && (
             <div className="tr-cols">
@@ -128,29 +129,29 @@ export function Trends({ brand }: StepProps) {
                 <span className="cmp-h">{cur.term}</span>
                 {peak && (
                   <div className="tr-facts">
-                    <div><b>{peak.top}</b><span className="tiny muted">mês de mais procura</span></div>
-                    <div><b>{peak.low}</b><span className="tiny muted">mês mais calmo</span></div>
-                    <div><b className={peak.dir > 0 ? "up" : peak.dir < 0 ? "down" : ""}>{peak.dir > 0 ? "+" : ""}{peak.dir}%</b><span className="tiny muted">últimas 4 semanas</span></div>
+                    <div><b>{peak.top}</b><span className="tiny muted">Mês de maior procura</span></div>
+                    <div><b>{peak.low}</b><span className="tiny muted">Mês de menor procura</span></div>
+                    <div><b className={peak.dir > 0 ? "up" : peak.dir < 0 ? "down" : ""}>{peak.dir > 0 ? "+" : ""}{peak.dir}%</b><span className="tiny muted">Últimas 4 semanas</span></div>
                   </div>
                 )}
                 {cur.regions.length > 0 && (
                   <>
-                    <span className="tiny muted">Onde se pesquisa mais</span>
+                    <span className="tiny muted">Interesse por sub-região</span>
                     <ul className="tr-bars">{cur.regions.slice(0, 6).map((r) => <li key={r.name}><span className="small">{r.name}</span><span className="tr-bar"><i style={{ width: `${r.value}%`, background: color(cur.term) }} /></span><span className="tiny muted">{r.value}</span></li>)}</ul>
                   </>
                 )}
               </div>
               <div className="tr-card">
-                <span className="cmp-h">A subir</span>
+                <span className="cmp-h">Pesquisas em ascensão</span>
                 {cur.rising.length ? (
                   <ul className="tr-list">{cur.rising.slice(0, 8).map((r) => (
                     <li key={r.query}><span className="small">{r.query}</span><span className="chip t-sage">{/^\d+$/.test(r.value) ? `+${r.value}%` : r.value}</span>
-                      <button className="btn ghost sm icon-btn" aria-label={`Criar ideia a partir de ${r.query}`} onClick={() => toIdea(`Responder à pesquisa: ${r.query}`, `Pesquisa a subir no Google Trends (${cur.term}).`)}><Lightbulb /></button></li>
+                      <SaveIdea brand={brand} draft={ideaOf(`Responder à pesquisa: ${r.query}`, `Pesquisa a subir no Google Trends (${cur.term}).`, "Interesse de pesquisa no Google")} /></li>
                   ))}</ul>
-                ) : <span className="tiny faint">Sem pesquisas a subir.</span>}
+                ) : <span className="tiny faint">Sem pesquisas em ascensão.</span>}
               </div>
               <div className="tr-card">
-                <span className="cmp-h">Mais pesquisadas</span>
+                <span className="cmp-h">Pesquisas principais</span>
                 {cur.top.length ? <ul className="tr-bars">{cur.top.slice(0, 8).map((r) => <li key={r.query}><span className="small">{r.query}</span><span className="tr-bar"><i style={{ width: `${r.value}%`, background: color(cur.term) }} /></span><span className="tiny muted">{r.value}</span></li>)}</ul> : <span className="tiny faint">Sem dados.</span>}
               </div>
             </div>
@@ -159,7 +160,7 @@ export function Trends({ brand }: StepProps) {
           {wheel && wheel.groups.length > 0 && (
             <div className="tr-wheel-wrap">
               <div className="row wrap" style={{ gap: 8 }}>
-                <span className="cmp-h">O que as pessoas perguntam ao Google</span>
+                <span className="cmp-h">Perguntas pesquisadas no Google</span>
                 <span className="spacer" />
                 {data.wheels.length > 1 && data.wheels.map((w) => <button key={w.term} className={`btn sm ${wheel.term === w.term ? "primary" : ""}`} aria-pressed={wheel.term === w.term} onClick={() => { setWheelTerm(w.term); setPrefix(""); }}>{w.term}</button>)}
               </div>
@@ -182,7 +183,7 @@ export function Trends({ brand }: StepProps) {
                 {group && (
                   <ul className="tr-questions">
                     {group.items.map((q) => (
-                      <li key={q}><span className="small">{q}</span><button className="btn ghost sm" onClick={() => toIdea(q.endsWith("?") ? q : `${q[0].toUpperCase()}${q.slice(1)}?`, `Pergunta feita no Google (sugestões para "${group.prefix} ${wheel.term}").`, "Carrossel")}><Lightbulb /> Ideia</button></li>
+                      <li key={q}><span className="small">{q}</span><SaveIdea brand={brand} draft={ideaOf(q.endsWith("?") ? q : `${q[0].toUpperCase()}${q.slice(1)}?`, `Pergunta feita no Google (sugestões para "${group.prefix} ${wheel.term}").`, "Perguntas do público no Google", "Carrossel")} /></li>
                     ))}
                   </ul>
                 )}
@@ -192,32 +193,31 @@ export function Trends({ brand }: StepProps) {
 
           {data.asked.length > 0 && (
             <details className="tr-asked">
-              <summary className="cmp-h">Outras perguntas que o Google mostra ({data.asked.length})</summary>
+              <summary className="cmp-h">Outras perguntas apresentadas pelo Google ({data.asked.length})</summary>
               <ul>{data.asked.map((q) => <li key={q.question}><b className="small">{q.question}</b>{q.answer && <span className="tiny muted">{q.answer}</span>}</li>)}</ul>
             </details>
           )}
 
           {data.ideas.length > 0 && (
             <div className="col" style={{ gap: 10 }}>
-              <span className="cmp-h">Ideias a partir das tendências</span>
+              <span className="cmp-h">Propostas de conteúdo</span>
               <div className="tr-ideas">
                 {data.ideas.map((i) => (
                   <article key={i.title} className="tr-idea">
                     <div className="row wrap" style={{ gap: 6 }}><span className="chip t-peach">{i.format}</span>{i.pillar && <span className="chip">{i.pillar}</span>}<span className="tiny muted">{i.when}</span></div>
                     <b>{i.title}</b>
                     <p className="small" style={{ margin: 0 }}>&ldquo;{i.hook}&rdquo;</p>
-                    <span className="tiny muted">Pesquisa: {i.source}</span>
+                    <span className="tiny muted">Fundamento: {i.source}</span>
                     <div className="row" style={{ gap: 6, marginTop: "auto" }}>
                       <button className="btn primary sm" onClick={() => toBrief(i)}><FileText /> Criar briefing</button>
-                      <button className="btn sm" onClick={() => toIdea(i.title, `${i.hook}\n${i.why}\nPesquisa: ${i.source}\nQuando: ${i.when}`, i.format)}><Lightbulb /> Banco de ideias</button>
+                      <SaveIdea brand={brand} draft={ideaOf(i.title, `${i.hook}\n${i.why}\nPesquisa: ${i.source}\nQuando: ${i.when}`, "Propostas de conteúdo", i.format, i.pillar)} />
                     </div>
                   </article>
                 ))}
               </div>
             </div>
           )}
-          {data.errors?.length > 0 && <p className="tiny muted" style={{ margin: 0 }}>Avisos: {data.errors.join(" · ")}</p>}
-        </>
+                  </>
       )}
     </section>
   );

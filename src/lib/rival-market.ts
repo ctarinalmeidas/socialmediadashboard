@@ -186,7 +186,7 @@ export async function phaseShelf(brand: Partial<Brand>, plan: Plan, shelves: Mar
       `Marca de referência: ${brand.name} (${plan.sector}). Produtos: ${products.join(", ")}.\n\n${blocks.join("\n\n")}\n\n` +
       `Para cada bloco ([L0], [L1]… ou [S]) lista as MARCAS ou PRODUTORES que vendem ${products.slice(0, 4).join(", ")} e aparecem escritos no texto (nos nomes dos produtos, na marca do artigo ou no filtro de marcas). ` +
       `Não incluas a própria loja, a ${brand.name}, marcas brancas de supermercado (ex.: Continente, Pingo Doce, Auchan, El Corte Inglés, Lidl), categorias, regiões, raças ou denominações (ex.: "Pata Negra", "Bísaro", "DOP") nem nomes inventados. Escreve cada nome tal como aparece.`,
-      { type: "object", additionalProperties: false, required: ["items"], properties: { items: { type: "array", items: { type: "object", additionalProperties: false, required: ["block", "brands"], properties: { block: { type: "string" }, brands: { type: "array", items: { type: "string" } } } } } } },
+      { type: "object", additionalProperties: false, required: ["items"], properties: { items: { type: "array", items: { type: "object", additionalProperties: false, required: ["block", "brands"], properties: { block: { type: "string" }, brands: { type: "array", items: { type: "string" } } } } } } }, { light: true },
     ), leftMs(15), null);
     for (const it of r?.items ?? []) {
       const tag = it.block.replace(/[\[\]\s]/g, "");

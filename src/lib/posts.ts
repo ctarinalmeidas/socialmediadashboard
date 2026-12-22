@@ -12,10 +12,14 @@ export function finalVersion(post: Post, versions: Version[]): Version | undefin
   return list.find((v) => v.final) ?? list[0];
 }
 
+/** Imagens de inspiração (outras marcas, tendências): só para o designer. Nunca servem de capa, para o cliente não ver a fotografia de um concorrente como se fosse a publicação. */
+export const INSPIRATION = "Inspiração: ";
+export const coverRefs = (post: Post) => post.refs.map((r) => (r.note?.startsWith(INSPIRATION) ? undefined : r));
+
 export function coverOf(post: Post, versions: Version[]): { url: string; kind: Version["kind"] } | null {
   const v = finalVersion(post, versions);
   if (v) return { url: v.url, kind: v.kind };
-  const r = post.refs.find((x) => x.url);
+  const r = coverRefs(post).find((x) => x?.url);
   return r ? { url: r.url, kind: "image" } : null;
 }
 
@@ -131,12 +135,4 @@ export function withVariant(post: Post, platform: string, patch: Partial<Variant
   const cur = list.find((x) => x.platform === platform) ?? { platform, ratio: "", caption: "", hashtags: "", note: "" };
   const next = { ...cur, ...patch };
   return [...list.filter((x) => x.platform !== platform), next];
-}
-
-/** Versão a mostrar para uma rede: a final dessa rede, senão a final geral, senão a mais recente. */
-export function finalFor(post: Post, versions: Version[], platform: string): Version | undefined {
-  const list = versionsOf(post, versions);
-  const mine = list.filter((v) => v.platform === platform);
-  const all = list.filter((v) => !v.platform);
-  return mine.find((v) => v.final) ?? mine[0] ?? all.find((v) => v.final) ?? all[0] ?? list[0];
 }

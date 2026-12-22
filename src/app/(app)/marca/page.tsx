@@ -1,29 +1,28 @@
 "use client";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { BrandKeywords, SiteKnowledgeCard } from "@/components/brand-keywords";
-import { Globe, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
 import type { TableName } from "@/lib/types";
 import { AutoText } from "@/components/brief";
-import { BrandAvatar, ConfirmButton, Modal, Seg } from "@/components/ui";
+import { BrandAvatar, ConfirmButton, Seg } from "@/components/ui";
 import { IntegrationsPanel } from "@/components/integrations";
 import { BrandLinksCard } from "@/components/brand-links";
 import { BrandResearch } from "@/components/brand-research";
 import { BrandAssets } from "@/components/brand-assets";
 import { useRouter } from "next/navigation";
-import { PlatformIcon } from "@/components/platform-icon";
 import { BRAND_FIELDS } from "@/lib/constants";
 import { BrandReadiness } from "@/components/readiness";
+import { BrandProducts } from "@/components/brand-products";
 import { NewBrand } from "@/components/new-brand";
-import type { Brand, BrandLinks } from "@/lib/types";
-import { COUNTRIES } from "@/lib/constants";
+import type { Brand } from "@/lib/types";
 import { fieldValue, setField } from "@/lib/brand";
 
 
-type Tab = "ficha" | "ligacoes";
+type Tab = "ficha" | "produtos" | "ligacoes";
 const TABS: { v: Tab; label: string }[] = [
-  { v: "ficha", label: "Ficha" }, { v: "ligacoes", label: "Ligações" },
+  { v: "ficha", label: "Ficha" }, { v: "produtos", label: "Produtos e serviços" }, { v: "ligacoes", label: "Ligações" },
 ];
 /** Links antigos: a estratégia passou para a página Estratégia. */
 const TO_STRATEGY: Record<string, string> = { estrategia: "auditoria", publico: "publico", jornada: "publico", conteudo: "pilares" };
@@ -106,7 +105,7 @@ export default function BrandPage() {
           <button className="btn ghost" style={{ padding: 0, height: "auto" }} onClick={() => logoRef.current?.click()} title="Mudar logótipo">
             <BrandAvatar brand={brand} size="lg" />
           </button>
-          <input ref={logoRef} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) save({ ...brand, logo_url: await upload(f, `logos/${brand.id}`) }); }} />
+          <input ref={logoRef} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; const url = await upload(f, `logos/${brand.id}`).catch(() => ""); if (url) save({ ...brand, logo_url: url }); }} />
           <div className="col" style={{ flex: 1, gap: 4 }}>
             <input className="inline-input" style={{ fontSize: 26, fontWeight: 650 }} defaultValue={brand.name} key={brand.id} onBlur={(e) => e.target.value.trim() && e.target.value !== brand.name && save({ ...brand, name: e.target.value.trim() })} aria-label="Nome da marca" />
             <div className="row small muted" style={{ gap: 6 }}>
@@ -122,9 +121,10 @@ export default function BrandPage() {
         )}
       </div>
 
-      <BrandReadiness brand={brand} />
+      <BrandReadiness brand={brand} onTab={setTab} />
 
       <div className="tabs-scroll"><Seg value={tab} onChange={setTab} options={TABS} /></div>
+      {tab === "produtos" && <BrandProducts key={brand.id} brand={brand} />}
       {tab === "ligacoes" && <IntegrationsPanel />}
       {tab === "ficha" && (
         <>

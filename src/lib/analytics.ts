@@ -2,7 +2,7 @@
  * Análise de um período: tudo calculado a partir dos resultados registados.
  * Usado pelo Desempenho e pelo Relatório (PDF). Nada é inventado aqui.
  */
-import { addDays, dayMonth, parseDate, toISODate, weekStart } from "./format";
+import { addDays, dayMonth, parseDate, weekStart } from "./format";
 import { engagement, followersAt, hasResults, num } from "./metrics";
 import type { Brand, Post, Stat } from "./types";
 import { compareGroups, emptyWeeks, trend, unusual, type GroupTest, type Verdict } from "./stats";
@@ -214,7 +214,7 @@ export function insights(a: Analysis, brand?: Brand | null) {
   if (a.now.likes && a.now.comments / a.now.likes < 0.03) { bad.push("Pouca conversa: há muito menos comentários do que gostos."); next.push("Fechar mais publicações com uma pergunta direta."); }
   let best: { d: number; s: number; e: number } | null = null;
   a.heat.forEach((row, d) => row.forEach((c, s) => { if (c.n >= 2 && c.eng !== null && (!best || c.eng > best.e)) best = { d, s, e: c.eng }; }));
-  if (best) { const b = best as { d: number; s: number }; next.push(`Publicar mais à ${DOW_LONG[b.d]} (${SLOTS[b.s].label.toLowerCase()}), o momento com melhor interação.`); }
+  if (best) { const b = best as { d: number; s: number }; next.push(`Publicar mais ${b.d > 4 ? "ao" : "à"} ${DOW_LONG[b.d]} (${SLOTS[b.s].label.toLowerCase()}), o momento com melhor interação.`); }
   if (a.top[0]) well.push(`Melhor publicação: “${a.top[0].title}”.`);
 
   const cR = change(a.now.reach, a.before.reach);
@@ -230,5 +230,3 @@ export function insights(a: Analysis, brand?: Brand | null) {
     (a.followers.growth !== null ? ` A comunidade ${a.followers.growth >= 0 ? "cresceu" : "diminuiu"} ${Math.abs(a.followers.growth).toLocaleString("pt-PT")} seguidores.` : "");
   return { summary, well, bad, next };
 }
-
-export const isoToday = () => toISODate(new Date());

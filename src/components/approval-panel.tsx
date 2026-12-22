@@ -141,16 +141,18 @@ export function ClientState({ post, ready, onSend, onRemind, onPatch }: {
 
 /** Comentários em bolhas, com uma só caixa de escrita: etiqueta do slide e nota interna em pílulas. */
 export function Chat({ comments, me, onSend, allowInternal = false, about = "", title = "Comentários" }: {
-  comments: Comment[]; me: Comment["role"]; onSend: (text: string, internal: boolean) => void; allowInternal?: boolean; about?: string; title?: string;
+  comments: Comment[]; me: Comment["role"]; onSend: (text: string, internal: boolean) => void | Promise<void>; allowInternal?: boolean; about?: string; title?: string;
 }) {
   const [text, setText] = useState("");
   const [internal, setInternal] = useState(false);
   const [pin, setPin] = useState(false);
   const list = [...comments].sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const submit = () => {
-    if (!text.trim()) return;
-    onSend((pin && about ? `[${about}] ` : "") + text.trim(), allowInternal && internal);
+  const submit = async () => {
+    const sent = text;
+    if (!sent.trim()) return;
     setText("");
+    // Se não ficou guardado, o texto volta ao campo.
+    try { await onSend((pin && about ? `[${about}] ` : "") + sent.trim(), allowInternal && internal); } catch { setText((t) => t || sent); }
   };
   return (
     <section className="ps-blk">

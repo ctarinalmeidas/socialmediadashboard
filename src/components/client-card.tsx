@@ -18,7 +18,7 @@ export function ClientPostCard({
 }: {
   post: Post; brand?: Brand; versions: Version[]; comments: Comment[]; canAct: boolean;
   onDecide?: (value: Approval, text: string) => void | Promise<void>;
-  onComment?: (text: string) => void;
+  onComment?: (text: string) => void | Promise<void>;
 }) {
   const [sel, setSel] = useState(0);
   const many = creativeKind(post.format) !== "image";

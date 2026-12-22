@@ -1,5 +1,6 @@
 import type { Brand } from "./types";
 import { BRAND_FIELDS } from "./constants";
+import { catalogContext } from "./products-shared";
 
 /** Resumo da ficha para dar contexto ao Claude. */
 export function brandContext(b: Partial<Brand>): string {
@@ -27,6 +28,7 @@ export function brandContext(b: Partial<Brand>): string {
     channels.length ? `Redes: ${channels.join(", ")}` : "",
     journey.length ? `Customer journey:\n${journey.join("\n")}` : "",
     ...siteContext(b),
+    ...catalogContext(b),
     ...profileContext(b),
     ...strategyContext(b),
     b.notes ? `Notas: ${b.notes}` : "",

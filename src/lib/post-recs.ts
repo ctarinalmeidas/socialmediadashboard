@@ -14,6 +14,8 @@ import { EVIDENCE_SOURCES, type Fact } from "./plan-facts";
 import { keywordsOf, kwRegex, norm } from "./keywords-shared";
 import { verified } from "./overview";
 import { FORMATS, PLATFORMS } from "./constants";
+import { productText } from "./products-shared";
+import { CLICHE, IDEA_METHOD, noDashes, unknownClaims, VAGUE_TITLE } from "./idea-method";
 
 /** Um facto sobre a própria marca (o que é, o que vende, de onde vem), com a origem. */
 export interface BrandFact { id: string; area: string; text: string; url?: string; /** Só nos factos de palavras-chave: a lista, para a pílula mostrar as que a publicação usa. */ kw?: string[] }
@@ -30,6 +32,8 @@ export interface PostRec {
   hook: string;
   /** O que a publicação mostra, slide a slide ou cena a cena, numa ou duas frases. */
   concept: string;
+  /** O conteúdo de cada slide, plano ou frame, já com a informação (desde 22/12; as leituras anteriores não têm). */
+  steps?: string[];
   /** Porque esta publicação e não outra, com os números dos factos. */
   why: string;
   /** O que medir para saber se resultou (ex.: guardados, partilhas). */
@@ -53,6 +57,9 @@ export function brandFacts(brand: Pick<Brand, "strat">): BrandFact[] {
   const out: BrandFact[] = [];
   const site = brand.strat?.siteKnowledge?.facts ?? [];
   for (const f of site.filter((x) => x.area !== "Tom do site").slice(0, 28)) out.push({ id: `M${out.length + 1}`, area: f.area, text: f.text, url: f.url || undefined });
+  const cat = brand.strat?.catalog;
+  const today = new Date().toISOString().slice(0, 10);
+  for (const p of (cat?.items ?? []).slice(0, 16)) out.push({ id: `M${out.length + 1}`, area: p.kind === "servico" ? "Serviço" : "Produto", text: productText(p, cat!.at, today).slice(0, 380) });
   const kw = keywordsOf(brand).filter((k) => k.on !== false);
   const core = kw.filter((k) => k.tier === "nucleo").slice(0, 12).map((k) => k.k);
   const niche = kw.filter((k) => k.tier === "nicho").slice(0, 12).map((k) => k.k);
@@ -66,7 +73,7 @@ export const brandFactsText = (m: BrandFact[]) => m.map((f) => `${f.id} [${f.are
 /** Pedido ao modelo. `facts` são os F de `planFacts` (mais a análise de conteúdo), `m` os factos da marca. */
 export function recPrompt(brand: Brand, m: BrandFact[], facts: Fact[], context: string): string {
   return (
-    `És a social media strategist sénior da marca ${brand.name}. Propõe 6 publicações concretas para as próximas duas semanas.\n\n` +
+    `És a social media strategist sénior da marca ${brand.name}. Pensa em 12 ideias e devolve só as 6 melhores, desenvolvidas, para as próximas duas semanas.\n\n${IDEA_METHOD}\n\n` +
     `CONTEXTO DA MARCA\n${context}\n\n` +
     `FACTOS DA MARCA (o que é, o que vende, de onde vem)\n${brandFactsText(m)}\n\n` +
     `DADOS (desempenho, conteúdo, concorrência, tendências, público, auditoria)\n${facts.map((f) => `${f.id} [${f.source}] ${f.text}`).join("\n")}\n\n` +
@@ -75,7 +82,7 @@ export function recPrompt(brand: Brand, m: BrandFact[], facts: Fact[], context: 
     "2) Usa um padrão que os DADOS mostram que resulta (cita pelo menos um F de Analítica, Auditoria, Concorrentes, Tendências, Público ou Ideias): o formato, o tipo de gancho, o visual ou o tema das publicações que ficaram acima do habitual, uma publicação da concorrência que resultou adaptada à marca, uma pergunta que o público faz, uma tendência do nicho.\n" +
     "3) Formato e rede escolhidos pelos dados (o que rende mais na marca ou no setor), nunca por hábito. Pilar da estratégia quando existe.\n" +
     "4) hook = a primeira linha da legenda ou o texto da capa, na voz da marca, até 12 palavras, sem o nome da marca, sem emojis, sem pontos de exclamação.\n" +
-    "5) concept = o que se vê, slide a slide ou cena a cena, em 1 ou 2 frases, com o conteúdo concreto (o produto, o passo do processo, a resposta à pergunta).\n" +
+    "5) concept = a ideia em 1 ou 2 frases: que dúvida ou tarefa resolve e com que informação. steps = o conteúdo por ordem, um item por slide, plano ou frame (carrossel 4 a 7, vídeo 3 a 5, stories 2 a 4, imagem única 1): cada item traz a informação escrita por inteiro (o passo, a quantidade, o erro e a solução, o critério) e o que se vê, sem escrever “Slide 1”.\n" +
     "6) why = uma frase com os números dos factos citados (multiplicador face à mediana, interações, número de publicações). Só números que existem nos factos.\n" +
     "7) measure = a métrica que diz se resultou, ligada ao padrão citado (ex.: guardados, partilhas, comentários, visualizações).\n" +
     "8) Proibido: passatempos, sorteios, concursos, 'marca um amigo', datas comemorativas genéricas, bom dia, dicas genéricas, perguntas vazias ao público, inventar produtos, preços, prémios ou números que não estão nos factos.\n" +
@@ -90,10 +97,10 @@ export const recSchema = {
       type: "array",
       items: {
         type: "object", additionalProperties: false,
-        required: ["title", "format", "platform", "pillar", "hook", "concept", "why", "measure", "facts"],
+        required: ["title", "format", "platform", "pillar", "hook", "concept", "steps", "why", "measure", "facts"],
         properties: {
           title: { type: "string" }, format: { type: "string" }, platform: { type: "string" }, pillar: { type: "string" },
-          hook: { type: "string" }, concept: { type: "string" }, why: { type: "string" }, measure: { type: "string" },
+          hook: { type: "string" }, concept: { type: "string" }, steps: { type: "array", items: { type: "string" } }, why: { type: "string" }, measure: { type: "string" },
           facts: { type: "array", items: { type: "string" } },
         },
       },
@@ -122,7 +129,8 @@ export function checkRecs(raw: PostRec[], brand: Pick<Brand, "name" | "pillars">
   const seen = new Set<string>();
   const brandName = norm(brand.name || "");
   for (const r of raw ?? []) {
-    const title = (r.title || "").trim(), hook = (r.hook || "").trim(), concept = (r.concept || "").trim();
+    const title = noDashes(r.title), hook = noDashes(r.hook), concept = noDashes(r.concept);
+    const steps = (r.steps ?? []).map((x) => noDashes(x).replace(/^(slide|plano|cena|frame)\s*\d+\s*[:.·-]\s*/i, "")).filter(Boolean).slice(0, 8);
     const reject = (why: RecReject) => rejected.push({ title, why });
     if (!title || !hook || !concept) { reject("incompleta"); continue; }
     const ids = [...new Set((r.facts ?? []).map((x) => x.trim().toUpperCase()))];
@@ -131,7 +139,8 @@ export function checkRecs(raw: PostRec[], brand: Pick<Brand, "name" | "pillars">
     if (!ms.length) { reject("sem-factos-marca"); continue; }
     if (!fs.some((f) => EVIDENCE_SOURCES.includes(f.source))) { reject("sem-evidencia"); continue; }
     const body = `${title} ${hook} ${concept}`;
-    if (GENERIC.test(body)) { reject("generica"); continue; }
+    if (GENERIC.test(body) || VAGUE_TITLE.test(title) || CLICHE.test(`${body} ${steps.join(" ")}`)) { reject("generica"); continue; }
+    if (unknownClaims(steps.join("\n"), allText).length) { reject("numeros"); continue; }
     // Específica: o texto partilha pelo menos uma palavra com significado com os factos da marca citados.
     const mStems = new Set(ms.flatMap((x) => words(x.text)).map(stem));
     if (!words(body).some((w) => mStems.has(stem(w)))) { reject("nao-especifica"); continue; }
@@ -143,7 +152,7 @@ export function checkRecs(raw: PostRec[], brand: Pick<Brand, "name" | "pillars">
     seen.add(key);
     const pillar = (brand.pillars ?? []).find((p) => norm(p) === norm(r.pillar || "")) ?? "";
     ok.push({
-      title, hook: hook.replace(/^["“”']+|["“”']+$/g, ""), concept,
+      title, hook: hook.replace(/^["“”']+|["“”']+$/g, ""), concept, steps,
       format: fixFormat(r.format) || "Carrossel", platform: fixPlatform(r.platform) || "Instagram", pillar,
       why: verified(r.why || "", allText), measure: (r.measure || "").trim(),
       facts: [...ms.map((x) => x.id), ...fs.map((x) => x.id)],

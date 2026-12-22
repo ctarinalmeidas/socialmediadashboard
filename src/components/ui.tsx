@@ -57,7 +57,8 @@ export function Media({
 }) {
   const set = ART_SETS[hash(seed) % ART_SETS.length];
   const src = url ? safeUrl(url) : null;
-  const isVideo = kind === "video" || (src ? /\.(mp4|mov|webm)(\?|$)/i.test(src) : false);
+  // Uma capa (imagem) de um vídeo ou reel mostra-se como imagem, mesmo com kind = "video".
+  const isVideo = (kind === "video" && !(src && /\.(jpe?g|png|webp|avif|gif)(\?|$)/i.test(src))) || (src ? /\.(mp4|mov|webm)(\?|$)/i.test(src) : false);
   return (
     <div
       className={`art ${className ?? ""}`}
@@ -171,36 +172,6 @@ export function RichLine({ text }: { text: string }) {
     <span className="slide-text">
       {parts.map((p, i) => (p.startsWith("**") && p.endsWith("**") ? <strong key={i}>{p.slice(2, -2)} </strong> : <span key={i}>{p}</span>))}
     </span>
-  );
-}
-
-/** Markdown muito simples para as respostas do Claude (títulos, listas, negrito). */
-export function Markdown({ text }: { text: string }) {
-  const blocks = text.split(/\n{2,}/);
-  return (
-    <div className="md">
-      {blocks.map((b, i) => {
-        const lines = b.split("\n");
-        if (lines.every((l) => /^\s*([-*•]|\d+\.)\s+/.test(l))) {
-          return (
-            <ul key={i}>
-              {lines.map((l, j) => (
-                <li key={j}>
-                  <RichLine text={l.replace(/^\s*([-*•]|\d+\.)\s+/, "")} />
-                </li>
-              ))}
-            </ul>
-          );
-        }
-        const h = b.match(/^#{1,4}\s+(.*)/);
-        if (h && lines.length === 1) return <h3 key={i}>{h[1]}</h3>;
-        return (
-          <p key={i} className="pre">
-            <RichLine text={b.replace(/^#{1,4}\s+/gm, "")} />
-          </p>
-        );
-      })}
-    </div>
   );
 }
 

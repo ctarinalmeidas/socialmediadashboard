@@ -1,14 +1,15 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Bookmark, Check, Lightbulb, Sparkles, Trash2, X } from "lucide-react";
+import { Bookmark, Check, Trash2, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
-import { isLive } from "@/lib/api-client";
 import { buildEvidence } from "@/lib/evidence";
 import { uid } from "@/lib/format";
 import { stratOf, themePoints } from "@/lib/strategy";
 import type { AudienceSignal, Persona, Reach } from "@/lib/types";
 import { ToolStatus } from "../tool-ui";
+import { SaveIdea } from "../save-idea";
+import type { IdeaDraft } from "@/lib/idea-bank";
 import { ReadComments, SIGNAL_KINDS, useComments, type CommentsData } from "../audience-signals";
 import { NeedData, Quote, found, saveStrat, type StepProps } from "./shared";
 
@@ -31,7 +32,7 @@ const INTENSITY: Record<string, number> = { queixa: 3, objecao: 3, duvida: 2, pe
  * onde está, o que o faz parar e como se sabe que chegámos.
  */
 export function Publico({ brand, save, after }: StepProps) {
-  const { db, upsert, toast } = useStore();
+  const { db, toast } = useStore();
   const st = stratOf(brand);
   const ev = useMemo(() => buildEvidence(db, brand), [db, brand]);
   const signals = brand.signals ?? [];
@@ -88,10 +89,7 @@ export function Publico({ brand, save, after }: StepProps) {
   const cur = personas.find((p) => p.id === sel) ?? null;
   const curReach = cur ? reach[cur.id] : undefined;
 
-  const toIdea = async (title: string, notes: string, format = "") => {
-    await upsert("ideas", { id: uid("id"), brand_id: brand.id, title, source: "Equipa", pillar: "", format, link: "", notes, used: false, created_at: new Date().toISOString(), signal: "", stage: "ideia" });
-    toast("Ideia criada no banco de ideias do calendário.");
-  };
+  const ideaOf = (title: string, why: string, section: string, format = ""): IdeaDraft => ({ title, page: "Estratégia", section, href: "/estrategia?passo=publico", why, format });
   const keepHook = (text: string, who: string) => {
     const hooks = st.hooks ?? [];
     if (hooks.some((h) => h.text === text)) return toast("Esse gancho já está guardado.");
@@ -203,7 +201,7 @@ export function Publico({ brand, save, after }: StepProps) {
                                 <span className="where-box" aria-hidden>{w.on && <Check size={11} />}</span>
                                 <span className="col" style={{ gap: 1, textAlign: "left" }}><b className="small">{w.value}</b><span className="tiny muted">{w.why}</span></span>
                               </button>
-                              {(k === "formato" || k === "pesquisa") && <button className="btn ghost sm icon-btn" aria-label={`Criar ideia a partir de ${w.value}`} onClick={() => toIdea(k === "pesquisa" ? `Responder a: ${w.value}` : `${w.value} para ${cur.name}`, w.why)}><Lightbulb /></button>}
+                              {(k === "formato" || k === "pesquisa") && <SaveIdea brand={brand} draft={ideaOf(k === "pesquisa" ? `Responder a: ${w.value}` : `${w.value} para ${cur.name}`, w.why, `Público-alvo, ${cur.name}`)} />}
                             </div>
                           );
                         })}
@@ -246,7 +244,7 @@ export function Publico({ brand, save, after }: StepProps) {
             {t.data.unknowns.map((u) => (
               <li key={u.question}>
                 <div className="col" style={{ gap: 2 }}><b className="small">{u.question}</b><span className="small muted">{u.how}</span></div>
-                <button className="btn ghost sm" onClick={() => toIdea(`Perguntar: ${u.question}`, u.how, "Stories")}><Lightbulb /> Criar ideia</button>
+                <SaveIdea brand={brand} draft={ideaOf(`Perguntar: ${u.question}`, u.how, "O que falta saber", "Stories")} />
               </li>
             ))}
           </ul>

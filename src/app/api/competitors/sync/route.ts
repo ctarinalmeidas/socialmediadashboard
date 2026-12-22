@@ -1,6 +1,6 @@
 import { withBudget } from "@/lib/apify";
 import { NextResponse } from "next/server";
-import { admin, liveServer, requireTeam } from "@/lib/server";
+import { liveServer, requireTeam } from "@/lib/server";
 import { apifyReady } from "@/lib/apify";
 import { syncBrand } from "@/lib/social-sync";
 
@@ -21,19 +21,4 @@ async function handlePOST(req: Request) {
   }
 }
 
-/** Cron da Vercel: atualiza todas as marcas. */
-async function handleGET(req: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
-  if (!liveServer || !apifyReady) return NextResponse.json({ skipped: true });
-  const { data } = await admin().from("brands").select("id");
-  const out: Record<string, unknown> = {};
-  for (const b of data ?? []) {
-    try { out[b.id] = await syncBrand(b.id); } catch (e) { out[b.id] = { error: e instanceof Error ? e.message : "erro" }; }
-  }
-  return NextResponse.json(out);
-}
-
 export const POST = (req: Request) => withBudget(285_000, () => handlePOST(req));
-
-export const GET = (req: Request) => withBudget(285_000, () => handleGET(req));

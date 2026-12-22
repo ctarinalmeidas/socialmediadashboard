@@ -11,7 +11,7 @@
  * Sem dependências do servidor: corre no navegador com os dados do `useStore`.
  */
 import type { Brand, Competitor, CompetitorPost, Idea, Insight, Post, Stat, PanoramaData, RhythmSlot } from "./types";
-import type { RadarData } from "./radar-shared";
+import { radarWindow } from "./radar-shared";
 import { analyse } from "./analytics";
 import { publicAsPosts } from "./public-posts";
 import { sectorHeat, times } from "./overview";
@@ -21,8 +21,10 @@ import { keyDatesBetween } from "./key-dates";
 import { addDays, parseDate, toISODate } from "./format";
 import { isRival } from "./handles";
 import { PLATFORMS } from "./constants";
+import { isOpen, originsOf } from "./idea-bank";
+import { mentions, productText } from "./products-shared";
 
-export type FactSource = "Estratégia" | "Auditoria" | "Analítica" | "Concorrentes" | "Tendências" | "Público" | "Datas" | "Ideias";
+export type FactSource = "Estratégia" | "Auditoria" | "Analítica" | "Concorrentes" | "Tendências" | "Público" | "Produtos" | "Datas" | "Ideias";
 /** Fontes que provam que uma proposta não é genérica (a estratégia sozinha não chega). */
 export const EVIDENCE_SOURCES: FactSource[] = ["Auditoria", "Analítica", "Concorrentes", "Tendências", "Público", "Ideias"];
 
@@ -40,6 +42,8 @@ export interface Fact {
   /** Pilar ou formato a que o facto diz respeito, para a interface agrupar. */
   pillar?: string;
   format?: string;
+  /** Ideia do banco: se a proposta entrar no calendário, a ideia fica usada. */
+  idea?: string;
 }
 
 export interface Slot {
@@ -221,10 +225,10 @@ export function planFacts(brand: Brand, db: PlanDb, from: string, to: string, to
   }
   for (const f of heat.formats.filter((x) => x.ratio >= 1.2)) add({ source: "Concorrentes", label: `${f.name} no setor ${times(f.ratio)}`, text: `No setor (últimos ${heat.days} dias, ${heat.accounts} contas), ${f.name} rendeu ${times(f.ratio)} o habitual de cada conta (${f.n} publicações).`, href: "/concorrentes", format: f.name });
 
-  /* Tendências e pesquisas do nicho (recolha diária/semanal das Tendências) */
-  const radar = latest<RadarData>(db, brand.id, "radar");
+  /* Tendências e pesquisas do nicho: as recolhas dos últimos 30 dias */
+  const radar = radarWindow(db.insights.filter((i) => i.brand_id === brand.id && i.kind === "radar"));
   if (radar) {
-    for (const i of radar.ideas ?? []) add({ source: "Tendências", label: `${i.source}: ${clip(i.trend, 40)}`, text: `Tendência (${i.source}, recolha de ${radar.fetched_at.slice(0, 10)}): ${clip(i.trend, 120)}. ${clip(i.why, 200)}`, href: "/tendencias" });
+    for (const i of (radar.ideas ?? []).slice(0, 12)) add({ source: "Tendências", label: `${i.source}: ${clip(i.trend, 40)}`, text: `Tendência (${i.source}, últimos 30 dias): ${clip(i.trend, 120)}. ${clip(i.why, 200)}`, href: "/tendencias" });
     for (const k of (radar.networks ?? []).slice(0, 6)) {
       const qs = (k.google?.questions ?? []).slice(0, 3);
       if (qs.length) add({ source: "Tendências", label: `Perguntas: ${k.k}`, text: `O que se pergunta no Google sobre “${k.k}”: ${qs.map((q) => `“${q}”`).join("; ")}.`, href: "/tendencias" });
@@ -244,10 +248,23 @@ export function planFacts(brand: Brand, db: PlanDb, from: string, to: string, to
   for (const q of (audit?.audience ?? []).filter((x) => x.confirmed).slice(0, 3))
     add({ source: "Público", label: `Público: ${clip(q.segment, 40)}`, text: `Segmento confirmado na auditoria: ${q.segment}. Prova: ${clip(q.evidence, 160)} (${q.source}).`, href: "/estrategia?passo=publico" });
 
+  /* Produtos: o que o site diz de cada um e há quanto tempo a marca não fala dele */
+  const cat = strat.catalog;
+  if (cat) {
+    const since = new Date(Date.parse(`${today}T12:00:00Z`) - 60 * DAY).toISOString().slice(0, 10);
+    const recent = all.filter((p) => p.brand_id === brand.id && p.status === "Publicado" && p.date >= since);
+    for (const p of cat.items.slice(0, 20)) {
+      const said = recent.filter((x) => mentions(p.name, `${x.title} ${x.caption}`, brand.name)).length;
+      // Só se fala de ausência com publicações suficientes para comparar.
+      const gap = recent.length >= 6 ? (said ? ` Nos últimos 60 dias: ${said} ${said === 1 ? "publicação fala" : "publicações falam"} dele.` : " Nos últimos 60 dias nenhuma publicação o refere pelo nome.") : "";
+      add({ source: "Produtos", label: clip(p.name, 50), text: `${p.kind === "servico" ? "Serviço" : "Produto"} da marca${p.group ? ` (${p.group})` : ""}: ${clip(productText(p, cat.at, today), 380)}.${gap}`, href: `/marca?tab=produtos&produto=${p.id}` });
+    }
+  }
+
   /* Datas-chave do período e ideias por usar */
   for (const k of keyDatesBetween(from, to)) add({ source: "Datas", label: k.name, text: `Data-chave em Portugal: ${k.name}, ${k.date} (${k.kind}).` });
-  for (const i of db.ideas.filter((x) => x.brand_id === brand.id && !x.used).slice(0, 12))
-    add({ source: "Ideias", label: clip(i.title, 50), text: `Ideia guardada no banco (${i.source || "equipa"}${i.pillar ? `, pilar ${i.pillar}` : ""}${i.format ? `, ${i.format}` : ""}): ${clip(i.title, 120)}${i.notes ? `. ${clip(i.notes, 140)}` : ""}`, pillar: i.pillar || undefined });
+  for (const i of db.ideas.filter((x) => x.brand_id === brand.id && isOpen(x)).sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, 12))
+    add({ source: "Ideias", label: clip(i.title, 50), text: `Ideia guardada no banco (${originsOf(i).map((o) => o.page).join(" e ")}${i.pillar ? `, pilar ${i.pillar}` : ""}${i.format ? `, ${i.format}` : ""}): ${clip(i.title, 120)}${i.notes ? `. ${clip(i.notes, 140)}` : ""}`, pillar: i.pillar || undefined, idea: i.id });
 
   return out;
 }

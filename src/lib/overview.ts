@@ -42,11 +42,12 @@ export function situation(posts: Post[], today: string) {
 /* ---------------- Ao rubro no setor (só outras marcas) ---------------- */
 
 export interface FormatHeat { name: string; ratio: number; n: number }
+const HEAT_DAYS = 30;
 export interface SectorHeat { days: number; formats: FormatHeat[]; top: Scored[]; accounts: number }
 
 /**
  * Benchmark: as publicações MAIS POPULARES (mais interações) de outras marcas nos últimos dias (pedido da Cat a 16/12:
- * sem filtro de "acima do habitual"). Começa nos 7 dias e só alarga para 14 ou 30 quando a semana tem menos de 6.
+ * sem filtro de "acima do habitual"). Sempre 30 dias (pedido da Cat a 22/12: uma semana é pouco para tirar conclusões).
  * No máximo 2 por conta, para não ser só uma marca. A própria marca fica sempre de fora.
  */
 export function sectorHeat(competitors: Competitor[], posts: CompetitorPost[], brandId: string): SectorHeat {
@@ -60,17 +61,11 @@ export function sectorHeat(competitors: Competitor[], posts: CompetitorPost[], b
     }
     return out;
   };
-  let best: SectorHeat = { days: 30, formats: [], top: [], accounts: 0 };
-  for (const days of [7, 14, 30]) {
-    const recent = scored.filter((s) => s.total > 0 && s.post.posted_at >= since(days));
-    if (!recent.length) continue;
-    const by = new Map<string, number[]>();
-    for (const s of recent.filter((x) => x.ratio > 0)) by.set(s.post.media_type || "Publicação", [...(by.get(s.post.media_type || "Publicação") ?? []), s.ratio]);
-    const formats = [...by.entries()].filter(([, v]) => v.length >= 2).map(([name, v]) => ({ name, ratio: median(v), n: v.length })).sort((a, b) => b.ratio - a.ratio);
-    best = { days, formats, top: pick(recent), accounts: new Set(recent.map((s) => s.post.competitor_id)).size };
-    if (best.top.length >= 6) break;
-  }
-  return best;
+  const recent = scored.filter((s) => s.total > 0 && s.post.posted_at >= since(HEAT_DAYS));
+  const by = new Map<string, number[]>();
+  for (const s of recent.filter((x) => x.ratio > 0)) by.set(s.post.media_type || "Publicação", [...(by.get(s.post.media_type || "Publicação") ?? []), s.ratio]);
+  const formats = [...by.entries()].filter(([, v]) => v.length >= 2).map(([name, v]) => ({ name, ratio: median(v), n: v.length })).sort((a, b) => b.ratio - a.ratio);
+  return { days: HEAT_DAYS, formats, top: pick(recent), accounts: new Set(recent.map((s) => s.post.competitor_id)).size };
 }
 
 /** Porque é que o setor ainda não tem leitura: concorrentes, quantos têm redes e quantas publicações há. */

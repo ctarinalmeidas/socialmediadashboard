@@ -46,6 +46,34 @@ export function activeKw(b: Pick<Brand, "strat">, tiers: KwTier[] = ["nucleo"], 
   return keywordsOf(b).filter((x) => x.on && tiers.includes(x.tier)).sort((a, z) => Number(!!z.own) - Number(!!a.own) || z.n - a.n || a.k.length - z.k.length).map((x) => x.k).slice(0, max);
 }
 
+const stem = (w: string) => (w.length > 4 ? w.replace(/(oes|aos|es|s)$/, "") : w);
+const stemsOf = (k: string) => norm(k).split(" ").filter((t) => t && !CONNECT.has(t)).map(stem);
+/** Junta as palavras por produto: "presunto", "presunto fatiado" e "presunto bísaro" são a mesma família. */
+export function kwFamilies(list: string[]): string[][] {
+  const fams: { key: string; items: { k: string; i: number }[] }[] = [];
+  // As de uma só palavra definem a família; as compostas entram na primeira que contêm.
+  for (const x of list.map((k, i) => ({ k, i, st: stemsOf(k) })).filter((x) => x.st.length).sort((a, b) => a.st.length - b.st.length || a.i - b.i)) {
+    const f = fams.find((y) => x.st.includes(y.key));
+    if (f) f.items.push(x); else fams.push({ key: x.st[0], items: [x] });
+  }
+  return fams.map((f) => f.items.sort((a, b) => a.i - b.i)).sort((a, b) => a[0].i - b[0].i).map((f) => f.map((x) => x.k));
+}
+/** Uma palavra de cada produto de cada vez, para nenhum produto ocupar a lista toda (Cat, 22/12: "está muito focado no presunto"). */
+export function spreadKw(list: string[], max: number, perFamily = Infinity): string[] {
+  const fams = kwFamilies(list), out: string[] = [];
+  for (let r = 0; r < perFamily && out.length < max && fams.some((f) => f[r]); r++) for (const f of fams) if (f[r] && out.length < max) out.push(f[r]);
+  return out;
+}
+
+/** Palavras monitorizadas nas Tendências: 12, do núcleo e do nicho, no máximo 2 por produto enquanto houver outros produtos. */
+export function monitoredKw(b: Pick<Brand, "strat">): string[] {
+  const core = activeKw(b, ["nucleo"]), niche = activeKw(b, ["nicho"]);
+  const a = spreadKw(core, 8, 2);
+  const withNiche = [...a, ...spreadKw(niche, 50, 1)].filter((k, i, l) => l.indexOf(k) === i);
+  const two = spreadKw(withNiche, 12, 2);
+  return [...new Set([...two, ...spreadKw([...core, ...niche], 12)])].slice(0, 12);
+}
+
 /** Palavras do núcleo que um texto partilha com a marca (bio, legendas, nome, site de um concorrente). */
 export function sharedKw(core: string[], text: string): string[] {
   const t = norm(text);

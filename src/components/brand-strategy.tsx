@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink, Eye, Heart, MessageCircle, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { AutoText } from "./brief";
 import { ConfirmButton, Media } from "./ui";
 import { PlatformIcon } from "./platform-icon";
 import { fmt } from "@/lib/metrics";
@@ -10,207 +9,19 @@ import { relTime, uid } from "@/lib/format";
 import { isLive, LIVE_HINT, postApi } from "@/lib/api-client";
 import { fbUrl, igHandle, isRival, MANUAL, ttHandle } from "@/lib/handles";
 import { scorePosts } from "@/lib/outliers";
-import { emptyJourney } from "@/lib/seed";
 import { stratOf } from "@/lib/strategy";
 import { discoverRivals, whyWithEvidence } from "@/lib/rivals-client";
-import type { Brand, Competitor, JourneyStage, Persona, PillarDetail, VoiceTrait } from "@/lib/types";
-
-type P = { brand: Brand; save: (b: Brand) => void };
-const T = (p: { value: string; placeholder: string; onCommit: (v: string) => void; className?: string }) => <AutoText editable {...p} />;
+import type { Brand, Competitor } from "@/lib/types";
 
 /* ---------------- Brand voice ---------------- */
-export function VoiceSection({ brand, save }: P) {
-  const traits = brand.voice_traits ?? [];
-  const set = (list: VoiceTrait[]) => save({ ...brand, voice_traits: list });
-  const patch = (id: string, p: Partial<VoiceTrait>) => set(traits.map((t) => (t.id === id ? { ...t, ...p } : t)));
-  return (
-    <>
-      <div className="card pad">
-        <div className="section-title"><h2>Em resumo</h2></div>
-        <T value={brand.tone} placeholder="Como a marca fala, numa ou duas frases." onCommit={(tone) => save({ ...brand, tone })} className="lead-text" />
-      </div>
-      <div className="section-title" style={{ marginBottom: -8 }}><h2>Traços da voz</h2><span className="spacer" /><button className="btn sm" onClick={() => set([...traits, { id: uid("vt"), trait: "", description: "", example: "" }])}><Plus /> Traço</button></div>
-      {traits.length === 0 ? <div className="card empty"><p>Define 3 a 4 traços (ex.: caloroso, direto) com o que significam e um exemplo de frase.</p></div> : (
-        <div className="grid g3">
-          {traits.map((t) => (
-            <div key={t.id} className="card pad col" style={{ gap: 8 }}>
-              <div className="row"><input className="inline-input trait-name" defaultValue={t.trait} key={t.id + t.trait} placeholder="Traço" aria-label="Traço" onBlur={(e) => e.target.value !== t.trait && patch(t.id, { trait: e.target.value })} /><ConfirmButton className="btn ghost sm icon-btn" label="Apagar" confirmLabel="Apagar?" onConfirm={() => set(traits.filter((x) => x.id !== t.id))}><Trash2 /></ConfirmButton></div>
-              <T value={t.description} placeholder="O que significa na prática" onCommit={(description) => patch(t.id, { description })} />
-              <div className="quote"><T value={t.example} placeholder="Exemplo de frase" onCommit={(example) => patch(t.id, { example })} /></div>
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="grid g2">
-        <div className="card pad"><div className="section-title"><h2>Palavras a usar</h2></div><T value={brand.words_use ?? ""} placeholder="separadas por vírgula" onCommit={(words_use) => save({ ...brand, words_use })} /></div>
-        <div className="card pad"><div className="section-title"><h2>Palavras a evitar</h2></div><T value={brand.words_avoid ?? ""} placeholder="separadas por vírgula" onCommit={(words_avoid) => save({ ...brand, words_avoid })} /></div>
-      </div>
-      <div className="grid g2">
-        <div className="card pad"><div className="section-title"><h2>Fazer</h2></div><T value={brand.dos} placeholder="O que a marca faz sempre" onCommit={(dos) => save({ ...brand, dos })} /></div>
-        <div className="card pad"><div className="section-title"><h2>Evitar</h2></div><T value={brand.donts} placeholder="O que a marca nunca faz" onCommit={(donts) => save({ ...brand, donts })} /></div>
-      </div>
-    </>
-  );
-}
-
 /* ---------------- Pilares ---------------- */
-export function PillarsSection({ brand, save }: P) {
-  const { db } = useStore();
-  const details = brand.pillar_details ?? [];
-  const get = (name: string): PillarDetail => details.find((d) => d.name === name) ?? { name, description: "", share: null, examples: "" };
-  const patch = (name: string, p: Partial<PillarDetail>) => save({ ...brand, pillar_details: [...details.filter((d) => d.name !== name), { ...get(name), ...p }] });
-  const rename = (old: string, name: string) => {
-    if (!name.trim() || name === old) return;
-    save({ ...brand, pillars: brand.pillars.map((x) => (x === old ? name.trim() : x)), pillar_details: details.map((d) => (d.name === old ? { ...d, name: name.trim() } : d)) });
-  };
-  const [n, setN] = useState("");
-  const posts = db.posts.filter((p) => p.brand_id === brand.id);
-  const planned = brand.pillars.map((x) => get(x).share ?? 0).reduce((a, b) => a + b, 0);
-  return (
-    <>
-      <div className="card pad">
-        <div className="section-title"><h2>Distribuição</h2><span className="tiny muted">planeado vs. o que está no calendário</span></div>
-        {brand.pillars.length === 0 ? <p className="muted small">Sem pilares.</p> : (
-          <div className="col" style={{ gap: 12 }}>
-            {brand.pillars.map((name) => {
-              const real = posts.length ? Math.round((posts.filter((p) => p.pillar === name).length / posts.length) * 100) : 0;
-              const plan = get(name).share;
-              return (
-                <div key={name} className="pdist">
-                  <b>{name}</b>
-                  <div className="col" style={{ gap: 4, flex: 1 }}>
-                    <div className="row tiny muted"><span style={{ width: 70 }}>Planeado</span><div className="bar-h" style={{ flex: 1 }}><i style={{ width: `${plan ?? 0}%`, background: "#c7c7cc" }} /></div><span className="num">{plan === null ? "–" : `${plan}%`}</span></div>
-                    <div className="row tiny muted"><span style={{ width: 70 }}>Calendário</span><div className="bar-h" style={{ flex: 1 }}><i style={{ width: `${real}%` }} /></div><span className="num">{real}%</span></div>
-                  </div>
-                </div>
-              );
-            })}
-            {planned > 0 && planned !== 100 && <p className="tiny muted">As percentagens planeadas somam {planned}%.</p>}
-          </div>
-        )}
-      </div>
-      <div className="grid g3">
-        {brand.pillars.map((name) => {
-          const d = get(name);
-          return (
-            <div key={name} className="card pad col" style={{ gap: 8 }}>
-              <div className="row"><input className="inline-input trait-name" defaultValue={name} key={name} onBlur={(e) => rename(name, e.target.value)} aria-label="Nome do pilar" />
-                <label className="row tiny muted" style={{ gap: 4 }}><input className="input share" inputMode="numeric" defaultValue={d.share ?? ""} key={name + d.share} onBlur={(e) => patch(name, { share: e.target.value === "" ? null : Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} />%</label>
-                <ConfirmButton className="btn ghost sm icon-btn" label="Apagar" confirmLabel="Apagar?" onConfirm={() => save({ ...brand, pillars: brand.pillars.filter((x) => x !== name), pillar_details: details.filter((x) => x.name !== name) })}><Trash2 /></ConfirmButton>
-              </div>
-              <T value={d.description} placeholder="O que entra neste pilar e porquê" onCommit={(description) => patch(name, { description })} />
-              <span className="tiny muted">Exemplos</span>
-              <T value={d.examples} placeholder="Ideias e formatos" onCommit={(examples) => patch(name, { examples })} />
-            </div>
-          );
-        })}
-        <form className="card pad col" style={{ gap: 8, justifyContent: "center", borderStyle: "dashed" }} onSubmit={(e) => { e.preventDefault(); if (n.trim() && !brand.pillars.includes(n.trim())) { save({ ...brand, pillars: [...brand.pillars, n.trim()] }); setN(""); } }}>
-          <input className="input" value={n} onChange={(e) => setN(e.target.value)} placeholder="Novo pilar" aria-label="Novo pilar" />
-          <button className="btn sm" type="submit"><Plus /> Acrescentar</button>
-        </form>
-      </div>
-    </>
-  );
-}
-
 /* ---------------- Público-alvo ---------------- */
-export function AudienceSection({ brand, save }: P) {
-  const list = brand.personas ?? [];
-  const set = (personas: Persona[]) => save({ ...brand, personas });
-  const patch = (id: string, p: Partial<Persona>) => set(list.map((x) => (x.id === id ? { ...x, ...p } : x)));
-  return (
-    <>
-      <div className="card pad">
-        <div className="section-title"><h2>Em resumo</h2></div>
-        <T value={brand.audience} placeholder="A quem a marca fala." onCommit={(audience) => save({ ...brand, audience })} className="lead-text" />
-      </div>
-      <div className="section-title" style={{ marginBottom: -8 }}>
-        <h2>Segmentos do público</h2>
-        <span className="tiny muted">1 a 3, pelo que querem conseguir e não pela idade</span>
-        <span className="spacer" />
-        <button className="btn sm" onClick={() => set([...list, { id: uid("pe"), name: "", age: "", description: "", needs: "", pains: "", channels: "", role: "", job: "", objections: "", beliefs: "", level: "", language: "", source: "", evidence: "" }])} disabled={list.length >= 3}><Plus /> Segmento</button>
-      </div>
-      {list.length === 0 && <div className="card empty"><p>Começa pelo segmento que mais conta para a marca agora. O que tenta conseguir, o que o impede e as palavras que usa valem mais do que idade e localização.</p></div>}
-      <div className="grid g2">
-        {list.map((x) => {
-          const confirmed = x.evidence === "confirmado";
-          return (
-            <div key={x.id} className="card pad col persona" style={{ gap: 12 }}>
-              <div className="row" style={{ gap: 12 }}>
-                <span className="persona-av" aria-hidden>{(x.name || "?").slice(0, 1).toUpperCase()}</span>
-                <div className="col" style={{ flex: 1, gap: 0 }}>
-                  <label className="sr-only" htmlFor={`pn-${x.id}`}>Nome do segmento</label>
-                  <input id={`pn-${x.id}`} className="inline-input trait-name" defaultValue={x.name} key={x.id + x.name} aria-label="Nome do segmento" placeholder="Nome do segmento, ex.: Quem recebe a família ao domingo" onBlur={(e) => e.target.value !== x.name && patch(x.id, { name: e.target.value })} />
-                  <label className="sr-only" htmlFor={`pa-${x.id}`}>Quem são</label>
-                  <input id={`pa-${x.id}`} className="inline-input small muted" defaultValue={x.age} key={x.id + x.age} aria-label="Quem são" placeholder="Quem são, em poucas palavras (só o que muda o conteúdo)" onBlur={(e) => e.target.value !== x.age && patch(x.id, { age: e.target.value })} />
-                </div>
-                <ConfirmButton className="btn ghost sm icon-btn" label="Apagar segmento" confirmLabel="Apagar?" onConfirm={() => set(list.filter((y) => y.id !== x.id))}><Trash2 /></ConfirmButton>
-              </div>
-              <div className="row wrap" style={{ gap: 8 }}>
-                <label className="row tiny" style={{ gap: 6 }}><span className="muted">Papel</span>
-                  <select className="input sm" style={{ width: "auto" }} value={x.role ?? ""} onChange={(e) => patch(x.id, { role: e.target.value as Persona["role"] })}>
-                    <option value="">Por definir</option><option value="segue">Segue e partilha</option><option value="decide">Decide a compra</option><option value="ambos">Os dois</option>
-                  </select>
-                </label>
-                <label className="row tiny" style={{ gap: 6 }}><span className="muted">Nível</span>
-                  <select className="input sm" style={{ width: "auto" }} value={x.level ?? ""} onChange={(e) => patch(x.id, { level: e.target.value as Persona["level"] })}>
-                    <option value="">Por definir</option><option value="iniciante">Iniciante</option><option value="intermédio">Intermédio</option><option value="especialista">Especialista</option>
-                  </select>
-                </label>
-                <span className="spacer" />
-                <button className={`chip ${confirmed ? "t-sage" : "t-sand"}`} onClick={() => patch(x.id, { evidence: confirmed ? "" : "confirmado" })} aria-pressed={confirmed} title="Muda entre hipótese e confirmado">
-                  {confirmed ? "Confirmado com fontes" : "Hipótese por validar"}
-                </button>
-              </div>
-              <div className="kv2">
-                <span>Quer conseguir</span><T value={x.job ?? ""} placeholder="O trabalho a fazer: o que tenta resolver (prático e emocional)" onCommit={(job) => patch(x.id, { job })} />
-                <span>O que impede</span><T value={x.pains} placeholder="Dores, o que bloqueia" onCommit={(pains) => patch(x.id, { pains })} />
-                <span>O que deseja</span><T value={x.needs} placeholder="O resultado que quer ter" onCommit={(needs) => patch(x.id, { needs })} />
-                <span>Porque hesita</span><T value={x.objections ?? ""} placeholder="Objeções que o conteúdo deve responder" onCommit={(objections) => patch(x.id, { objections })} />
-                <span>O que já acredita</span><T value={x.beliefs ?? ""} placeholder="Ideias feitas que o conteúdo pode confirmar ou desafiar" onCommit={(beliefs) => patch(x.id, { beliefs })} />
-                <span>Onde está</span><T value={x.channels} placeholder="Redes e em que modo (inspirar-se, aprender, comprar)" onCommit={(channels) => patch(x.id, { channels })} />
-                <span>Quem é</span><T value={x.description} placeholder="Notas que mudam a forma de escrever" onCommit={(description) => patch(x.id, { description })} />
-              </div>
-              <div className="col lang-bank" style={{ gap: 6 }}>
-                <span className="lbl">Nas palavras deles</span>
-                <T value={x.language ?? ""} placeholder="Frases reais, tal e qual, uma por linha (comentários, avaliações, mensagens, reuniões)" onCommit={(language) => patch(x.id, { language })} />
-                <T value={x.source ?? ""} placeholder="De onde vêm estas frases" onCommit={(source) => patch(x.id, { source })} />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </>
-  );
-}
-
 /* ---------------- Customer journey ---------------- */
-const ROWS: { k: keyof JourneyStage; label: string }[] = [
-  { k: "goal", label: "Objetivo" }, { k: "content", label: "Conteúdo" }, { k: "channels", label: "Canais" }, { k: "kpi", label: "Como medir" },
-];
-export function JourneySection({ brand, save }: P) {
-  const stages = brand.journey?.length ? brand.journey : emptyJourney();
-  const patch = (i: number, p: Partial<JourneyStage>) => save({ ...brand, journey: stages.map((s, j) => (j === i ? { ...s, ...p } : s)) });
-  return (
-    <div className="card journey-wrap">
-      <div className="journey" style={{ gridTemplateColumns: `110px repeat(${stages.length}, minmax(170px, 1fr))` }}>
-        <span />
-        {stages.map((s, i) => <div key={s.stage} className="j-head"><span className="j-n">{i + 1}</span>{s.stage}</div>)}
-        {ROWS.map((r) => (
-          <div key={r.k} style={{ display: "contents" }}>
-            <span className="j-label">{r.label}</span>
-            {stages.map((s, i) => <div key={s.stage + r.k} className="j-cell"><T value={s[r.k]} placeholder="—" onCommit={(v) => patch(i, { [r.k]: v })} /></div>)}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 /* ---------------- Concorrentes ---------------- */
 type Proposed = { name: string; instagram: string; tiktok: string; facebook: string; website: string; why: string; source: string; followers?: number | null; picture?: string; evidence?: string[] };
 
-export function CompetitorsSection({ brand }: { brand: Brand }) {
+/** `feed = false` (página Concorrentes): sem "Últimas publicações", que já estão no separador Publicações. */
+export function CompetitorsSection({ brand, feed = true }: { brand: Brand; feed?: boolean }) {
   const { db, upsert, remove, toast } = useStore();
   const list = db.competitors.filter((c) => c.brand_id === brand.id && isRival(c));
   const pending = db.competitors.filter((c) => c.brand_id === brand.id && c.kind !== "marca" && !isRival(c) && c.kind !== "excluido");
@@ -309,8 +120,8 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
       )}
 
       {pending.length > 0 && <p className="tiny muted" style={{ margin: 0 }}>{pending.length === 1 ? `${pending[0].name} não aparece` : `${pending.length} concorrentes não aparecem`} enquanto não houver redes confirmadas no país da marca. A procura repete-se sozinha.</p>}
-      <div className="grid comp-grid">
-        <div className="col" style={{ gap: 12 }}>
+      <div className={`grid comp-grid ${feed ? "" : "solo"}`}>
+        <div className={feed ? "col" : "comp-solo"} style={{ gap: 12 }}>
           {list.map((c) => (
             <div key={c.id} role="button" tabIndex={0} aria-pressed={filter === c.id} className={`card comp ${filter === c.id ? "on" : ""}`} onClick={() => setFilter(filter === c.id ? "" : c.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setFilter(filter === c.id ? "" : c.id); } }}>
               <div className="row" style={{ gap: 10 }}>
@@ -361,7 +172,7 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
             <button className="btn sm" type="submit"><Plus /> Acrescentar</button>
           </form>
         </div>
-        <div className="card pad">
+        {feed && <div className="card pad">
           <div className="section-title"><h2>Últimas publicações</h2>{filter && <button className="btn ghost sm" onClick={() => setFilter("")}>Ver todas</button>}</div>
           {posts.length === 0 ? <p className="small muted">{list.length ? "Ainda sem publicações. Carrega em “Atualizar agora”." : "Acrescenta concorrentes, ou carrega em “Encontrar concorrentes”, para ver aqui o que publicam."}</p> : (
             <div className="cfeed">
@@ -387,7 +198,7 @@ export function CompetitorsSection({ brand }: { brand: Brand }) {
               })}
             </div>
           )}
-        </div>
+        </div>}
       </div>
     </>
   );

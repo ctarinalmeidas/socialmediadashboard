@@ -6,7 +6,7 @@ import {
 import { BrandAvatar, Media } from "./ui";
 import { StickerView } from "./story-sticker";
 import { NetLogo, PlatformIcon } from "./platform-icon";
-import { captionFor, creativeKind, isTextPost, slideCopy, variantOf, versionsOf } from "@/lib/posts";
+import { captionFor, coverRefs, creativeKind, isTextPost, slideCopy, variantOf, versionsOf } from "@/lib/posts";
 import { dayMonth } from "@/lib/format";
 import type { Brand, Post, Slide, Version } from "@/lib/types";
 
@@ -69,7 +69,8 @@ function Face({ item, post, ratio, dark, i }: { item: Item; post: Post; ratio: s
   const [w, h] = ratio.split(":").map(Number);
   const tall = h / (w || 1) > 1.4;
   // Sem ficheiro final, a referência visual do slide (ou a primeira) serve de capa.
-  const cover = post.refs[i]?.url || post.refs.find((r) => r.url)?.url || undefined;
+  const refs = coverRefs(post);
+  const cover = refs[i]?.url || refs.find((r) => r?.url)?.url || undefined;
   return (
     <Media url={cover} seed={post.id} className={`sw-media sf ${tall ? "tall" : ""} ${dark || cover ? "dark" : ""} ${cover ? "on-img" : ""}`} style={{ aspectRatio: ar }}>
       <div className="sf-copy">

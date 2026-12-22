@@ -7,8 +7,8 @@ import type { SharePayload } from "@/lib/share";
 import { ClientPostCard } from "@/components/client-card";
 import { variantOf } from "@/lib/posts";
 import { DesignerBrief } from "@/components/designer-brief";
-import { Conversation, DateChip, FormatLine, VersionsPanel } from "@/components/brief";
-import { BrandAvatar, ConfirmButton, Media, Seg, StatusChip } from "@/components/ui";
+import { Conversation, FormatLine, VersionsPanel } from "@/components/brief";
+import { BrandAvatar, ConfirmButton, Media, StatusChip } from "@/components/ui";
 import { daysUntil, dayMonth, longDate, weekLabel, weekStart } from "@/lib/format";
 import type { Post } from "@/lib/types";
 
@@ -36,9 +36,18 @@ function NameGate({ role, onSave }: { role: string; onSave: (n: string) => void 
 
 export default function SharedPage() {
   const { token } = useParams<{ token: string }>();
-  const api = useMemo(() => shareApi(token), [token]);
+  const [error, setError] = useState("");
+  // Uma falha a guardar mostra-se sempre; o texto escrito fica no campo para tentar outra vez.
+  const api = useMemo(() => {
+    const raw = shareApi(token);
+    const told = <A extends unknown[]>(fn: (...a: A) => Promise<void>) => async (...a: A) => {
+      setError("");
+      try { await fn(...a); } catch (e) { setError(e instanceof Error && e.message !== "Erro" ? e.message : "Não foi possível guardar. Tente outra vez."); throw e; }
+    };
+    return { load: raw.load, decide: told(raw.decide), comment: told(raw.comment), addVersion: told(raw.addVersion) };
+  }, [token]);
   const [data, setData] = useState<SharePayload | null | undefined>(undefined);
-  const refresh = useCallback(() => api.load().then(setData).catch(() => setData(null)), [api]);
+  const refresh = useCallback(() => api.load().then(setData).catch(() => setData((d) => d ?? null)), [api]);
 
   useEffect(() => {
     refresh();
@@ -55,7 +64,12 @@ export default function SharedPage() {
         <div className="card"><h2>Link indisponível</h2><p className="muted">Este link não existe, expirou ou foi desativado. Peça um novo link à agência.</p></div>
       </div>
     );
-  return data.link.role === "cliente" ? <ClientView data={data} api={api} refresh={refresh} /> : <CreativeView data={data} api={api} refresh={refresh} />;
+  return (
+    <>
+      {data.link.role === "cliente" ? <ClientView data={data} api={api} refresh={refresh} /> : <CreativeView data={data} api={api} refresh={refresh} />}
+      {error && <div className="toasts" role="alert"><div className="toast">{error}</div></div>}
+    </>
+  );
 }
 
 type ViewProps = { data: SharePayload; api: ReturnType<typeof shareApi>; refresh: () => void };
@@ -130,7 +144,7 @@ function ClientCalendar({ data, api, refresh }: ViewProps) {
           <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> Só o que falta aprovar
         </label>
         {waiting.length > 1 && (
-          <ConfirmButton className="btn sm" confirmLabel={`Aprovar as ${waiting.length}? Toque de novo`} onConfirm={async () => { for (const p of waiting) await api.decide(p.id, "ok", "", name); refresh(); }}>
+          <ConfirmButton className="btn sm" confirmLabel={`Aprovar as ${waiting.length}? Toque de novo`} onConfirm={async () => { try { for (const p of waiting) await api.decide(p.id, "ok", "", name); } catch { /* o erro já aparece */ } refresh(); }}>
             Aprovar todas ({waiting.length})
           </ConfirmButton>
         )}
@@ -194,7 +208,6 @@ function CreativeView({ data, api, refresh }: ViewProps) {
     history.replaceState(null, "", u);
     window.scrollTo({ top: 0 });
   };
-  const [netPick, setNet] = useState("");
   const post = data.posts.find((p) => p.id === sel);
   if (!name) return <div className="public"><Header data={data} subtitle="Briefs para design e vídeo" /><NameGate role="criativo" onSave={setName} /></div>;
 
@@ -210,7 +223,7 @@ function CreativeView({ data, api, refresh }: ViewProps) {
         </div>
         {(() => {
           const nets = post.platforms.length ? post.platforms : ["Instagram"];
-          const net = nets.includes(netPick) ? netPick : nets[0];
+          const net = nets[0];
           return (
             <>
               <DesignerBrief post={post} brand={data.brand} versions={versions} />

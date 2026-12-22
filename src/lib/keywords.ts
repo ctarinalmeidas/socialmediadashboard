@@ -52,9 +52,9 @@ function candidates(text: string, banned: Set<string>): { k: string; n: number }
   return [...count.entries()].filter(([k, n]) => n >= (k.includes(" ") ? 2 : 2)).map(([k, n]) => ({ k, n })).sort((a, b) => b.n - a.n).slice(0, 160);
 }
 
-export interface KeywordInput { brand: Brand; captions: string[]; bio?: string }
+export interface KeywordInput { brand: Brand; captions: string[]; bio?: string; /** Catálogo já recolhido (nomes, gamas e descrições). */ products?: string }
 
-export async function extractKeywords({ brand, captions, bio = "" }: KeywordInput): Promise<{ list: BrandKeyword[]; sources: string[]; errors: string[]; pages: { url: string; text: string }[] }> {
+export async function extractKeywords({ brand, captions, bio = "", products = "" }: KeywordInput): Promise<{ list: BrandKeyword[]; sources: string[]; errors: string[]; pages: { url: string; text: string }[] }> {
   const errors: string[] = [];
   const sources: string[] = [];
   const cc = (brand.country || "PT").toLowerCase();
@@ -70,6 +70,8 @@ export async function extractKeywords({ brand, captions, bio = "" }: KeywordInpu
     more.forEach((m, i) => { if (m?.text && (m.log.status === "lida" || m.log.status === "leitor")) { pagesRead.push({ url: inner[i], text: m.text }); sources.push(inner[i]); } });
     siteText = pagesRead.map((p) => p.text).join(" \n ");
   }
+  // Os produtos à frente: garantem que todas as gamas chegam ao modelo, mesmo num site com muito texto.
+  if (products) siteText = `${products.slice(0, 7000)} \n ${siteText}`;
   const socialText = [bio, ...captions].join(" \n ");
   if (!siteText.trim() && !socialText.trim()) return { list: [], sources, errors: [...errors, "Sem texto do site nem das redes para ler."], pages: pagesRead };
   const nSite = norm(siteText), nSocial = norm(socialText);
@@ -88,9 +90,9 @@ export async function extractKeywords({ brand, captions, bio = "" }: KeywordInpu
       "Escolhe 35 a 45 palavras-chave ESPECÍFICAS do nicho desta marca, tiradas destes textos (palavras ou expressões que aparecem tal e qual no site ou nas redes, em minúsculas, 1 a 3 palavras). " +
       "Teste de cada palavra: pesquisada sozinha em Portugal, leva a marcas do mesmo nicho? Se não (prato, sabor, qualidade, tradição, família, receita, loja, Natal, presente, gourmet), fica de fora, a não ser numa expressão do nicho que exista no texto (ex.: 'tábua de enchidos'). " +
       "Nunca: o nome da marca, nomes de linhas ou produtos com marca própria, cidades ou regiões sozinhas, palavras de marketing. " +
-      "tier: 'nucleo' (8 a 12: os produtos e a categoria, as mais específicas, ex.: presunto, enchidos, fumeiro, charcutaria), 'nicho' (processo, origem, variações, ex.: cura lenta, fumado, porco bísaro), 'contexto' (ocasiões e usos, ex.: petiscos, tábua de queijos). " +
+      "tier: 'nucleo' (8 a 12: os produtos e a categoria, as mais específicas; cobre TODA a gama de produtos dos textos, no máximo 3 por produto, ex.: presunto, enchidos, fumeiro, charcutaria), 'nicho' (processo, origem, variações, ex.: cura lenta, fumado, porco bísaro), 'contexto' (ocasiões e usos, ex.: petiscos, tábua de queijos). " +
       "group: Produtos, Categoria, Processo e origem ou Ocasiões.",
-      { type: "object", additionalProperties: false, required: ["items"], properties: { items: { type: "array", items: { type: "object", additionalProperties: false, required: ["k", "tier", "group"], properties: { k: { type: "string" }, tier: { type: "string", enum: ["nucleo", "nicho", "contexto"] }, group: { type: "string" } } } } } },
+      { type: "object", additionalProperties: false, required: ["items"], properties: { items: { type: "array", items: { type: "object", additionalProperties: false, required: ["k", "tier", "group"], properties: { k: { type: "string" }, tier: { type: "string", enum: ["nucleo", "nicho", "contexto"] }, group: { type: "string" } } } } } }, { light: true },
     ).catch((e) => { errors.push(`Modelo: ${e instanceof Error ? e.message : "erro"}`); return { items: [] as Pick[] }; });
     picked = out.items;
   }

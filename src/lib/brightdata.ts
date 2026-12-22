@@ -85,10 +85,10 @@ async function scrapeRaw(dataset: string, input: Item[], extra = ""): Promise<It
     if (!id) throw new Error("Bright Data não devolveu o pedido.");
     while (Date.now() < deadline - 8000) {
       await sleep(6000);
-      const p = await fetch(`${API}/progress/${id}`, { headers: headers(), cache: "no-store" }).then((x) => x.json()).catch(() => ({})) as { status?: string };
+      const p = await fetch(`${API}/progress/${id}`, { headers: headers(), cache: "no-store", signal: AbortSignal.timeout(15000) }).then((x) => x.json()).catch(() => ({})) as { status?: string };
       if (p.status === "failed") throw new Error("Bright Data: a recolha falhou.");
       if (p.status === "ready") {
-        const d = await fetch(`${API}/snapshot/${id}?format=json`, { headers: headers(), cache: "no-store" });
+        const d = await fetch(`${API}/snapshot/${id}?format=json`, { headers: headers(), cache: "no-store", signal: AbortSignal.timeout(Math.max(8000, deadline - Date.now())) });
         return rowsOf(await d.json().catch(() => []));
       }
     }

@@ -226,6 +226,12 @@ export interface StrategyState {
   siteKnowledge?: SiteKnowledge;
   /** Palavras-chave específicas do nicho, da auditoria inicial (`keywords-shared.ts`). */
   keywords?: import("./keywords-shared").BrandKeywords;
+  /** Blogs do setor: os que a equipa não quer seguir e os que acrescentou (`blogs-shared.ts`). */
+  blogs?: import("./blogs-shared").BlogPrefs;
+  /** Produtos e serviços: os retirados e os acrescentados pela equipa (`products-shared.ts`). */
+  products?: import("./products-shared").ProductPrefs;
+  /** Resumo dos produtos e serviços lidos no site; entra no contexto do modelo. A ficha completa está em `insights` `products-<marca>`. */
+  catalog?: import("./products-shared").Catalog;
   /** Propostas da leitura da manhã (Visão geral): aplicada ao plano ou continuar como está. Chave = título. */
   proposals?: Record<string, "aplicada" | "continuar">;
 }
@@ -309,7 +315,7 @@ export interface Insight {
   id: string;
   brand_id: string;
   /** panorama = leitura das contas públicas; afinar = sugestões a partir dos resultados (dados noutro formato). */
-  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh" | "tool" | "trends" | "radar" | "rivals";
+  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh" | "tool" | "trends" | "radar" | "rivals" | "tags" | "rivalpool" | "followers" | "rivalideas" | "blogs" | "note" | "report" | "products" | "brainstorm";
   data: PanoramaData;
   sources: string[];
   created_at: string;
@@ -407,7 +413,11 @@ export interface Stat {
   created_at: string;
 }
 
-export type IdeaSource = "Equipa" | "Cliente" | "Tendência" | "Comentários" | "Concorrência" | "Claude" | "Publicações recomendadas";
+export type IdeaSource = "Equipa" | "Cliente" | "Tendência" | "Comentários" | "Concorrência" | "Claude" | "Publicações recomendadas" | "Estratégia" | "Analítica" | "Blogs" | "Reuniões" | "Brainstorm";
+
+/** Página onde a ideia foi guardada ("Equipa" e "Cliente": escrita à mão no banco). */
+export type IdeaPage = "Visão geral" | "Estratégia" | "Analítica" | "Concorrentes" | "Tendências" | "Blogs" | "Reuniões" | "Brainstorm" | "Equipa" | "Cliente";
+export interface IdeaOrigin { page: IdeaPage; section: string; href: string; why: string; url: string; at: string }
 
 export interface Idea {
   id: string;
@@ -420,8 +430,11 @@ export interface Idea {
   notes: string;
   used: boolean;
   created_at: string;
-  /** Pontuação 1 a 3: encaixe no pilar, evidência do público, serve o objetivo, esforço (3 = pouco). */
-  score?: { fit?: number; evidence?: number; goal?: number; effort?: number };
+  /**
+   * Pontuação 1 a 3: encaixe no pilar, evidência do público, serve o objetivo, esforço (3 = pouco).
+   * `from`: páginas de onde veio; `post`: publicação criada a partir da ideia (jsonb, sem migração; ver `idea-bank.ts`).
+   */
+  score?: { fit?: number; evidence?: number; goal?: number; effort?: number; from?: IdeaOrigin[]; post?: string };
   /** Degrau de teste: ideia, teste, carrossel, video, serie, posta de parte. */
   stage?: string;
   /** Sinal do público que deu origem à ideia. */

@@ -4,6 +4,7 @@ import { isRival } from "@/lib/handles";
 import { Check } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { stratOf } from "@/lib/strategy";
+import { PRODUCTS_ID, productPrefs, shownProducts, type ProductsData } from "@/lib/products-shared";
 import type { Brand } from "@/lib/types";
 import { Ring } from "./estrategia/hero";
 
@@ -16,10 +17,15 @@ export function readiness(brand: Brand, db: ReturnType<typeof useStore>["db"]): 
   const rivals = db.competitors.filter((c) => c.brand_id === brand.id && isRival(c));
   const own = db.competitors.find((c) => c.brand_id === brand.id && c.kind === "marca");
   const ownPosts = own ? db.competitor_posts.some((p) => p.competitor_id === own.id) : false;
+  const sold = shownProducts(db.insights.find((i) => i.id === PRODUCTS_ID(brand.id))?.data as unknown as ProductsData | undefined, productPrefs(brand)).filter((p) => !p.gone);
+  // O nome segue o que a marca vende; antes da recolha ainda não se sabe.
+  const goods = sold.some((p) => p.kind === "produto"), services = sold.some((p) => p.kind === "servico");
+  const offer = goods && services ? "Produtos e serviços" : services ? "Serviços" : goods ? "Produtos" : "Produtos ou serviços";
   return [
     { label: "Website", ok: !!l.site, href: "/marca" },
     { label: "Redes sociais", ok: !!(l.instagram || l.facebook || l.tiktok || l.linkedin || l.youtube), href: "/marca" },
     { label: "Posicionamento", ok: !!(brand.positioning || brand.profile?.oneLiner), href: "/marca" },
+    { label: offer, ok: sold.length > 0, href: "/marca?tab=produtos" },
     { label: "Auditoria da marca", ok: !!(st.audit || st.auditSkip), href: "/estrategia?passo=auditoria" },
     { label: "Público-alvo", ok: (brand.personas ?? []).some((p) => p.name), href: "/estrategia?passo=publico" },
     { label: "Tom de voz", ok: !!(st.voice?.target?.length || brand.voice_traits?.length), href: "/estrategia?passo=voz" },
@@ -30,7 +36,7 @@ export function readiness(brand: Brand, db: ReturnType<typeof useStore>["db"]): 
   ];
 }
 
-export function BrandReadiness({ brand, compact = false }: { brand: Brand; compact?: boolean }) {
+export function BrandReadiness({ brand, compact = false, onTab }: { brand: Brand; compact?: boolean; /** Na própria página Marca, os atalhos mudam só o separador. */ onTab?: (tab: "ficha" | "produtos") => void }) {
   const { db } = useStore();
   const items = readiness(brand, db);
   const done = items.filter((i) => i.ok).length;
@@ -51,7 +57,7 @@ export function BrandReadiness({ brand, compact = false }: { brand: Brand; compa
             <li key={i.label}>
               {i.ok
                 ? <span className="ready-item ok"><span className="ready-mark" aria-hidden><Check size={12} /></span>{i.label}</span>
-                : <Link href={i.href} className="ready-item"><span className="ready-mark" aria-hidden />{i.label}<span className="ready-add">Preencher</span></Link>}
+                : <Link href={i.href} className="ready-item" onClick={(e) => { if (onTab && i.href.startsWith("/marca")) { e.preventDefault(); onTab(i.href.includes("produtos") ? "produtos" : "ficha"); } }}><span className="ready-mark" aria-hidden />{i.label}<span className="ready-add">Preencher</span></Link>}
             </li>
           ))}
         </ul>

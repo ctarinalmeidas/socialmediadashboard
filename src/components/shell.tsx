@@ -4,10 +4,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays, ChevronsUpDown, Check, Columns3, Home, Link2, LogOut, Menu, Plus, Search, Sparkles,
-  BookOpen, ThumbsUp, BarChart3, LayoutGrid, Users, Compass, Megaphone, TrendingUp } from "lucide-react";
+  BookOpen, ThumbsUp, BarChart3, LayoutGrid, Users, Compass, Lightbulb, Megaphone, Newspaper, StickyNote, TrendingUp } from "lucide-react";
 import { BrandPicker } from "./brand-picker";
 import { NewBrand } from "./new-brand";
 import { useStore } from "@/lib/store";
+import { isBlank, notesOf } from "@/lib/notes";
 import { BrandAvatar } from "./ui";
 import { emptyPost } from "@/lib/seed";
 import { today, uid } from "@/lib/format";
@@ -98,11 +99,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const waiting = db.posts.filter((p) => (brandId === "all" || p.brand_id === brandId) && p.status === "Para aprovação").length;
   const inProd = db.posts.filter((p) => (brandId === "all" || p.brand_id === brandId) && (p.status === "Briefing" || p.status === "Em produção")).length;
 
+  const openNotes = brandId === "all" ? 0 : notesOf(db.insights, brandId).filter((n) => !isBlank(n) && (n.status === "fazer" || n.status === "curso")).length;
+
   const nav = [
     [
       { href: "/", icon: Home, text: "Visão geral", also: ["/registo"] },
       { href: "/estrategia", icon: Compass, text: "Estratégia" },
+      { href: "/brainstorm", icon: Lightbulb, text: "Brainstorm" },
       { href: "/calendario", icon: CalendarDays, text: "Calendário", also: ["/publicacao"], count: waiting },
+      { href: "/notas", icon: StickyNote, text: "Notas", count: openNotes },
       { href: "/criacao", icon: Columns3, text: "Criação", count: inProd },
       { href: "/campanhas", icon: Megaphone, text: "Campanhas" },
     ],
@@ -110,6 +115,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       { href: "/analitica", icon: BarChart3, text: "Analítica", also: ["/relatorios"] },
       { href: "/concorrentes", icon: Users, text: "Concorrentes" },
       { href: "/tendencias", icon: TrendingUp, text: "Tendências" },
+      { href: "/blogs", icon: Newspaper, text: "Blogs" },
       { href: "/marca", icon: BookOpen, text: "Marca" },
     ],
   ];
@@ -195,7 +201,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </main>
       <div className="toasts" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className="toast">{t.text}</div>
+          <div key={t.id} className="toast">{t.text}{t.action && <Link href={t.action.href}>{t.action.label}</Link>}</div>
         ))}
       </div>
     </div>

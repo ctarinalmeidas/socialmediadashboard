@@ -15,6 +15,7 @@ import type { Brand, Post } from "@/lib/types";
 import { ToolStatus } from "./tool-ui";
 import { FormatIcon, PlatformIcon } from "./platform-icon";
 import { Media } from "./ui";
+import { usedBy } from "@/lib/idea-bank";
 
 type Item = { slot: string; format: string; title: string; hook: string; concept: string; cta: string; intent: string; basis: string[]; why: string };
 type Direction = { theme: string; basis: string[]; weeks: { week: number; focus: string; basis: string[] }[]; avoid: { text: string; basis: string[] }[] };
@@ -23,9 +24,9 @@ type Out = { direction: Direction; items: Item[] };
 type Saved = Out & { slots: Slot[]; facts: Fact[]; from: string; to: string };
 type Row = Item & { s: Slot; facts: Fact[]; grounded: boolean; date: string };
 
-const SOURCES: FactSource[] = ["Estratégia", "Auditoria", "Analítica", "Concorrentes", "Tendências", "Público", "Datas", "Ideias"];
-const SOURCE_HREF: Partial<Record<FactSource, string>> = { Estratégia: "/estrategia", Auditoria: "/estrategia?passo=auditoria", Analítica: "/analitica", Concorrentes: "/concorrentes", Tendências: "/tendencias", Público: "/estrategia?passo=publico" };
-const SOURCE_TONE: Record<FactSource, string> = { Estratégia: "ink", Auditoria: "rose", Analítica: "sage", Concorrentes: "peach", Tendências: "sky", Público: "rose", Datas: "ink", Ideias: "sage" };
+const SOURCES: FactSource[] = ["Estratégia", "Auditoria", "Analítica", "Concorrentes", "Tendências", "Público", "Produtos", "Datas", "Ideias"];
+const SOURCE_HREF: Partial<Record<FactSource, string>> = { Estratégia: "/estrategia", Auditoria: "/estrategia?passo=auditoria", Analítica: "/analitica", Concorrentes: "/concorrentes", Tendências: "/tendencias", Público: "/estrategia?passo=publico", Produtos: "/marca?tab=produtos" };
+const SOURCE_TONE: Record<FactSource, string> = { Estratégia: "ink", Auditoria: "rose", Analítica: "sage", Concorrentes: "peach", Tendências: "sky", Público: "rose", Produtos: "peach", Datas: "ink", Ideias: "sage" };
 
 /**
  * Gerar calendário (pedido da Cat a 16/12): propostas para o mês construídas a partir da estratégia, da auditoria,
@@ -86,8 +87,9 @@ export function CalendarGenerator({ brand }: { brand: Brand }) {
       </div>
 
       {result ? (
-        <Proposals brand={brand} r={result} onRedo={() => { setResult(null); t.reset(); }} onDone={(posts) => {
+        <Proposals brand={brand} r={result} onRedo={() => { setResult(null); t.reset(); }} onDone={(posts, ideas) => {
           for (const p of posts) upsert("posts", p);
+          for (const [id, post] of ideas) { const i = db.ideas.find((x) => x.id === id); if (i) upsert("ideas", usedBy(i, post)); }
           toast(`${posts.length} ${posts.length === 1 ? "publicação ficou" : "publicações ficaram"} no calendário como Ideia.`);
           router.push("/calendario");
         }} />
@@ -184,7 +186,7 @@ function SourceTile({ source, list, open, toggle }: { source: FactSource; list: 
   );
 }
 
-function Proposals({ brand, r, onRedo, onDone }: { brand: Brand; r: Saved; onRedo: () => void; onDone: (p: Post[]) => void }) {
+function Proposals({ brand, r, onRedo, onDone }: { brand: Brand; r: Saved; onRedo: () => void; onDone: (p: Post[], ideas: [string, string][]) => void }) {
   const factMap = useMemo(() => new Map(r.facts.map((f) => [f.id, f])), [r.facts]);
   const allText = useMemo(() => r.facts.map((f) => f.text).join(" "), [r.facts]);
   // Ganchos e conceitos podem contar coisas ("3 formas de…", "5 slides"): números pequenos passam; métricas não.
@@ -271,7 +273,7 @@ function Proposals({ brand, r, onRedo, onDone }: { brand: Brand; r: Saved; onRed
       <div className="gc-bar">
         <span className="small muted">{chosen.length} de {rows.length} escolhidas. Ficam no calendário como Ideia, com os dados no briefing.</span>
         <span className="spacer" />
-        <button className="btn primary" disabled={!chosen.length} onClick={() => onDone(toPosts())}><CalendarPlus /> Pôr {chosen.length} no calendário</button>
+        <button className="btn primary" disabled={!chosen.length} onClick={() => { const posts = toPosts(); const ideas = new Map<string, string>(); chosen.forEach((x, k) => x.facts.forEach((f) => { if (f.idea && !ideas.has(f.idea)) ideas.set(f.idea, posts[k].id); })); onDone(posts, [...ideas]); }}><CalendarPlus /> Pôr {chosen.length} no calendário</button>
       </div>
     </div>
   );

@@ -18,7 +18,7 @@ export async function siteKnowledge(brand: Partial<Brand>, pages: { url: string;
     `Resume o que o site diz sobre a marca, em factos curtos (1 ou 2 frases cada, em português de Portugal, sem travessões), por área: ${SITE_AREAS.join(", ")}. ` +
     "Provas = anos de atividade, prémios, certificações, números de produção ou de clientes tal como estão escritos. Tom do site = como escreve (ex.: próximo, técnico, familiar), com uma expressão real entre aspas. " +
     "Só o que está escrito nestas páginas, nada deduzido nem inventado; cada facto com o url exato da página de onde vem. Sem facto para uma área, não a incluas. Até 3 factos por área.",
-    { type: "object", additionalProperties: false, required: ["facts"], properties: { facts: { type: "array", items: { type: "object", additionalProperties: false, required: ["area", "text", "url"], properties: { area: { type: "string", enum: [...SITE_AREAS] }, text: { type: "string" }, url: { type: "string" } } } } } },
+    { type: "object", additionalProperties: false, required: ["facts"], properties: { facts: { type: "array", items: { type: "object", additionalProperties: false, required: ["area", "text", "url"], properties: { area: { type: "string", enum: [...SITE_AREAS] }, text: { type: "string" }, url: { type: "string" } } } } } }, { light: true },
   ).catch(() => null);
   if (!out) return null;
   const urls = new Set(pages.map((p) => p.url));

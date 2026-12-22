@@ -277,11 +277,15 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
   rows.length = 0; rows.push(...uniq.values());
   // Imagens: cópia guardada no painel (as das redes expiram e nem sempre se deixam mostrar noutro site).
   if (rows.length) {
-    const { data: prev } = await sb.from("competitor_posts").select("id, media_url").in("id", rows.map((r) => r.id));
-    const known = new Map((prev ?? []).map((p) => [p.id as string, p.media_url as string]));
+    const known = new Map<string, string>();
+    for (let i = 0; i < rows.length; i += 100) {
+      const { data: prev } = await sb.from("competitor_posts").select("id, media_url").in("id", rows.slice(i, i + 100).map((r) => r.id));
+      for (const p of prev ?? []) known.set(p.id as string, p.media_url as string);
+    }
     const kept = await persistPostMedia(rows, known, opts.deep ? 200 : 80);
     rows.length = 0; rows.push(...kept);
-    await sb.from("competitor_posts").upsert(rows);
+    const { error: saveError } = await sb.from("competitor_posts").upsert(rows);
+    if (saveError) throw new Error(`Não foi possível guardar as publicações recolhidas: ${saveError.message}`);
   }
   // Sem crédito, cada rede repete a mesma mensagem: fica uma só, e só se nenhuma outra fonte trouxe dados.
   const dedup = [...new Set(errors)];
@@ -302,6 +306,24 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
     self && extra[self.id]?.x_followers != null ? { id: `pub-${brandId}-x-${day}`, brand_id: brandId, platform: "X", date: day, followers: extra[self.id].x_followers!, created_at: now } : null,
   ].filter((x): x is NonNullable<typeof x> => x !== null);
   if (stats.length) await sb.from("stats").upsert(stats);
+
+  // Seguidores dos concorrentes, um registo por dia (Concorrentes > Visão geral e Por concorrente; Cat, 21/12).
+  // O histórico começa no dia em que a conta passa a ser acompanhada: não há fonte gratuita para os dias anteriores.
+  const snap: Record<string, { ig?: number; tt?: number; fb?: number }> = {};
+  for (const c of list) {
+    if (c.kind !== "concorrente" && c.kind !== "marca") continue;
+    const u = updates.get(c.id) ?? {};
+    const ig = u.followers ?? c.followers ?? undefined, tt = u.tiktok_followers ?? c.tiktok_followers ?? undefined, fbv = fbFollowers.get(c.id);
+    if (ig != null || tt != null || fbv != null) snap[c.id] = { ...(ig != null ? { ig } : {}), ...(tt != null ? { tt } : {}), ...(fbv != null ? { fb: fbv } : {}) };
+  }
+  if (Object.keys(snap).length) {
+    const id = `followers-${brandId}`;
+    const { data: prevF } = await sb.from("insights").select("data").eq("id", id).maybeSingle();
+    const days = { ...(((prevF?.data as { days?: Record<string, typeof snap> } | null)?.days) ?? {}) };
+    days[day] = { ...(days[day] ?? {}), ...snap };
+    const keep = Object.keys(days).sort().slice(-400);
+    await sb.from("insights").upsert({ id, brand_id: brandId, kind: "followers", data: { days: Object.fromEntries(keep.map((d) => [d, days[d]])) }, sources: [], created_at: now });
+  }
 
   return { accounts: list.length, posts: rows.length, errors };
 }

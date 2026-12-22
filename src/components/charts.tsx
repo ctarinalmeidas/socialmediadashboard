@@ -1,42 +1,6 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
 import { fmt } from "@/lib/metrics";
-import { BAR_COLOR } from "@/lib/metrics";
-
-/** Barras verticais de uma só série, com dica ao passar o rato. */
-export function VBars({ data, highlight, format = fmt, height = 150 }: { data: { label: string; value: number; hint?: string }[]; highlight?: number; format?: (n: number) => string; height?: number }) {
-  const [hover, setHover] = useState<number | null>(null);
-  const max = Math.max(1, ...data.map((d) => d.value));
-  return (
-    <div className="vbars" style={{ height }} role="img" aria-label={data.map((d) => `${d.label}: ${format(d.value)}`).join("; ")}>
-      {data.map((d, i) => (
-        <div key={d.label + i} className="vbar" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} tabIndex={0}>
-          {hover === i && <div className="tip">{d.hint ?? d.label}<b>{format(d.value)}</b></div>}
-          <div className="track">
-            <i style={{ height: `${Math.max(2, (d.value / max) * 100)}%`, background: BAR_COLOR, opacity: highlight === undefined || highlight === i ? 1 : 0.45 }} />
-          </div>
-          <span>{d.label}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** Barras horizontais (ranking), com o valor escrito à direita. */
-export function HBars({ data, format }: { data: { label: string; value: number; n?: number }[]; format: (n: number) => string }) {
-  const max = Math.max(0.0001, ...data.map((d) => d.value));
-  return (
-    <div className="col" style={{ gap: 10 }}>
-      {data.map((d) => (
-        <div key={d.label} className="hbar" title={`${d.label}: ${format(d.value)}${d.n !== undefined ? ` · ${d.n} publicações` : ""}`}>
-          <span>{d.label} {d.n !== undefined && <span className="faint">({d.n})</span>}</span>
-          <span className="track"><i style={{ width: `${(d.value / max) * 100}%`, background: BAR_COLOR }} /></span>
-          <b>{format(d.value)}</b>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 /** Linhas (uma por plataforma) com mira e dica. Um só eixo. */
 export function Lines({ series, height = 180 }: { series: { name: string; color: string; points: { x: string; y: number }[] }[]; height?: number }) {
