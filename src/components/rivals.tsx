@@ -17,7 +17,7 @@ import { interactions, scorePosts, type Scored } from "@/lib/outliers";
 import { fmt } from "@/lib/metrics";
 import type { Brand, Competitor, CompetitorPost, StratTheme } from "@/lib/types";
 import { Media, Modal, Seg } from "./ui";
-import { SaveIdea } from "./save-idea";
+import { IdeaActions } from "./to-brainstorm";
 import type { IdeaDraft } from "@/lib/idea-bank";
 import { Placeholder } from "./analytics";
 import { PlatformIcon } from "./platform-icon";
@@ -374,7 +374,7 @@ export function RivalsOrganic({ brand, find }: { brand: Brand; find: React.React
 
       {tab === "encontrar" && find}
 
-      {detailPost && <PostDetail x={detailPost} name={nameOf(detailPost.post.competitor_id) || brand.name} theme={themeOf.get(detailPost.post.id)} why={st.why?.[detailPost.post.id]?.pattern} idea={<SaveIdea brand={brand} draft={ideaOf(detailPost)} />} onClose={() => setDetail("")} />}
+      {detailPost && <PostDetail x={detailPost} name={nameOf(detailPost.post.competitor_id) || brand.name} theme={themeOf.get(detailPost.post.id)} why={st.why?.[detailPost.post.id]?.pattern} idea={<IdeaActions brand={brand} draft={ideaOf(detailPost)} />} onClose={() => setDetail("")} />}
     </div>
   );
 }

@@ -67,7 +67,7 @@ function alertQuota() {
   console.warn("O armazenamento local está cheio. Liga o Supabase para guardar ficheiros grandes.");
 }
 
-function resizeImage(file: File, max = 1600): Promise<string> {
+export function resizeImage(file: File, max = 1600): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const url = URL.createObjectURL(file);

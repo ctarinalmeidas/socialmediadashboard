@@ -12,7 +12,7 @@ import { coverOf } from "@/lib/posts";
 import { DEF, DIMS, MAP_DIMS, TAGS_ID, dimLabel, fullTag, vsUsual, type ContentAnalysis, type DimKey, type Pattern, type TagGroup, type TagsData } from "@/lib/content-shared";
 import type { Brand, Version } from "@/lib/types";
 import { Media, Seg } from "./ui";
-import { SaveIdea } from "./save-idea";
+import { IdeaActions } from "./to-brainstorm";
 
 /** Etiquetas guardadas e leitura automática das publicações por ler (no máximo 3 pedidos por sessão). */
 export function useContentTags(brand: Brand | null | undefined) {
@@ -246,7 +246,7 @@ function PostMock({ e, versions, brand }: { e: Pattern["examples"][number]; vers
       </div>
       <figcaption className="cw-m-note">
         <span>{times(e.rel)} o habitual da conta</span>
-        <SaveIdea brand={brand} draft={{ title: `Nova versão: ${(cap.split("\n")[0] || e.post.title).slice(0, 90)}`, page: "Analítica", section: "Conteúdo que funciona", href: "/analitica", why: `Publicação da marca de ${day(e.post.date)}: ${times(e.rel)} o habitual da conta.${e.angle ? ` O que mostra: ${e.angle}` : ""}`, url: e.post.url, pillar: e.post.pillar, format: e.post.format }} />
+        <IdeaActions brand={brand} draft={{ title: `Nova versão: ${(cap.split("\n")[0] || e.post.title).slice(0, 90)}`, page: "Analítica", section: "Conteúdo que funciona", href: "/analitica", why: `Publicação da marca de ${day(e.post.date)}: ${times(e.rel)} o habitual da conta.${e.angle ? ` O que mostra: ${e.angle}` : ""}`, url: e.post.url, pillar: e.post.pillar, format: e.post.format }} />
       </figcaption>
     </figure>
   );
@@ -268,7 +268,7 @@ function Inspector({ g, p, brand }: { g: TagGroup; p: Pattern; brand: Brand }) {
         <span className="tiny muted">{dimLabel(g.dim)}</span>
         <div className="row" style={{ justifyContent: "space-between" }}>
           <h3>{g.name}</h3>
-          {up && <SaveIdea brand={brand} draft={{ title: IDEA_FOR[g.dim]?.(g.name) ?? `Nova publicação: ${g.name}`, page: "Analítica", section: "Conteúdo que funciona", href: "/analitica", why: `${dimLabel(g.dim)} “${g.name}”: ${vsUsual(g.ratio)} face ao habitual da conta, em ${many(g.n)}.` }} />}
+          {up && <IdeaActions brand={brand} draft={{ title: IDEA_FOR[g.dim]?.(g.name) ?? `Nova publicação: ${g.name}`, page: "Analítica", section: "Conteúdo que funciona", href: "/analitica", why: `${dimLabel(g.dim)} “${g.name}”: ${vsUsual(g.ratio)} face ao habitual da conta, em ${many(g.n)}.` }} />}
         </div>
         <p className="small muted cw-def">{g.dim === "subject" ? "Publicações que falam deste tema da marca." : DEF[g.name]}</p>
       </header>

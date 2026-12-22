@@ -230,6 +230,12 @@ export async function instagramDeep(handles: string[], limit = 50): Promise<(Omi
   return out;
 }
 
+/** Uma publicação do Instagram pelo link (Brainstorm). */
+export async function instagramPost(url: string): Promise<{ caption: string; media_url: string; handle: string } | null> {
+  const [p] = await runActor(ACTORS.igPosts, { directUrls: [url.split("?")[0]], resultsType: "posts", resultsLimit: 1, addParentData: false }, 90, 1024);
+  return p && (p.caption || p.displayUrl) ? { caption: s(p.caption), media_url: s(p.displayUrl), handle: s(p.ownerUsername) } : null;
+}
+
 export interface TrendRow { name: string; kind: string; views: number | null; momentum: number | null; stage: string; url: string }
 
 /** Tendências do TikTok no país (hashtags e sons). Falha em silêncio: o resto do painel continua. */
@@ -237,7 +243,7 @@ export async function tiktokTrends(country: string): Promise<TrendRow[]> {
   const out: TrendRow[] = [];
   for (const trendType of ["hashtag", "sound"] as const) {
     try {
-      const items = await runActor(ACTORS.trends, { trendType, countryCode: (country || "PT").toUpperCase(), period: 7, maxResults: 20 }, 120);
+      const items = await runActor(ACTORS.trends, { trendType, countryCode: (country || "PT").toUpperCase(), period: 30, maxResults: 20 }, 120);
       for (const it of items) {
         const name = s(it.name || it.hashtagName || it.title);
         if (!name) continue;
@@ -485,7 +491,7 @@ export async function tiktokRadar(country: string): Promise<{ hashtags: TkHashta
   const cc = (country || "PT").toUpperCase();
   const errors: string[] = [];
   const run = (trendType: string, maxResults: number) =>
-    runActor(ACTORS.trends, { trendType, countryCode: cc, period: 7, maxResults }, 150, 2048).catch((e) => { errors.push(`TikTok (${trendType}): ${e instanceof Error ? e.message : "erro"}`); return [] as Item[]; });
+    runActor(ACTORS.trends, { trendType, countryCode: cc, period: 30, maxResults }, 150, 2048).catch((e) => { errors.push(`TikTok (${trendType}): ${e instanceof Error ? e.message : "erro"}`); return [] as Item[]; });
   const [h, so, cr] = await Promise.all([run("hashtag", 20), run("sound", 15), run("creator", 12)]);
   const hashtags = h.map((it) => ({
     name: s(it.name).replace(/^#?/, "#"), views: n(it.videoViews), videos: n(it.publishedVideoCount), stage: s(it.trendStage || it.trend), momentum: n(it.momentumPct),

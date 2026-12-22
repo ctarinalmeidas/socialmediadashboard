@@ -82,7 +82,7 @@ export default function PerformancePage() {
       <div className="grid ao-two">
         <div className="card pad">
           <div className="section-title"><h2>Recomendações</h2><span className="tiny muted">a partir dos números deste período</span></div>
-          {recs.length ? <Recs recs={recs} /> : <Placeholder kind="text" note={has ? "Sem diferenças grandes o suficiente para recomendar mudanças" : "Aparece quando houver publicações no período"} />}
+          {recs.length ? <Recs recs={recs} brand={brand} /> : <Placeholder kind="text" note={has ? "Sem diferenças grandes o suficiente para recomendar mudanças" : "Aparece quando houver publicações no período"} />}
         </div>
         <div className="card pad">
           <div className="section-title"><h2>Interações</h2></div>

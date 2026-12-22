@@ -315,7 +315,7 @@ export interface Insight {
   id: string;
   brand_id: string;
   /** panorama = leitura das contas públicas; afinar = sugestões a partir dos resultados (dados noutro formato). */
-  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh" | "tool" | "trends" | "radar" | "rivals" | "tags" | "rivalpool" | "followers" | "rivalideas" | "blogs" | "note" | "report" | "products";
+  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh" | "tool" | "trends" | "radar" | "rivals" | "tags" | "rivalpool" | "followers" | "rivalideas" | "blogs" | "note" | "report" | "products" | "brainstorm";
   data: PanoramaData;
   sources: string[];
   created_at: string;
@@ -413,10 +413,10 @@ export interface Stat {
   created_at: string;
 }
 
-export type IdeaSource = "Equipa" | "Cliente" | "Tendência" | "Comentários" | "Concorrência" | "Claude" | "Publicações recomendadas" | "Estratégia" | "Analítica" | "Blogs" | "Reuniões";
+export type IdeaSource = "Equipa" | "Cliente" | "Tendência" | "Comentários" | "Concorrência" | "Claude" | "Publicações recomendadas" | "Estratégia" | "Analítica" | "Blogs" | "Reuniões" | "Brainstorm";
 
 /** Página onde a ideia foi guardada ("Equipa" e "Cliente": escrita à mão no banco). */
-export type IdeaPage = "Visão geral" | "Estratégia" | "Analítica" | "Concorrentes" | "Tendências" | "Blogs" | "Reuniões" | "Equipa" | "Cliente";
+export type IdeaPage = "Visão geral" | "Estratégia" | "Analítica" | "Concorrentes" | "Tendências" | "Blogs" | "Reuniões" | "Brainstorm" | "Equipa" | "Cliente";
 export interface IdeaOrigin { page: IdeaPage; section: string; href: string; why: string; url: string; at: string }
 
 export interface Idea {

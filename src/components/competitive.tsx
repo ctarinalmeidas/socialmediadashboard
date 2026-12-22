@@ -7,7 +7,7 @@ import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { fmt } from "@/lib/metrics";
 import type { IdeaDraft } from "@/lib/idea-bank";
-import { SaveIdea } from "./save-idea";
+import { IdeaActions } from "./to-brainstorm";
 import { setMedians, type ContentPlan, type ContentRec, type SetRow, type TagPlan, type TagRec } from "@/lib/competitive";
 import { firstLine as capLine, type PostTags } from "@/lib/content-shared";
 import type { RivalIdea } from "@/lib/rival-ideas-shared";
@@ -81,7 +81,7 @@ export function ContentRecommendations({ plan, brand, onPost, nameOf }: { plan: 
                 <div className="cr-body">
                   <div className="cr-head">
                     <b className="cr-action">{r.action}</b>
-                    <SaveIdea brand={brand} draft={draft(r)} />
+                    <IdeaActions brand={brand} draft={draft(r)} />
                   </div>
                   <p className="cr-why">{r.why}</p>
                   <details className="cr-more">
@@ -161,7 +161,7 @@ export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, self
                     <span className="cr-goal">{r.action}</span>
                     <ChevronRight className="cr-chev" aria-hidden />
                   </button>
-                  {r.kind !== "reduzir" && <SaveIdea brand={brand} draft={draft(r, idea)} />}
+                  {r.kind !== "reduzir" && <IdeaActions brand={brand} draft={draft(r, idea)} />}
                   {isOpen && (
                     <div id={id} className="cr-detail">
                       {idea && (

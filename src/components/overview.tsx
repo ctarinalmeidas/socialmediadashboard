@@ -10,6 +10,7 @@ import { isLive, postApi } from "@/lib/api-client";
 import { findAndTrackRivals, RIVALS_EVERY, RIVALS_RULE, RIVALS_TARGET } from "@/lib/rivals-client";
 import { ConfirmButton, Media } from "./ui";
 import { SaveIdea } from "./save-idea";
+import { IdeaActions } from "./to-brainstorm";
 import { FormatIcon, PlatformIcon } from "./platform-icon";
 import { addDays, parseDate, today, uid, weekStart, weekday } from "@/lib/format";
 import { coverOf } from "@/lib/posts";
@@ -315,7 +316,7 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
                         <span className="ov-bm-chip"><FormatIcon format={r!.format === "Story" ? "Stories" : r!.format} />{r!.format}</span>
                         {r!.pillar && <span className="ov-bm-chip"><i className="ov-bm-dot" />{r!.pillar}</span>}
                         <span className="spacer" />
-                        <SaveIdea brand={brand} draft={{ title, page: "Visão geral", section: "Benchmark da concorrência", href: `/concorrentes?conta=${encodeURIComponent(o.post.competitor_id)}&publicacao=${encodeURIComponent(o.post.id)}`, why: `${r!.adapt} Referência: ${rival}, ${fmt(total)} interações${o.ratio > 0 ? `, ${times(o.ratio)} o habitual` : ""}. ${ev.map((e) => e.text).join("; ")}`, url: o.post.url, format: r!.format, pillar: r!.pillar }} />
+                        <IdeaActions brand={brand} draft={{ title, page: "Visão geral", section: "Benchmark da concorrência", href: `/concorrentes?conta=${encodeURIComponent(o.post.competitor_id)}&publicacao=${encodeURIComponent(o.post.id)}`, why: `${r!.adapt} Referência: ${rival}, ${fmt(total)} interações${o.ratio > 0 ? `, ${times(o.ratio)} o habitual` : ""}. ${ev.map((e) => e.text).join("; ")}`, url: o.post.url, format: r!.format, pillar: r!.pillar }} />
                       </div>
                     </div>
                   ) : (
@@ -355,9 +356,9 @@ export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insi
   const { upsert } = useStore();
   const router = useRouter();
   const recs: PostRec[] = latest?.data.posts ?? [];
-  const notes = (r: PostRec) => [`Primeira linha: “${r.hook}”`, r.concept, r.why, r.measure ? `Medir: ${r.measure}` : "", ...(r.evidence ?? []).map((e) => `${e.source}: ${e.label}`)].filter(Boolean).join("\n");
+  const notes = (r: PostRec) => [`Primeira linha: “${r.hook}”`, r.concept, ...(r.steps ?? []).map((x, k) => `${k + 1}. ${x}`), r.why, r.measure ? `Medir: ${r.measure}` : "", ...(r.evidence ?? []).map((e) => `${e.source}: ${e.label}`)].filter(Boolean).join("\n");
   const toPost = (r: PostRec) => {
-    const p = { ...emptyPost(uid("p_"), brand.id, ""), title: r.title, concept: notes(r), status: "Ideia" as const, format: r.format, platforms: [r.platform], pillar: r.pillar, kpi: r.measure, caption: r.hook };
+    const p = { ...emptyPost(uid("p_"), brand.id, ""), title: r.title, concept: notes(r), slides: (r.steps ?? []).map((x) => ({ id: uid("s_"), text: x })), status: "Ideia" as const, format: r.format, platforms: [r.platform], pillar: r.pillar, kpi: r.measure, caption: r.hook };
     upsert("posts", p);
     router.push(`/publicacao/${p.id}`);
   };
@@ -387,6 +388,7 @@ export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insi
               <b className="ov-pr-t">{r.title}</b>
               <q className="ov-pr-hook">{r.hook}</q>
               <p className="ov-pr-c">{r.concept}</p>
+              {!!r.steps?.length && <details className="ov-pr-s"><summary>Conteúdo, passo a passo</summary><ol>{r.steps.map((x, k) => <li key={k}>{x}</li>)}</ol></details>}
               {r.why && <p className="ov-pr-why">{r.why}</p>}
               {!!r.evidence?.length && (
                 <ul className="ov-pr-ev" aria-label="Dados em que se apoia">

@@ -24,6 +24,7 @@ import type { Brand } from "@/lib/types";
 import { PlatformIcon } from "./platform-icon";
 import { Media } from "./ui";
 import { SaveIdea } from "./save-idea";
+import { IdeaActions } from "./to-brainstorm";
 import type { IdeaDraft } from "@/lib/idea-bank";
 import { Trends } from "./estrategia/trends";
 import { SourcesBars } from "./sources-status";
@@ -72,7 +73,7 @@ function IdeaCard({ i, brand, stage }: { i: RadarIdea; brand: Brand; stage?: Sta
         {i.format && <span className="chip">{i.format}</span>}
         <StagePill stage={stage ?? null} />
         <span className="spacer" />
-        <SaveIdea brand={brand} draft={ideaFrom(i.idea, `Tendência: ${i.trend} (${i.source}). ${i.why}`, "Oportunidades recomendadas", i.format)} />
+        <IdeaActions brand={brand} draft={ideaFrom(i.idea, `Tendência: ${i.trend} (${i.source}). ${i.why}`, "Oportunidades recomendadas", i.format)} />
         <button className="btn primary sm" onClick={brief}><FileText aria-hidden /> Criar briefing</button>
       </div>
     </article>
@@ -116,7 +117,7 @@ function Summary({ signals, seasons, news }: { signals: Signal[]; seasons: Seaso
     { l: "Sinais emergentes", v: rated ? String(n("emergente")) : "", d: "Novos no período de comparação" },
     { l: "Sinais em crescimento", v: rated ? String(n("crescimento")) : "", d: "Variação de +15% ou mais" },
     { l: "Próximo pico de procura", v: next ? (next.weeksToPeak === 0 ? "Agora" : MONTHS[next.peak]) : "", d: next ? `${next.term}${next.weeksToPeak ? `, dentro de ${next.weeksToPeak} ${next.weeksToPeak === 1 ? "semana" : "semanas"}` : ", mês de maior procura"}` : "Sem dados do Google Trends" },
-    { l: "Notícias do nicho", v: news ? String(news) : "", d: "Últimos 14 dias" },
+    { l: "Notícias do nicho", v: news ? String(news) : "", d: "Últimos 30 dias" },
   ];
   return (
     <div className="ts-summary" aria-label="Resumo">
@@ -163,7 +164,7 @@ function SignalsTable({ signals, brand }: { signals: Signal[]; brand: Brand }) {
               <span role="cell" className={`num ${s.change != null ? (s.change > 0 ? "up" : s.change < 0 ? "down" : "") : ""}`}>{pct(s.change) || "—"}</span>
               <span role="cell"><StagePill stage={s.stage} /></span>
               <span role="cell" className="ts-act">{!s.sensitive && <>
-                <SaveIdea brand={brand} draft={ideaFrom(ideaTitle(s), ideaNote(s), "Sinais do nicho", "", s.url ?? "")} />
+                <IdeaActions brand={brand} draft={ideaFrom(ideaTitle(s), ideaNote(s), "Sinais do nicho", "", s.url ?? "")} />
                 <button className="ts-ib" aria-label={`Criar publicação: ${s.label}`} title="Criar publicação" onClick={() => brief(ideaTitle(s), "", ideaNote(s))}><FilePlus2 aria-hidden /></button>
               </>}</span>
             </div>
@@ -450,7 +451,7 @@ export function RadarPage({ brand }: { brand: Brand }) {
           </section>
 
           <section className="ov-panel" aria-labelledby="rd-ads">
-            <div className="ov-h"><h2 id="rd-ads"><PlatformIcon name="Facebook" size={14} /> {ads.length ? "Anúncios recentes dos concorrentes" : "Anúncios ativos no nicho"}</h2><span className="ov-meta">{ads.length ? "Biblioteca de Anúncios da Meta, iniciados nos últimos 7 dias" : `Biblioteca de Anúncios da Meta, ${country}, por palavra-chave`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Paid Media</Link></div>
+            <div className="ov-h"><h2 id="rd-ads"><PlatformIcon name="Facebook" size={14} /> {ads.length ? "Anúncios recentes dos concorrentes" : "Anúncios ativos no nicho"}</h2><span className="ov-meta">{ads.length ? "Biblioteca de Anúncios da Meta, iniciados nos últimos 30 dias" : `Biblioteca de Anúncios da Meta, ${country}, por palavra-chave`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Paid Media</Link></div>
             {ads.length ? (
               <div className="rd-ads">{ads.slice(0, 12).map((a) => (
                 <a key={a.id} href={a.libraryUrl} target="_blank" rel="noreferrer" className="rd-ad">
@@ -480,7 +481,7 @@ export function RadarPage({ brand }: { brand: Brand }) {
 
           {(news.length > 0 || gNow.length > 0) && (
             <section className="ov-panel" aria-labelledby="rd-news">
-              <div className="ov-h"><h2 id="rd-news"><Newspaper size={14} aria-hidden /> Imprensa e pesquisas em destaque</h2><span className="ov-meta">{country}, últimos 14 dias</span></div>
+              <div className="ov-h"><h2 id="rd-news"><Newspaper size={14} aria-hidden /> Imprensa e pesquisas em destaque</h2><span className="ov-meta">{country}, últimos 30 dias</span></div>
               {news.length > 0 && (
                 <ul className="ts-news">{news.slice(0, 8).map((x) => (
                   <li key={x.url}>

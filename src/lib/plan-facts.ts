@@ -11,7 +11,7 @@
  * Sem dependências do servidor: corre no navegador com os dados do `useStore`.
  */
 import type { Brand, Competitor, CompetitorPost, Idea, Insight, Post, Stat, PanoramaData, RhythmSlot } from "./types";
-import type { RadarData } from "./radar-shared";
+import { radarWindow } from "./radar-shared";
 import { analyse } from "./analytics";
 import { publicAsPosts } from "./public-posts";
 import { sectorHeat, times } from "./overview";
@@ -225,10 +225,10 @@ export function planFacts(brand: Brand, db: PlanDb, from: string, to: string, to
   }
   for (const f of heat.formats.filter((x) => x.ratio >= 1.2)) add({ source: "Concorrentes", label: `${f.name} no setor ${times(f.ratio)}`, text: `No setor (últimos ${heat.days} dias, ${heat.accounts} contas), ${f.name} rendeu ${times(f.ratio)} o habitual de cada conta (${f.n} publicações).`, href: "/concorrentes", format: f.name });
 
-  /* Tendências e pesquisas do nicho (recolha diária/semanal das Tendências) */
-  const radar = latest<RadarData>(db, brand.id, "radar");
+  /* Tendências e pesquisas do nicho: as recolhas dos últimos 30 dias */
+  const radar = radarWindow(db.insights.filter((i) => i.brand_id === brand.id && i.kind === "radar"));
   if (radar) {
-    for (const i of radar.ideas ?? []) add({ source: "Tendências", label: `${i.source}: ${clip(i.trend, 40)}`, text: `Tendência (${i.source}, recolha de ${radar.fetched_at.slice(0, 10)}): ${clip(i.trend, 120)}. ${clip(i.why, 200)}`, href: "/tendencias" });
+    for (const i of (radar.ideas ?? []).slice(0, 12)) add({ source: "Tendências", label: `${i.source}: ${clip(i.trend, 40)}`, text: `Tendência (${i.source}, últimos 30 dias): ${clip(i.trend, 120)}. ${clip(i.why, 200)}`, href: "/tendencias" });
     for (const k of (radar.networks ?? []).slice(0, 6)) {
       const qs = (k.google?.questions ?? []).slice(0, 3);
       if (qs.length) add({ source: "Tendências", label: `Perguntas: ${k.k}`, text: `O que se pergunta no Google sobre “${k.k}”: ${qs.map((q) => `“${q}”`).join("; ")}.`, href: "/tendencias" });
