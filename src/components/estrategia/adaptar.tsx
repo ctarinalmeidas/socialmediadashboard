@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, FlaskConical, RotateCcw, Sparkles, X } from "lucide-react";
+import { ArrowRight, Check, FlaskConical, RotateCcw, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
 import { isLive } from "@/lib/api-client";
@@ -94,8 +94,6 @@ export function Adaptar({ brand, save }: StepProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stale, ev.counts.public]);
 
-  const off = health.filter((h) => h.state !== "ok" && h.state !== "sem-dados");
-  const best = health.filter((h) => h.result !== null).sort((a, b) => (b.result ?? 0) - (a.result ?? 0))[0];
 
   return (
     <div className="col" style={{ gap: 18 }}>

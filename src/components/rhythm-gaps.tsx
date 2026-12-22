@@ -1,7 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { CalendarPlus } from "lucide-react";
-import Link from "next/link";
 import { useStore } from "@/lib/store";
 import { addDays, dayMonth, parseDate, today, uid, weekday } from "@/lib/format";
 import { emptyPost } from "@/lib/seed";

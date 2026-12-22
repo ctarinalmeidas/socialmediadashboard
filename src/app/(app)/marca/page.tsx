@@ -1,23 +1,21 @@
 "use client";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { BrandKeywords, SiteKnowledgeCard } from "@/components/brand-keywords";
-import { Globe, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
 import type { TableName } from "@/lib/types";
 import { AutoText } from "@/components/brief";
-import { BrandAvatar, ConfirmButton, Modal, Seg } from "@/components/ui";
+import { BrandAvatar, ConfirmButton, Seg } from "@/components/ui";
 import { IntegrationsPanel } from "@/components/integrations";
 import { BrandLinksCard } from "@/components/brand-links";
 import { BrandResearch } from "@/components/brand-research";
 import { BrandAssets } from "@/components/brand-assets";
 import { useRouter } from "next/navigation";
-import { PlatformIcon } from "@/components/platform-icon";
 import { BRAND_FIELDS } from "@/lib/constants";
 import { BrandReadiness } from "@/components/readiness";
 import { NewBrand } from "@/components/new-brand";
-import type { Brand, BrandLinks } from "@/lib/types";
-import { COUNTRIES } from "@/lib/constants";
+import type { Brand } from "@/lib/types";
 import { fieldValue, setField } from "@/lib/brand";
 
 

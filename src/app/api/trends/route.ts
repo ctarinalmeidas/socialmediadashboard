@@ -60,7 +60,7 @@ async function handlePOST(req: Request) {
     let terms = (body.terms ?? []).map((t) => t.trim()).filter(Boolean).slice(0, 5);
     // Palavras-chave da marca (núcleo, depois nicho): base do Google Trends, das perguntas e do YouTube. O nome da marca não entra.
     // Uma palavra por produto de cada vez, para cobrir a gama toda.
-    const core = spreadKw(activeKw(brand as Brand, ["nucleo"]), 50), niche = activeKw(brand as Brand, ["nicho"]);
+    const core = spreadKw(activeKw(brand as Brand, ["nucleo"]), 50);
     if (!terms.length && core.length) terms = core.slice(0, 5);
     if (!terms.length) {
       // Sem palavras-chave: o nome da marca e mais 4 termos (pesquisas relacionadas com a marca) e mais 4 termos do setor e dos produtos.

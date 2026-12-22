@@ -9,7 +9,6 @@
 import { cumulativeStdNormalProbability, linearRegression, median, medianAbsoluteDeviation, sampleCorrelation } from "simple-statistics";
 
 export type Verdict = "confirmado" | "provavel" | "acaso";
-export const VERDICT_LABEL: Record<Verdict, string> = { confirmado: "Confirmado", provavel: "Provável", acaso: "Pode ser acaso" };
 const verdictOf = (p: number): Verdict => (p < 0.05 ? "confirmado" : p < 0.2 ? "provavel" : "acaso");
 
 /** Mann-Whitney U, bilateral, aproximação normal com correção de empates. Precisa de 3 ou mais em cada lado. */
@@ -83,20 +82,6 @@ export function unusual<T>(list: T[], value: (x: T) => number): { item: T; z: nu
     .map((item, i) => ({ item, z: (0.6745 * (logs[i] - med)) / mad, ratio: value(item) / base }))
     .filter((x) => Math.abs(x.z) >= 3.5)
     .sort((a, b) => b.z - a.z);
-}
-
-/** Validação antes de calcular: publicações sem números ou repetidas ficam de fora e contam-se. */
-export function validate<T extends { id: string }>(list: T[], hasNumbers: (x: T) => boolean) {
-  const seen = new Set<string>();
-  const ok: T[] = [];
-  let empty = 0, dup = 0;
-  for (const x of list) {
-    if (seen.has(x.id)) { dup++; continue; }
-    seen.add(x.id);
-    if (!hasNumbers(x)) { empty++; continue; }
-    ok.push(x);
-  }
-  return { ok, empty, dup };
 }
 
 /** Semanas sem nenhuma publicação no período (regularidade, da skill social-media-audit). */

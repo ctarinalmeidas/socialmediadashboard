@@ -31,11 +31,6 @@ const FILTERS: Record<Exclude<Filter, "todas">, (p: Post) => boolean> = {
   rejeitadas: (p) => p.status === "Rejeitado",
 };
 
-function firstLine(s: string, n = 70) {
-  const t = s.split("\n")[0];
-  return t.length > n ? t.slice(0, n).trim() + "…" : t;
-}
-
 export default function CalendarPage() {
   const { visiblePosts, db, brandOf, brandId, upsert, brand } = useStore();
   const router = useRouter();

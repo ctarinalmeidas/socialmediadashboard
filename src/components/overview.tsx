@@ -4,7 +4,7 @@ import { keywordsOf } from "@/lib/keywords-shared";
 import { refreshKeywords } from "@/lib/use-keywords";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
 import { findAndTrackRivals, RIVALS_EVERY, RIVALS_RULE, RIVALS_TARGET } from "@/lib/rivals-client";
@@ -16,10 +16,9 @@ import { coverOf } from "@/lib/posts";
 import { emptyPost } from "@/lib/seed";
 import { stratOf } from "@/lib/strategy";
 import { fmt, pct } from "@/lib/metrics";
-import { ReadLine } from "./analytics-visual";
 import { BRAND_FORMAT, diagnosis, isLate, verified, sectorHeat, sectorStatus, situation, times } from "@/lib/overview";
 import { countryName } from "@/lib/country-check";
-import type { Brand, Competitor, Insight, Post } from "@/lib/types";
+import type { Brand, Insight, Post } from "@/lib/types";
 import type { PostRec } from "@/lib/post-recs";
 
 const FORMAT_LABEL: Record<string, string> = { Reel: "Reels", Carrossel: "Carrosséis", Imagem: "Imagem única", Vídeo: "Vídeos" };
@@ -221,7 +220,6 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
 
 export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight }) {
   const { db, upsert } = useStore();
-  const router = useRouter();
   const heat = useMemo(() => sectorHeat(db.competitors, db.competitor_posts, brand.id), [db.competitors, db.competitor_posts, brand.id]);
   const nameOf = (id: string) => db.competitors.find((c) => c.id === id)?.name ?? "";
   const empty = !heat.top.length;

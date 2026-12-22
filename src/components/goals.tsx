@@ -1,14 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Check, ChevronDown, Pencil, Plus, Target, Trash2 } from "lucide-react";
+import { Check, Pencil, Plus, Target, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { Sheet } from "./ui";
 import { analyse } from "@/lib/analytics";
 import { addDays, dayMonth, today, uid } from "@/lib/format";
 import { fmt, pct } from "@/lib/metrics";
 import { PLATFORMS } from "@/lib/constants";
-import type { Brand, Goal, Project } from "@/lib/types";
+import type { Brand, Goal } from "@/lib/types";
 
 /* ───────────── Objetivos e KPIs ───────────── */
 
@@ -172,60 +172,6 @@ function GoalSheet({ goal, isNew, onClose, onSave, onRemove }: { goal: Goal; isN
 }
 
 /* ───────────── Arranque da marca ───────────── */
-
-const KICKOFF: { text: string; href?: string }[] = [
-  { text: "Questionário de arranque preenchido pelo cliente" },
-  { text: "Acessos às contas e ao gestor de anúncios" },
-  { text: "Brand kit recebido (logótipos, cores, fontes, fotos)", href: "/marca?tab=ficha" },
-  { text: "Reunião de arranque feita" },
-  { text: "Auditoria inicial: ponto de partida das contas", href: "/analitica" },
-  { text: "Concorrentes escolhidos", href: "/concorrentes" },
-  { text: "Pilares e tom de voz aprovados pelo cliente", href: "/estrategia?passo=pilares" },
-  { text: "Objetivos e KPIs acordados" },
-  { text: "Fluxo de aprovação e prazos de resposta acordados" },
-  { text: "Primeiro mês planeado no calendário", href: "/calendario" },
-];
-
-export function KickoffChecklist({ brand }: { brand: Brand }) {
-  const { db, upsert } = useStore();
-  const id = `arranque-${brand.id}`;
-  const saved = db.projects.find((p) => p.id === id);
-  const steps = KICKOFF.map((k, i) => ({ ...k, id: `k${i + 1}`, done: saved?.steps.find((s) => s.id === `k${i + 1}`)?.done ?? false }));
-  const n = steps.filter((s) => s.done).length;
-  const [open, setOpen] = useState(n < steps.length);
-
-  const toggle = (sid: string) => {
-    const next = steps.map((s) => ({ id: s.id, text: s.text, done: s.id === sid ? !s.done : s.done }));
-    const all = next.every((s) => s.done);
-    const p: Project = { id, brand_id: brand.id, name: "Arranque da marca", type: "Arranque", status: all ? "Concluído" : "Em curso", due: "", description: "", steps: next, created_at: saved?.created_at ?? new Date().toISOString() };
-    upsert("projects", p);
-  };
-
-  return (
-    <section className="card pad col" style={{ gap: 10 }} aria-labelledby="kick-h">
-      <button className="section-title linklike" onClick={() => setOpen(!open)} aria-expanded={open} style={{ textAlign: "left", width: "100%" }}>
-        <h2 id="kick-h">Arranque da marca</h2>
-        <span className="tiny muted">{n} de {steps.length}</span>
-        <span className="spacer" />
-        <ChevronDown size={18} aria-hidden style={{ transform: open ? "rotate(180deg)" : undefined, transition: "transform .2s" }} />
-      </button>
-      <div className="goal-bar" aria-hidden><span style={{ width: `${(n / steps.length) * 100}%` }} /></div>
-      {open && (
-        <ul className="kick-list">
-          {steps.map((s) => (
-            <li key={s.id}>
-              <label className="row" style={{ gap: 10, cursor: "pointer", flex: 1 }}>
-                <input type="checkbox" checked={s.done} onChange={() => toggle(s.id)} />
-                <span className={s.done ? "muted" : ""} style={s.done ? { textDecoration: "line-through" } : undefined}>{s.text}</span>
-              </label>
-              {s.href && <Link className="tiny muted linklike" href={s.href}>Abrir</Link>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
 
 /** Estado de um objetivo face ao tempo que já passou (skill performance-report: no caminho, em risco, fora). */
 export function goalStatus(g: Goal, cur: number | null): { label: string; tone: "ok" | "warn" | "bad" | "none" } {
