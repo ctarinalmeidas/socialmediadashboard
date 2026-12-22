@@ -7,7 +7,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BarChart3, BookOpen, Compass, ExternalLink, Home, MessageCircle, MessagesSquare, Plus, Trash2, TrendingUp, User, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, BookOpen, Compass, ExternalLink, Home, MessageCircle, MessagesSquare, Package, Plus, Trash2, TrendingUp, User, Users, type LucideIcon } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { FORMATS } from "@/lib/constants";
 import { dayMonth, today, uid } from "@/lib/format";
@@ -24,7 +24,7 @@ const PAGE_ICON: Record<IdeaPage, LucideIcon> = {
   "Blogs": BookOpen, "Reuniões": MessagesSquare, "Equipa": User, "Cliente": MessageCircle,
 };
 const PAGES = Object.keys(PAGE_ICON) as IdeaPage[];
-const FACT_ICON: Partial<Record<FactSource, LucideIcon>> = { "Estratégia": Compass, "Auditoria": Compass, "Público": Compass, "Analítica": BarChart3, "Concorrentes": Users, "Tendências": TrendingUp };
+const FACT_ICON: Partial<Record<FactSource, LucideIcon>> = { "Estratégia": Compass, "Auditoria": Compass, "Público": Compass, "Analítica": BarChart3, "Concorrentes": Users, "Tendências": TrendingUp, "Produtos": Package };
 const PAGE_SIZE = 8;
 const EMPTY: Record<IdeaState, string> = {
   usar: "Sem ideias por usar. O que se guardar na Visão geral, Estratégia, Analítica, Concorrentes e Tendências aparece aqui.",

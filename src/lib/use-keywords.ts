@@ -8,14 +8,16 @@ import type { Brand, SiteKnowledge } from "./types";
 /** Dias até as palavras-chave se refazerem (as escolhas da equipa ficam). */
 export const KEYWORDS_EVERY = 30;
 
-/** Extrai as palavras-chave no servidor e guarda-as na marca, juntando-as às escolhas anteriores. Devolve a marca atualizada. */
-export async function refreshKeywords(brand: Brand, save: (b: Brand) => void): Promise<Brand> {
+/** Extrai as palavras-chave no servidor e guarda-as na marca, juntando-as às escolhas anteriores. Devolve a marca atualizada.
+ *  `latest`: a marca no fim da leitura, para não desfazer o que a equipa mudou entretanto. */
+export async function refreshKeywords(brand: Brand, save: (b: Brand) => void, latest: () => Brand = () => brand): Promise<Brand> {
   if (typeof sessionStorage !== "undefined") sessionStorage.setItem(`smd-kw-${brand.id}`, "1");
   const r = await postApi<{ list: BrandKeyword[]; sources: string[]; errors: string[]; at: string; knowledge?: SiteKnowledge | null }>("/api/keywords", { brand_id: brand.id, brand });
   if (!r.list.length && !r.knowledge) throw new Error(r.errors[0] ?? "Não foi possível ler o site nem as redes da marca.");
-  const keywords: BrandKeywords = { list: mergeKeywords(keywordsOf(brand), r.list), at: r.at, sources: r.sources };
-  const st = stratOf(brand);
-  const next = { ...brand, strat: { ...st, keywords: r.list.length ? keywords : st.keywords, siteKnowledge: r.knowledge ?? st.siteKnowledge } };
+  const now = latest();
+  const keywords: BrandKeywords = { list: mergeKeywords(keywordsOf(now), r.list), at: r.at, sources: r.sources };
+  const st = stratOf(now);
+  const next = { ...now, strat: { ...st, keywords: r.list.length ? keywords : st.keywords, siteKnowledge: r.knowledge ?? st.siteKnowledge } };
   save(next);
   return next;
 }

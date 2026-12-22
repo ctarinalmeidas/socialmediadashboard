@@ -14,14 +14,15 @@ import { BrandAssets } from "@/components/brand-assets";
 import { useRouter } from "next/navigation";
 import { BRAND_FIELDS } from "@/lib/constants";
 import { BrandReadiness } from "@/components/readiness";
+import { BrandProducts } from "@/components/brand-products";
 import { NewBrand } from "@/components/new-brand";
 import type { Brand } from "@/lib/types";
 import { fieldValue, setField } from "@/lib/brand";
 
 
-type Tab = "ficha" | "ligacoes";
+type Tab = "ficha" | "produtos" | "ligacoes";
 const TABS: { v: Tab; label: string }[] = [
-  { v: "ficha", label: "Ficha" }, { v: "ligacoes", label: "Ligações" },
+  { v: "ficha", label: "Ficha" }, { v: "produtos", label: "Produtos e serviços" }, { v: "ligacoes", label: "Ligações" },
 ];
 /** Links antigos: a estratégia passou para a página Estratégia. */
 const TO_STRATEGY: Record<string, string> = { estrategia: "auditoria", publico: "publico", jornada: "publico", conteudo: "pilares" };
@@ -123,6 +124,7 @@ export default function BrandPage() {
       <BrandReadiness brand={brand} />
 
       <div className="tabs-scroll"><Seg value={tab} onChange={setTab} options={TABS} /></div>
+      {tab === "produtos" && <BrandProducts key={brand.id} brand={brand} />}
       {tab === "ligacoes" && <IntegrationsPanel />}
       {tab === "ficha" && (
         <>

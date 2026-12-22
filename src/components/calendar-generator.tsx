@@ -24,9 +24,9 @@ type Out = { direction: Direction; items: Item[] };
 type Saved = Out & { slots: Slot[]; facts: Fact[]; from: string; to: string };
 type Row = Item & { s: Slot; facts: Fact[]; grounded: boolean; date: string };
 
-const SOURCES: FactSource[] = ["Estratégia", "Auditoria", "Analítica", "Concorrentes", "Tendências", "Público", "Datas", "Ideias"];
-const SOURCE_HREF: Partial<Record<FactSource, string>> = { Estratégia: "/estrategia", Auditoria: "/estrategia?passo=auditoria", Analítica: "/analitica", Concorrentes: "/concorrentes", Tendências: "/tendencias", Público: "/estrategia?passo=publico" };
-const SOURCE_TONE: Record<FactSource, string> = { Estratégia: "ink", Auditoria: "rose", Analítica: "sage", Concorrentes: "peach", Tendências: "sky", Público: "rose", Datas: "ink", Ideias: "sage" };
+const SOURCES: FactSource[] = ["Estratégia", "Auditoria", "Analítica", "Concorrentes", "Tendências", "Público", "Produtos", "Datas", "Ideias"];
+const SOURCE_HREF: Partial<Record<FactSource, string>> = { Estratégia: "/estrategia", Auditoria: "/estrategia?passo=auditoria", Analítica: "/analitica", Concorrentes: "/concorrentes", Tendências: "/tendencias", Público: "/estrategia?passo=publico", Produtos: "/marca?tab=produtos" };
+const SOURCE_TONE: Record<FactSource, string> = { Estratégia: "ink", Auditoria: "rose", Analítica: "sage", Concorrentes: "peach", Tendências: "sky", Público: "rose", Produtos: "peach", Datas: "ink", Ideias: "sage" };
 
 /**
  * Gerar calendário (pedido da Cat a 16/12): propostas para o mês construídas a partir da estratégia, da auditoria,

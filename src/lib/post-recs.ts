@@ -14,6 +14,7 @@ import { EVIDENCE_SOURCES, type Fact } from "./plan-facts";
 import { keywordsOf, kwRegex, norm } from "./keywords-shared";
 import { verified } from "./overview";
 import { FORMATS, PLATFORMS } from "./constants";
+import { productText } from "./products-shared";
 
 /** Um facto sobre a própria marca (o que é, o que vende, de onde vem), com a origem. */
 export interface BrandFact { id: string; area: string; text: string; url?: string; /** Só nos factos de palavras-chave: a lista, para a pílula mostrar as que a publicação usa. */ kw?: string[] }
@@ -53,6 +54,9 @@ export function brandFacts(brand: Pick<Brand, "strat">): BrandFact[] {
   const out: BrandFact[] = [];
   const site = brand.strat?.siteKnowledge?.facts ?? [];
   for (const f of site.filter((x) => x.area !== "Tom do site").slice(0, 28)) out.push({ id: `M${out.length + 1}`, area: f.area, text: f.text, url: f.url || undefined });
+  const cat = brand.strat?.catalog;
+  const today = new Date().toISOString().slice(0, 10);
+  for (const p of (cat?.items ?? []).slice(0, 16)) out.push({ id: `M${out.length + 1}`, area: p.kind === "servico" ? "Serviço" : "Produto", text: productText(p, cat!.at, today).slice(0, 380) });
   const kw = keywordsOf(brand).filter((k) => k.on !== false);
   const core = kw.filter((k) => k.tier === "nucleo").slice(0, 12).map((k) => k.k);
   const niche = kw.filter((k) => k.tier === "nicho").slice(0, 12).map((k) => k.k);
