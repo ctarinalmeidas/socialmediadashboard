@@ -3450,7 +3450,7 @@ a.tr-stat:hover { box-shadow: var(--shadow-1); }
 @media (max-width: 520px) { .ib-det { padding-left: 10px; } .ib-pil { width: 100%; } .ib-head .seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .ib-head .seg button { white-space: nowrap; justify-content: center; } }
 
 /* ---------------- Blogs do setor ---------------- */
-.bl-busy { display: inline-flex; align-items: center; gap: 7px; align-self: center; }
+.bl-at { align-self: center; }
 .bl-types { display: flex; flex-wrap: wrap; gap: 6px; scroll-margin-top: 16px; }
 .bl-types button { height: 32px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line-2); background: #fff; font-size: 13px; cursor: pointer; transition: background .15s, color .15s; }
 .bl-types button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }

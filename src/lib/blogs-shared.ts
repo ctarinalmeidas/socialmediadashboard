@@ -66,13 +66,18 @@ export interface BlogSource {
 
 export interface BlogsData {
   at: string;
-  /** Última pesquisa de blogs novos (de 7 em 7 dias). */
+  /** Última pesquisa de blogs novos. */
   searched_at: string;
+  /** Ângulos de pesquisa da próxima atualização. */
+  round?: number;
   sources: BlogSource[];
   articles: BlogArticle[];
   /** Artigos já vistos e postos de lado (fora do nicho, sem texto legível). */
   seen: string[];
 }
+
+/** "tudo": procura blogs e artigos novos. "fontes": lê só os blogs já conhecidos. */
+export type BlogsUpdate = "tudo" | "fontes";
 
 export interface BlogPrefs { off?: string[]; own?: string[] }
 export const blogPrefs = (b: Pick<Brand, "strat">): BlogPrefs => b.strat?.blogs ?? {};
