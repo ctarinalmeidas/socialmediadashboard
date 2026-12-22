@@ -40,7 +40,7 @@ export async function persistImage(url: string, path: string): Promise<string> {
 }
 
 /** Corre `jobs` com no máximo `n` em paralelo, e para quando o pedido está a ficar sem tempo. */
-async function pool<T>(jobs: (() => Promise<T>)[], n = 6): Promise<void> {
+export async function pool<T>(jobs: (() => Promise<T>)[], n = 6): Promise<void> {
   let i = 0;
   await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, async () => {
     while (i < jobs.length && secondsLeft() > 25) await jobs[i++]().catch(() => undefined);

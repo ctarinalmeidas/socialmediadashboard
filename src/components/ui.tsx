@@ -57,7 +57,8 @@ export function Media({
 }) {
   const set = ART_SETS[hash(seed) % ART_SETS.length];
   const src = url ? safeUrl(url) : null;
-  const isVideo = kind === "video" || (src ? /\.(mp4|mov|webm)(\?|$)/i.test(src) : false);
+  // Uma capa (imagem) de um vídeo ou reel mostra-se como imagem, mesmo com kind = "video".
+  const isVideo = (kind === "video" && !(src && /\.(jpe?g|png|webp|avif|gif)(\?|$)/i.test(src))) || (src ? /\.(mp4|mov|webm)(\?|$)/i.test(src) : false);
   return (
     <div
       className={`art ${className ?? ""}`}
