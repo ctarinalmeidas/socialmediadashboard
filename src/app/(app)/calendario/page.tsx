@@ -16,7 +16,7 @@ import { isOpen } from "@/lib/idea-bank";
 import { RhythmGaps } from "@/components/rhythm-gaps";
 import { DecisionBox } from "@/components/decision";
 import { ShareButton } from "@/components/share-button";
-import { BellRing, Lightbulb, MessageCircle, Send, Sparkles, Wand2 } from "lucide-react";
+import { BellRing, CheckCheck, Lightbulb, MessageCircle, Send, Sparkles, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { INTENT_LABEL } from "@/lib/content-mix";
 import { StrategyAdvice } from "@/components/estrategia/advice";
@@ -24,12 +24,23 @@ import { publicAsPosts } from "@/lib/public-posts";
 import { fmt } from "@/lib/metrics";
 
 
-type Filter = "todas" | "espera" | "alteracoes" | "rejeitadas";
+type Filter = "todas" | "espera" | "alteracoes" | "rejeitadas" | "publicadas";
 const FILTERS: Record<Exclude<Filter, "todas">, (p: Post) => boolean> = {
   espera: (p) => p.status === "Para aprovação",
   alteracoes: (p) => p.status === "Alterações pedidas",
   rejeitadas: (p) => p.status === "Rejeitado",
+  publicadas: (p) => p.status === "Publicado",
 };
+
+/** Período da lista. O calendário nunca apaga semanas: as passadas ficam guardadas e abrem-se aqui, da mais recente para a mais antiga. */
+type Period = "proximas" | "5" | "9" | "26" | "tudo";
+const PERIODS: { v: Period; label: string }[] = [
+  { v: "proximas", label: "Esta semana e seguintes" },
+  { v: "5", label: "Últimas 5 semanas" },
+  { v: "9", label: "Últimos 2 meses" },
+  { v: "26", label: "Últimos 6 meses" },
+  { v: "tudo", label: "Todo o histórico" },
+];
 
 export default function CalendarPage() {
   const { visiblePosts, db, brandOf, brandId, upsert, brand } = useStore();
@@ -38,7 +49,7 @@ export default function CalendarPage() {
   const decide = useTeamDecide();
   const [filter, setFilter] = useState<Filter>("todas");
   const [view, setView] = useState<"lista" | "mes">("lista");
-  const [past, setPast] = useState(false);
+  const [period, setPeriod] = useState<Period>("proximas");
   const [batch, setBatch] = useState(false);
   const [showDates, setShowDates] = useState(true);
   const remind = useRemindClient();
@@ -54,10 +65,20 @@ export default function CalendarPage() {
   // Publicações que saíram nas redes e não estão no calendário (recolhidas todos os dias, sem login).
   const published = useMemo(() => db.brands.filter((b) => brandId === "all" || b.id === brandId).flatMap((b) => publicAsPosts(db.competitor_posts, b.id, db.posts)), [db.brands, db.competitor_posts, db.posts, brandId]);
   const pubIds = useMemo(() => new Set(published.map((p) => p.id)), [published]);
-  const allPosts = useMemo(() => (filter === "todas" ? [...visiblePosts, ...published] : visiblePosts), [visiblePosts, published, filter]);
+  const allPosts = useMemo(() => (filter === "todas" || filter === "publicadas" ? [...visiblePosts, ...published] : visiblePosts), [visiblePosts, published, filter]);
   const listPosts = useMemo(
-    () => allPosts.filter((p) => p.date && (filter !== "todas" ? FILTERS[filter](p) : past || p.date >= weekStart(today()))),
-    [allPosts, past, filter],
+    () => {
+      const week = weekStart(today());
+      const inPeriod = (d: string) => {
+        if (period === "proximas") return d >= week;
+        if (d > addDays(week, 6)) return false;
+        return period === "tudo" || d >= addDays(week, -7 * Number(period));
+      };
+      // As respostas do cliente por tratar veem-se sempre, seja qual for a data, enquanto não se escolhe um período passado.
+      const anyDate = period === "proximas" && filter !== "todas";
+      return allPosts.filter((p) => p.date && (filter === "todas" || FILTERS[filter](p)) && (anyDate || inPeriod(p.date)));
+    },
+    [allPosts, period, filter],
   );
   const undated = visiblePosts.filter((p) => !p.date);
 
@@ -67,8 +88,9 @@ export default function CalendarPage() {
       const w = weekStart(p.date);
       m.set(w, [...(m.get(w) ?? []), p]);
     }
-    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [listPosts]);
+    const newestFirst = period !== "proximas" || filter === "publicadas";
+    return [...m.entries()].sort((a, b) => (newestFirst ? b[0].localeCompare(a[0]) : a[0].localeCompare(b[0])));
+  }, [listPosts, period, filter]);
 
   const createOn = (date: string) => {
     const b = brandId;
@@ -86,9 +108,9 @@ export default function CalendarPage() {
         </div>
         <span className="spacer" />
         {view === "lista" && (
-          <label className="row small muted" style={{ cursor: "pointer" }}>
-            <input type="checkbox" checked={past} onChange={(e) => setPast(e.target.checked)} /> Mostrar semanas passadas
-          </label>
+          <select className="select" style={{ width: "auto" }} aria-label="Período" value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
+            {PERIODS.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
+          </select>
         )}
         <ShareButton label="o calendário" />
         <Seg
@@ -124,8 +146,9 @@ export default function CalendarPage() {
               ["espera", "Pendentes de aprovação"],
               ["alteracoes", "Com alterações"],
               ["rejeitadas", "Rejeitadas"],
+              ["publicadas", "Publicadas"],
             ] as const).map(([v, label]) => {
-              const n = visiblePosts.filter(FILTERS[v]).length;
+              const n = (v === "publicadas" ? [...visiblePosts, ...published] : visiblePosts).filter(FILTERS[v]).length;
               return { v, label: n ? `${label} · ${n}` : label };
             })),
           ]} />
@@ -138,13 +161,13 @@ export default function CalendarPage() {
             <div className="empty">
               {filter === "todas" ? (
                 <>
-                  <h3>Sem publicações planeadas</h3>
-                  <p>Cria a primeira com “Nova publicação”, ou ativa “Mostrar semanas passadas”.</p>
+                  <h3>{period === "proximas" ? "Sem publicações planeadas" : "Sem publicações neste período"}</h3>
+                  <p>{period === "proximas" ? "As semanas passadas continuam guardadas e abrem-se no período, no topo da página." : "Um período maior mostra as semanas mais antigas."}</p>
                 </>
               ) : (
                 <>
                   <h3>Nada aqui</h3>
-                  <p>Não há publicações com esta resposta.</p>
+                  <p>Não há publicações com este estado no período escolhido.</p>
                 </>
               )}
             </div>
@@ -239,10 +262,10 @@ export default function CalendarPage() {
                   <div key={pl} className="meta-line"><PlatformIcon name={pl} /> <span className="muted">{pl}</span></div>
                 ))}
               </td>
-              {ext || (p.status === "Publicado" && p.url) ? (
-                <td><PublishedCell post={p} /></td>
+              {ext || p.status === "Publicado" ? (
+                <td><PublishedCell post={p} onUndo={!ext && !p.url ? () => upsert("posts", { ...p, status: "Aprovado" }) : undefined} /></td>
               ) : <td onClick={(e) => e.stopPropagation()} style={{ cursor: "default" }}>
-                <ApprovalCell post={p} comments={db.comments.filter((c) => c.post_id === p.id && c.role !== "sistema").length} onSend={() => send(p)} onDecide={(v, t) => decide(p, v, t)} onOpen={() => router.push(`/publicacao/${p.id}?tab=final`)} />
+                <ApprovalCell post={p} comments={db.comments.filter((c) => c.post_id === p.id && c.role !== "sistema").length} onSend={() => send(p)} onDecide={(v, t) => decide(p, v, t)} onOpen={() => router.push(`/publicacao/${p.id}?tab=final`)} onPublished={() => upsert("posts", { ...p, status: "Publicado" })} />
               </td>}
             </tr>
           );
@@ -252,7 +275,7 @@ export default function CalendarPage() {
   }
 }
 
-function PublishedCell({ post }: { post: Post }) {
+function PublishedCell({ post, onUndo }: { post: Post; onUndo?: () => void }) {
   const items = [["gostos", post.likes], ["comentários", post.comments], ["visualizações", post.views], ["partilhas", post.shares]].filter(([, v]) => typeof v === "number" && (v as number) > 0) as [string, number][];
   return (
     <div className="col" style={{ gap: 6 }}>
@@ -260,6 +283,7 @@ function PublishedCell({ post }: { post: Post }) {
         {items.length ? items.map(([k, v]) => <span key={k} className="small"><b>{fmt(v)}</b> <span className="muted">{k}</span></span>) : <span className="small muted">Sem números públicos</span>}
       </div>
       {post.url && <a className="tiny muted linklike" href={post.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>Ver na rede</a>}
+      {onUndo && <button className="tiny muted linklike" style={{ alignSelf: "flex-start" }} onClick={(e) => { e.stopPropagation(); onUndo(); }}>Anular publicação</button>}
     </div>
   );
 }
@@ -305,7 +329,7 @@ function MonthView({ cursor, setCursor, posts, pubIds, onCreate, showDates }: { 
 
 const BEFORE = ["Ideia", "Briefing", "Em produção", "Revisão interna"];
 
-function ApprovalCell({ post, comments, onSend, onDecide, onOpen }: { post: Post; comments: number; onSend: () => void; onDecide: (v: Approval, t: string) => void | Promise<void>; onOpen: () => void }) {
+function ApprovalCell({ post, comments, onSend, onDecide, onOpen, onPublished }: { post: Post; comments: number; onSend: () => void; onPublished: () => void; onDecide: (v: Approval, t: string) => void | Promise<void>; onOpen: () => void }) {
   const late = post.status === "Para aprovação" && post.approve_by && daysUntil(post.approve_by) < 0;
   return (
     <div className="col" style={{ gap: 6, alignItems: "flex-start" }}>
@@ -323,6 +347,10 @@ function ApprovalCell({ post, comments, onSend, onDecide, onOpen }: { post: Post
             <button className="btn sm" onClick={onSend}><Send /> Reenviar</button>
           )}
         </>
+      )}
+      {/* Publica-se fora do painel: quando o dia chega, marca-se aqui (a recolha diária também o faz sozinha quando encontra a publicação na rede). */}
+      {post.date <= today() && !["Ideia", "Rejeitado"].includes(post.status) && (
+        <button className="btn sm" onClick={onPublished}><CheckCheck /> Marcar como publicada</button>
       )}
       {comments > 0 && (
         <button className="row tiny muted linklike" onClick={onOpen}><MessageCircle size={13} /> {comments} {comments === 1 ? "comentário" : "comentários"}</button>
