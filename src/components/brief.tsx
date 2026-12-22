@@ -338,9 +338,10 @@ export function VersionsPanel({
   const send = async (files: FileList | null) => {
     if (!files?.length || !onUpload) return;
     setBusy(true);
-    for (const f of Array.from(files)) await onUpload(f, note, multi && onlyHere ? platform : "");
-    setNote("");
-    setBusy(false);
+    try {
+      for (const f of Array.from(files)) await onUpload(f, note, multi && onlyHere ? platform : "");
+      setNote("");
+    } catch { /* quem recebe o ficheiro já mostra o erro */ } finally { setBusy(false); }
   };
   const ratio = (pl: string) => (ratioOf && pl ? ratioOf(pl) : "4:5").replace(":", " / ");
   const list = multi && platform ? versions.filter((v) => !v.platform || v.platform === platform) : versions;
@@ -421,7 +422,7 @@ export function MsgText({ text }: { text: string }) {
 
 const ROLE_NAME: Record<string, string> = { cliente: "cliente", criativo: "design e vídeo" };
 
-export function Conversation({ comments, me, onSend, title = "Conversa", allowInternal = false, about = "" }: { comments: Comment[]; me: Comment["role"]; onSend: (text: string, internal: boolean) => void; title?: string; allowInternal?: boolean; about?: string }) {
+export function Conversation({ comments, me, onSend, title = "Conversa", allowInternal = false, about = "" }: { comments: Comment[]; me: Comment["role"]; onSend: (text: string, internal: boolean) => void | Promise<void>; title?: string; allowInternal?: boolean; about?: string }) {
   const [text, setText] = useState("");
   const [internal, setInternal] = useState(false);
   const [pin, setPin] = useState(false);
@@ -438,7 +439,14 @@ export function Conversation({ comments, me, onSend, title = "Conversa", allowIn
           </div>
         ))}
       </div>
-      <form className="col" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend((pin && about ? `[${about}] ` : "") + text.trim(), allowInternal && internal); setText(""); } }}>
+      <form className="col" style={{ gap: 8 }} onSubmit={async (e) => {
+        e.preventDefault();
+        const sent = text;
+        if (!sent.trim()) return;
+        setText("");
+        // Se não ficou guardado, o texto volta ao campo.
+        try { await onSend((pin && about ? `[${about}] ` : "") + sent.trim(), allowInternal && internal); } catch { setText((t) => t || sent); }
+      }}>
         {about && (
           <label className="row small muted" style={{ gap: 6, cursor: "pointer" }}>
             <input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} /> Comentário sobre: {about} (o que está na pré-visualização)

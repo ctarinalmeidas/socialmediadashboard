@@ -43,7 +43,7 @@ export function DecisionBox({
 
   const submit = async (value: Approval, t: string) => {
     setBusy(true);
-    try { await onDecide(value, t.trim()); } finally { setBusy(false); }
+    try { await onDecide(value, t.trim()); } catch { return; /* o erro já aparece; a resposta escrita fica no campo */ } finally { setBusy(false); }
     setPicked(""); setText(""); setEditing(false);
   };
 

@@ -128,19 +128,25 @@ export function liveBackend(): Backend {
   return {
     mode: "live",
     async load() {
-      const results = await Promise.all(
-        TABLES.map((t) => (t === "log" ? sb.from(t).select("*").order("created_at", { ascending: false }).limit(600) : sb.from(t).select("*"))),
-      );
+      // O Supabase devolve no máximo 1000 linhas por pedido: as tabelas maiores leem-se por páginas, senão faltavam dados sem aviso.
+      const PAGE = 1000;
+      const all = async (t: TableName) => {
+        const rows: unknown[] = [];
+        for (let from = 0; ; from += PAGE) {
+          const { data, error } = await sb.from(t).select("*").order("id").range(from, from + PAGE - 1);
+          if (error) throw error;
+          rows.push(...(data ?? []));
+          if ((data?.length ?? 0) < PAGE) return rows;
+        }
+      };
+      const recentLog = async () => {
+        const { data, error } = await sb.from("log").select("*").order("created_at", { ascending: false }).limit(600);
+        if (error) throw error;
+        return (data ?? []) as unknown[];
+      };
+      const results = await Promise.all(TABLES.map((t) => (t === "log" ? recentLog() : all(t))));
       const db = {} as DB;
-      TABLES.forEach((t, i) => {
-        if (results[i].error) throw results[i].error;
-        (db[t] as unknown[]) = results[i].data ?? [];
-      });
-      // O Supabase devolve no máximo 1000 linhas por pedido: as notas são escritas pela equipa e pedem-se à parte, para nunca ficarem de fora.
-      const notes = await sb.from("insights").select("*").eq("kind", "note").order("created_at", { ascending: false });
-      if (notes.error) throw notes.error;
-      const have = new Set(db.insights.map((x) => x.id));
-      db.insights = [...db.insights, ...((notes.data ?? []) as DB["insights"]).filter((x) => !have.has(x.id))];
+      TABLES.forEach((t, i) => { (db[t] as unknown[]) = results[i]; });
       return db;
     },
     async upsert(table, row) {

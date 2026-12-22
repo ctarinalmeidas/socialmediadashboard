@@ -53,7 +53,9 @@ const COUNTRY: Record<string, string> = { pt: "portugal", br: "brazil", es: "spa
 
 /** Erro de uma fonte. `quota` = plano esgotado ou chave recusada (fica de fora até ao fim do mês). */
 class SourceError extends Error { constructor(msg: string, public quota: boolean) { super(msg); } }
-const quotaStatus = (st: number) => st === 401 || st === 402 || st === 403 || st === 429 || st === 432 || st === 433;
+const quotaStatus = (st: number) => st === 401 || st === 402 || st === 403 || st === 432 || st === 433;
+/** Demasiados pedidos ao mesmo tempo: passa em minutos, não é o plano do mês que acabou. */
+const tooFast = (st: number, msg: string) => /rate.?limit|too many requests|per (second|minute|hour)|throughput|concurren/i.test(msg) || (st === 429 && !/credit|quota|month|run out|plan|balance/i.test(msg));
 async function call(url: string, init: RequestInit, ms = 30000): Promise<J> {
   const r = await fetch(url, { ...init, cache: "no-store", signal: AbortSignal.timeout(ms) }).catch(() => { throw new SourceError("sem resposta", false); });
   const text = await r.text().catch(() => "");
@@ -62,7 +64,7 @@ async function call(url: string, init: RequestInit, ms = 30000): Promise<J> {
   const msg = s(j.error || j.message || j.detail || text.slice(0, 200));
   // Pesquisa sem resultados (a SerpApi responde 200 com "error"): não é falha da fonte
   if (r.ok && /no results|returned any results/i.test(msg)) return {};
-  if (!r.ok || j.error) throw new SourceError(`${r.status} ${msg}`, quotaStatus(r.status) || /credit|quota|limit|run out|exceed|balance|plan|insufficient/i.test(msg));
+  if (!r.ok || j.error) throw new SourceError(`${r.status} ${msg}`, !tooFast(r.status, msg) && (quotaStatus(r.status) || /credit|quota|limit|run out|exceed|balance|plan|insufficient/i.test(msg)));
   return j;
 }
 

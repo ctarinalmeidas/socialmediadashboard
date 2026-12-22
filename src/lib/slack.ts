@@ -8,6 +8,7 @@ export async function postSlack(text: string) {
   try {
     await fetch(url, {
       method: "POST",
+      signal: AbortSignal.timeout(5000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: site ? `${text}\n<${site}|Abrir o painel>` : text }),
     });

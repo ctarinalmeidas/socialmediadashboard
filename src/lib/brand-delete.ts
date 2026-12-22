@@ -18,17 +18,23 @@ export type BrandDeleteReport = {
   left: Record<string, number>;
 };
 
+/** O Supabase devolve no máximo 1000 linhas por pedido. */
+const PAGE = 1000;
+
 async function rowsOf(sb: SupabaseClient, table: string, col: string, ids: string[]): Promise<Record<string, unknown>[]> {
   if (!ids.length) return [];
   const out: Record<string, unknown>[] = [];
   for (let i = 0; i < ids.length; i += 200) {
-    const { data, error } = await sb.from(table).select("*").in(col, ids.slice(i, i + 200));
-    if (error) {
-      // Tabela que ainda não existe nesta base (migração por correr): não há nada para apagar.
-      if (/does not exist|schema cache/i.test(error.message)) return [];
-      throw new Error(`${table}: ${error.message}`);
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await sb.from(table).select("*").in(col, ids.slice(i, i + 200)).order("id").range(from, from + PAGE - 1);
+      if (error) {
+        // Tabela que ainda não existe nesta base (migração por correr): não há nada para apagar.
+        if (/does not exist|schema cache/i.test(error.message)) return [];
+        throw new Error(`${table}: ${error.message}`);
+      }
+      out.push(...((data ?? []) as Record<string, unknown>[]));
+      if ((data?.length ?? 0) < PAGE) break;
     }
-    out.push(...((data ?? []) as Record<string, unknown>[]));
   }
   return out;
 }
@@ -87,9 +93,17 @@ export async function deleteBrandEverywhere(sb: SupabaseClient, brandId: string)
   // Um ficheiro copiado das redes pode servir também outra marca (o mesmo concorrente ou anúncio): esse fica.
   const shared = new Set<string>();
   {
-    const { data: cp } = await sb.from("competitor_posts").select("media_url").neq("brand_id", brandId);
-    const { data: ins } = await sb.from("insights").select("data").in("kind", ["ads", "assets", "radar", "trends"]).neq("brand_id", brandId);
-    for (const m of JSON.stringify([cp ?? [], ins ?? []]).matchAll(PUBLIC_MEDIA)) shared.add(decodeURIComponent(m[1]));
+    // Lê tudo por páginas e para se falhar: com uma lista incompleta apagavam-se imagens ainda usadas por outras marcas.
+    const others = async (page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>) => {
+      for (let from = 0; ; from += PAGE) {
+        const { data, error: e } = await page(from, from + PAGE - 1);
+        if (e) throw new Error(`Ficheiros partilhados: ${e.message}`);
+        for (const m of JSON.stringify(data ?? []).matchAll(PUBLIC_MEDIA)) shared.add(decodeURIComponent(m[1]));
+        if ((data?.length ?? 0) < PAGE) return;
+      }
+    };
+    await others((a, b) => sb.from("competitor_posts").select("media_url").neq("brand_id", brandId).order("id").range(a, b));
+    await others((a, b) => sb.from("insights").select("data").in("kind", ["ads", "assets", "radar", "trends"]).neq("brand_id", brandId).order("id").range(a, b));
   }
   const files = [...paths].filter((p) => !shared.has(p) || p.startsWith(`brands/${brandId}/`) || p.startsWith(`radar/${brandId}/`));
   for (let i = 0; i < files.length; i += 100) {

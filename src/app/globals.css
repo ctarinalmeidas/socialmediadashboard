@@ -390,10 +390,11 @@ p { margin: 0; }
   .topbar { padding: 12px 16px; }
   .search { min-width: 0; flex: 1; }
   .cal-table thead { display: none; }
-  .cal-table tr.post { display: grid; grid-template-columns: auto 1fr; }
+  .cal-table tr.post { display: grid; grid-template-columns: auto minmax(0, 1fr); }
   .cal-table tr.post td { border-top: 0; padding: 10px; }
   .cal-table tr.post td:first-child { border-top: 1px solid var(--line); grid-row: span 2; }
   .cal-table tr.post td.hide-m { display: none; }
+  .cal-table tr.post td .col { min-width: 0; }
   .kv { grid-template-columns: 110px 1fr; }
 }
 

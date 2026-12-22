@@ -7,6 +7,7 @@ import "server-only";
  */
 import { admin } from "./server";
 import { see } from "./claude-run";
+import { secondsLeft } from "./apify";
 import { brandContext } from "./brand-context";
 import { DEF, GOALS, HOOKS, IMAGES, NO_IMAGE, TAGS_ID, fullTag, type PostTags, type TagsData } from "./content-shared";
 import type { Brand, CompetitorPost } from "./types";
@@ -41,6 +42,8 @@ export async function tagPosts(brand: Brand, posts: CompetitorPost[], subjects: 
   const out: Record<string, PostTags> = {};
   const list = [...subjects];
   for (let i = 0; i < Math.min(posts.length, max); i += BATCH) {
+    // Sem tempo para mais um lote: guarda o que já leu; o resto fica para a próxima leitura.
+    if (i > 0 && secondsLeft() < 60) break;
     const batch = posts.slice(i, Math.min(i + BATCH, max));
     const intro =
       (rivals

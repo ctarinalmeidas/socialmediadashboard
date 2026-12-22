@@ -53,7 +53,7 @@ export async function buildPanorama(brandId: string, opts: { sync?: boolean } = 
     sb.from("competitors").select("*").eq("brand_id", brandId),
     sb.from("competitor_posts").select("*").eq("brand_id", brandId).order("posted_at", { ascending: false }).limit(800),
     sb.from("posts").select("*").eq("brand_id", brandId),
-    sb.from("stats").select("*").eq("brand_id", brandId),
+    sb.from("stats").select("*").eq("brand_id", brandId).order("date", { ascending: false }).limit(1000),
     !radar && apifyReady && secondsLeft() > 150 ? tiktokTrends(b.country || "PT").catch(() => []) : Promise.resolve([]),
   ]);
   const accounts = (comps ?? []) as Competitor[];
