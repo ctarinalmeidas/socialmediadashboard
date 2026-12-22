@@ -176,7 +176,7 @@ function Detail({ p, brand, at }: { p: Product; brand: Brand; at: string }) {
         {p.gone && <span className="muted">Já não aparece no site</span>}
       </p>
       <dl>
-        <Row k="Descrição">{d?.description || p.short || NONE}</Row>
+        <Row k="Descrição">{p.text || d?.description || p.short ? <span className="pd-text">{p.text || d?.description || p.short}</span> : NONE}</Row>
         <Row k="Argumentos">{d?.args.length ? <ul>{d.args.map((a) => <li key={a}>{a}</li>)}</ul> : NONE}</Row>
         <Row k={d?.composition ? d.label : "Composição"}>{d?.composition || NONE}</Row>
         <Row k="Utilização">{d?.use || NONE}</Row>

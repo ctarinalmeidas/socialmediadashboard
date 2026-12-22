@@ -13,6 +13,7 @@ export const PRODUCTS_ID = (brandId: string) => `products-${brandId}`;
 
 export const COMPOSITION = ["Ingredientes", "Materiais", "Composição", "O que inclui"] as const;
 export interface ProductDetail {
+  /** Só quando o site não tem um bloco de descrição: frases copiadas da página, confirmadas letra a letra. */
   description: string;
   /** Argumentos de venda que o site usa. */
   args: string[];
@@ -44,6 +45,8 @@ export interface Product {
   sku?: string;
   /** Texto do catálogo, antes de a página ser lida. */
   short: string;
+  /** Descrição tal e qual está no site, palavra por palavra e com as mesmas linhas. É a que se mostra; nunca passa pelo modelo. */
+  text?: string;
   options: { k: string; v: string }[];
   detail?: ProductDetail;
   read_at?: string;
@@ -133,7 +136,7 @@ export function buildCatalog(d: ProductsData, prefs: ProductPrefs): Catalog {
     at: d.at, total: live.length,
     items: spreadGroups(live, 80).map((p) => ({
       id: p.id, name: p.name, group: p.group, kind: p.kind, price: p.price, regular: p.regular, currency: p.currency, until: p.until, priceText: p.priceText,
-      description: clip(p.detail?.description || p.short, 180), args: (p.detail?.args ?? []).slice(0, 4).map((a) => clip(a, 90)),
+      description: clip(p.text || p.detail?.description || p.short, 180), args: (p.detail?.args ?? []).slice(0, 4).map((a) => clip(a, 90)),
       composition: p.detail?.composition ? `${p.detail.label}: ${clip(p.detail.composition, 180)}` : "", use: clip(p.detail?.use ?? "", 120),
       features: clip((p.detail?.features ?? []).slice(0, 6).map((f) => `${f.k}: ${f.v}`).join("; "), 200),
     })),

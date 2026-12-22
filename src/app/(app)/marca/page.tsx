@@ -121,7 +121,7 @@ export default function BrandPage() {
         )}
       </div>
 
-      <BrandReadiness brand={brand} />
+      <BrandReadiness brand={brand} onTab={setTab} />
 
       <div className="tabs-scroll"><Seg value={tab} onChange={setTab} options={TABS} /></div>
       {tab === "produtos" && <BrandProducts key={brand.id} brand={brand} />}
