@@ -28,7 +28,7 @@ export interface IdeaDraft {
 
 const SOURCE_OF: Record<IdeaPage, IdeaSource> = {
   "Visão geral": "Publicações recomendadas", "Estratégia": "Estratégia", "Analítica": "Analítica", "Concorrentes": "Concorrência",
-  "Tendências": "Tendência", "Blogs": "Blogs", "Reuniões": "Reuniões", "Equipa": "Equipa", "Cliente": "Cliente",
+  "Tendências": "Tendência", "Blogs": "Blogs", "Reuniões": "Reuniões", "Brainstorm": "Brainstorm", "Equipa": "Equipa", "Cliente": "Cliente",
 };
 export const sourceOf = (page: IdeaPage): IdeaSource => SOURCE_OF[page];
 

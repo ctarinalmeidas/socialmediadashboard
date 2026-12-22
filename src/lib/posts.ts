@@ -12,10 +12,14 @@ export function finalVersion(post: Post, versions: Version[]): Version | undefin
   return list.find((v) => v.final) ?? list[0];
 }
 
+/** Imagens de inspiração (outras marcas, tendências): só para o designer. Nunca servem de capa, para o cliente não ver a fotografia de um concorrente como se fosse a publicação. */
+export const INSPIRATION = "Inspiração: ";
+export const coverRefs = (post: Post) => post.refs.map((r) => (r.note?.startsWith(INSPIRATION) ? undefined : r));
+
 export function coverOf(post: Post, versions: Version[]): { url: string; kind: Version["kind"] } | null {
   const v = finalVersion(post, versions);
   if (v) return { url: v.url, kind: v.kind };
-  const r = post.refs.find((x) => x.url);
+  const r = coverRefs(post).find((x) => x?.url);
   return r ? { url: r.url, kind: "image" } : null;
 }
 

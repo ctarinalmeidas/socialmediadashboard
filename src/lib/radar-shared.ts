@@ -67,10 +67,33 @@ export interface RadarData {
   batch_ok?: boolean;
   /** Vídeos em alta no YouTube no país (YouTube Data API, grátis). */
   youtube?: { trending: YtVideo[] };
-  /** Notícias dos últimos 14 dias com as palavras do núcleo. Temas sensíveis ficam marcados e nunca viram oportunidade. */
+  /** Notícias dos últimos 30 dias com as palavras do núcleo. Temas sensíveis ficam marcados e nunca viram oportunidade. */
   news?: NewsItem[];
   /** Fontes usadas nesta atualização, para mostrar na página. */
   sources?: string[];
+}
+
+/**
+ * As recolhas dos últimos 30 dias numa só (pedido da Cat a 22/12: as tendências nunca se leem só de uma semana). Os números vêm
+ * da mais recente; as tendências, os sons, os vídeos e as notícias das anteriores juntam-se, sem repetir.
+ */
+export function radarWindow(rows: { created_at: string; data: unknown }[], days = 30, now = Date.now()): RadarData | undefined {
+  const list = [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  if (!list.length) return undefined;
+  const past = list.filter((r, i) => i === 0 || now - Date.parse(r.created_at) <= days * 86400000).map((r) => r.data as RadarData);
+  const cur = past[0];
+  const uniq = <T,>(all: (T[] | undefined)[], key: (x: T) => string) => { const m = new Map<string, T>(); for (const x of all.flatMap((l) => l ?? [])) if (key(x) && !m.has(key(x))) m.set(key(x), x); return [...m.values()]; };
+  const tags = [...new Set(past.flatMap((d) => (d.tiktok?.keyword ?? []).map((k) => k.tag)))];
+  return {
+    ...cur,
+    ideas: uniq(past.map((d) => d.ideas), (i) => i.trend.toLowerCase()),
+    news: uniq(past.map((d) => d.news), (n) => n.url).filter((n) => !n.date || now - Date.parse(n.date) <= days * 86400000),
+    tiktok: {
+      ...(cur.tiktok ?? { hashtags: [], creators: [] }),
+      sounds: uniq(past.map((d) => d.tiktok?.sounds), (x) => x.name.toLowerCase()),
+      keyword: tags.map((tag) => ({ tag, videos: uniq(past.map((d) => d.tiktok?.keyword?.find((k) => k.tag === tag)?.videos), (v) => v.url) })),
+    },
+  };
 }
 
 const median = (v: number[]) => { if (!v.length) return null; const a = [...v].sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
@@ -99,7 +122,7 @@ export function summariseTag(tag: string, posts: IgTagPost[]): IgTag {
 }
 
 /** Anúncios da Meta Ad Library que começaram nos últimos `days` dias, só de outras marcas. */
-export function newAds<A extends { started: string; pageName: string; account: string }>(ads: A[], brandName: string, days = 7): A[] {
+export function newAds<A extends { started: string; pageName: string; account: string }>(ads: A[], brandName: string, days = 30): A[] {
   const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
   const own = brandName.toLowerCase();
   return ads.filter((a) => a.started >= since && a.account.toLowerCase() !== own && a.pageName.toLowerCase() !== own);

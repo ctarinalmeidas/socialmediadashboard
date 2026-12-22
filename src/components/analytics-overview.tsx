@@ -6,7 +6,9 @@ import { ArrowDownRight, ArrowUpRight, ChevronRight } from "lucide-react";
 import { fmt } from "@/lib/metrics";
 import { addDays, dayMonth } from "@/lib/format";
 import { median, type BenchRow, type FormatRow, type Rec } from "@/lib/analytics-overview";
+import type { Brand } from "@/lib/types";
 import { PlatformIcon } from "./platform-icon";
+import { ToBrainstorm } from "./to-brainstorm";
 import { Change, Help, Spark } from "./analytics";
 
 const pc = (n: number) => `${n.toLocaleString("pt-PT", { maximumFractionDigits: n < 10 ? 2 : 1 })}%`;
@@ -65,7 +67,7 @@ export function TrendChart({ labels, cur, prev, step, unit }: { labels: string[]
 }
 
 /** Recomendações: o que fazer e o número em que se baseia. */
-export function Recs({ recs }: { recs: Rec[] }) {
+export function Recs({ recs, brand }: { recs: Rec[]; brand?: Brand | null }) {
   return (
     <ol className="ao-recs">
       {recs.map((r) => (
@@ -75,7 +77,10 @@ export function Recs({ recs }: { recs: Rec[] }) {
             <b>{r.title}</b>
             <span className="small muted">{r.basis}</span>
           </div>
-          {r.href && r.action && <Link className="btn ghost sm ao-go" href={r.href}>{r.action}<ChevronRight /></Link>}
+          <span className="ao-go">
+            {r.href && r.action && <Link className="btn ghost sm" href={r.href}>{r.action}<ChevronRight /></Link>}
+            {brand && <ToBrainstorm brand={brand} draft={{ title: r.title, page: "Analítica", section: "Recomendações", href: "/analitica", why: r.basis }} />}
+          </span>
         </li>
       ))}
     </ol>

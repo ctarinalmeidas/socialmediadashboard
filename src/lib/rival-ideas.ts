@@ -8,6 +8,7 @@ import "server-only";
 import { admin } from "./server";
 import { structured } from "./claude-run";
 import { brandContext } from "./brand-context";
+import { IDEA_METHOD } from "./idea-method";
 import { activeKw } from "./keywords-shared";
 import { TAGS_ID, type TagsData } from "./content-shared";
 import { RIVAL_IDEAS_ID, checkIdea, ideasKey, type IdeaAsk, type RivalIdea, type RivalIdeasData } from "./rival-ideas-shared";
@@ -40,12 +41,13 @@ function prompt(b: Brand, asks: IdeaAsk[], themes: string[]): string {
     `Contexto da marca:\n${brandContext(b)}`,
     `Temas da marca (o campo theme tem de ser exatamente um destes): ${themes.join(", ")}`,
     `Para cada recomendação abaixo, propõe UMA publicação concreta para a ${b.name}, pronta a briefar, que siga o padrão das publicações que a sustentam mas sobre um tema da marca.`,
+    IDEA_METHOD,
     `Regras:`,
     `- Específica: nomeia o produto, a receita, o momento ou o lugar concreto. Nada de "partilhar dicas" ou "mostrar o produto": diz qual dica e qual produto, em que cena.`,
     `- title: a ideia numa frase (até 90 caracteres).`,
     `- hook: a primeira frase da legenda ou do ecrã, já escrita, no tom da marca, sem o nome da marca, sem números que não estejam nos dados.`,
     `- visual: o que se vê, em concreto (enquadramento, objetos, pessoas, luz), numa frase.`,
-    `- structure: 3 a 5 partes por ordem, cada uma curta e começada pela parte (ex.: "Capa: …", "Slide 2: …", "Plano 1: …", "Legenda: …", "Fecho: …").`,
+    `- structure: 3 a 5 partes por ordem, cada uma com a informação concreta (o passo, a quantidade, o erro e a solução) e começada pela parte (ex.: "Capa: …", "Slide 2: …", "Plano 1: …", "Legenda: …", "Fecho: …").`,
     `- basedOn: os ids das publicações em que te baseaste (só ids da lista).`,
     `- Nunca copies uma legenda; adapta o padrão. Nunca inventes números, prémios, preços nem promoções. Nunca propõe passatempos ou sorteios.`,
     `- key: o número da recomendação.`,

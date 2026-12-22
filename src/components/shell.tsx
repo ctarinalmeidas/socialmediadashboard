@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays, ChevronsUpDown, Check, Columns3, Home, Link2, LogOut, Menu, Plus, Search, Sparkles,
-  BookOpen, ThumbsUp, BarChart3, LayoutGrid, Users, Compass, Megaphone, Newspaper, StickyNote, TrendingUp } from "lucide-react";
+  BookOpen, ThumbsUp, BarChart3, LayoutGrid, Users, Compass, Lightbulb, Megaphone, Newspaper, StickyNote, TrendingUp } from "lucide-react";
 import { BrandPicker } from "./brand-picker";
 import { NewBrand } from "./new-brand";
 import { useStore } from "@/lib/store";
@@ -105,6 +105,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     [
       { href: "/", icon: Home, text: "Visão geral", also: ["/registo"] },
       { href: "/estrategia", icon: Compass, text: "Estratégia" },
+      { href: "/brainstorm", icon: Lightbulb, text: "Brainstorm" },
       { href: "/calendario", icon: CalendarDays, text: "Calendário", also: ["/publicacao"], count: waiting },
       { href: "/notas", icon: StickyNote, text: "Notas", count: openNotes },
       { href: "/criacao", icon: Columns3, text: "Criação", count: inProd },

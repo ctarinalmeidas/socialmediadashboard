@@ -1,3 +1,4 @@
+import { IDEA_METHOD } from "./idea-method";
 import { brandContext } from "./brand-context";
 import { CAPTION_RULES } from "./caption-check";
 import { FORMATS } from "./constants";
@@ -128,14 +129,14 @@ export const TOOLS: Record<string, Tool> = {
       items: arr(obj({ slot: S, format: S, title: S, hook: S, concept: S, cta: S, intent: en(INTENTS), basis: arr(S), why: S })),
     }),
     prompt: (b) =>
-      `Preenche o calendário de ${str(b.from, 10)} a ${str(b.to, 10)} desta marca. Os lugares já estão decididos pela estratégia (dia, rede, pilar; formato quando o ritmo o fixa). Devolve exatamente um item por lugar, com slot = id do lugar.\n\n` +
+      `Preenche o calendário de ${str(b.from, 10)} a ${str(b.to, 10)} desta marca. Os lugares já estão decididos pela estratégia (dia, rede, pilar; formato quando o ritmo o fixa). Devolve exatamente um item por lugar, com slot = id do lugar.\n\n${IDEA_METHOD}\n\n` +
       "1. direction (a direção do mês): theme = a linha que atravessa o mês numa frase, tirada do que os factos mostram (o que resulta na marca, o que resulta nos concorrentes e ainda não fazemos, o que o público pergunta, a mudança aceite na auditoria). weeks = uma entrada por semana do período com o foco dessa semana. avoid = o que os factos dizem para reduzir ou não repetir (formatos ou pilares abaixo da mediana, falhas da auditoria). Cada uma com basis = ids dos factos.\n" +
       "2. Cada item:\n" +
       "- basis: 2 a 4 ids de factos. Pelo menos um tem de ser de Analítica, Concorrentes, Tendências, Público, Auditoria ou Ideias (a estratégia sozinha não chega). Se não houver facto que sustente uma ideia para aquele lugar, usa o facto mais próximo do pilar e diz isso em why; nunca inventes. Quando a publicação mostra um produto ou serviço, cita também o facto [Produtos] dele e usa só as características, o preço e a promoção que lá estão; uma promoção nunca passa da data de fim. Distribui os produtos pelas gamas.\n" +
       "- format: se o lugar traz formato, usa esse. Senão escolhe com base nos factos (formato que rende acima da mediana na marca ou no setor; evita o que fica abaixo) e cita o facto. Exatamente um de: " + FORMATS.join(", ") + ". Stories só no Instagram e no Facebook; Texto / LinkedIn só no LinkedIn, Facebook e X.\n" +
       "- title: curto e concreto (o tema da publicação, não o pilar).\n" +
       "- hook: a primeira linha, nativa da rede do lugar. Nunca começa pelo nome da marca, por 'Nós' nem por saudação. Quando um facto traz um gancho que resultou (da marca ou de um concorrente), usa o mesmo padrão com outras palavras, nunca copiado. Usa palavras-chave do nicho quando os factos as trazem.\n" +
-      "- concept: 1 a 3 frases com o que se mostra (slides, cena ou imagem). Uma só ideia por publicação.\n" +
+      "- concept: 2 a 4 frases com o conteúdo já resolvido, por ordem (o que diz cada slide, cena ou imagem: os passos, as quantidades, o erro e a solução, a resposta). Quem lê fica com a informação, não com a promessa. Uma só ideia por publicação.\n" +
       "- cta: uma só ação, coerente com o objetivo da estratégia.\n" +
       "- why: uma frase que liga a proposta aos factos citados, com os números exatamente como estão nos factos.\n" +
       "- Lugares reativos (marcados 'reativo'): parte de um facto de Tendências ou de uma data-chave; se não houver, deixa a ideia como lugar a confirmar na semana, a dizer de que facto partir.\n" +

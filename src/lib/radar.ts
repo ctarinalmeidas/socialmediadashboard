@@ -35,7 +35,7 @@ export async function googleNow(country: string): Promise<GoogleNow[]> {
 }
 
 /**
- * Notícias dos últimos 14 dias com as palavras do núcleo, no país (Google Notícias, feed RSS público, sem conta nem custo).
+ * Notícias dos últimos 30 dias com as palavras do núcleo, no país (Google Notícias, feed RSS público, sem conta nem custo).
  * Só ficam títulos que falam do nicho; temas sensíveis ficam marcados (acompanham-se, não viram oportunidade).
  */
 export async function nicheNews(keywords: string[], country: string, stems: string[]): Promise<NewsItem[]> {
@@ -44,7 +44,7 @@ export async function nicheNews(keywords: string[], country: string, stems: stri
   const ceid = cc === "PT" ? "PT:pt-150" : `${cc}:${hl.split("-")[0]}`;
   const lists = await Promise.all(keywords.slice(0, 6).map(async (k) => {
     try {
-      const r = await fetch(`https://news.google.com/rss/search?q=${encodeURIComponent(`"${k}" when:14d`)}&hl=${hl}&gl=${cc}&ceid=${ceid}`, { signal: AbortSignal.timeout(10000), cache: "no-store", headers: { "User-Agent": "Mozilla/5.0" } });
+      const r = await fetch(`https://news.google.com/rss/search?q=${encodeURIComponent(`"${k}" when:30d`)}&hl=${hl}&gl=${cc}&ceid=${ceid}`, { signal: AbortSignal.timeout(10000), cache: "no-store", headers: { "User-Agent": "Mozilla/5.0" } });
       if (!r.ok) return [] as NewsItem[];
       const xml = await r.text();
       return (xml.match(/<item>[\s\S]*?<\/item>/g) ?? []).slice(0, 12).map((it) => {
@@ -58,7 +58,7 @@ export async function nicheNews(keywords: string[], country: string, stems: stri
   }));
   const seen = new Set<string>();
   return lists.flat()
-    .filter((x) => x.title && x.url && (!stems.length || isNicheText(x.title, stems)) && (ageDays(x.date) ?? 0) <= 14)
+    .filter((x) => x.title && x.url && (!stems.length || isNicheText(x.title, stems)) && (ageDays(x.date) ?? 0) <= 30)
     .filter((x) => { const key = x.title.toLowerCase().slice(0, 60); if (seen.has(key)) return false; seen.add(key); return true; })
     .sort((a, b) => b.date.localeCompare(a.date))
     // No máximo 3 notícias por palavra-chave, para nenhum produto ocupar a lista.
