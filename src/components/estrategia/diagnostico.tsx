@@ -262,7 +262,6 @@ function Outliers({ brand, save }: StepProps) {
                   </>
                 )}
                 <div className="row wrap" style={{ gap: 6, marginTop: "auto" }}>
-                  
                   {w && <button className="btn sm" onClick={() => keepHook(s.post.id, w, c?.name ?? "")} disabled={saved}><Bookmark /> {saved ? "Guardado" : "Guardar gancho"}</button>}
                   {s.post.url && <a className="btn ghost sm icon-btn" href={s.post.url} target="_blank" rel="noreferrer" aria-label="Abrir a publicação"><ExternalLink /></a>}
                   <span className="spacer" />
