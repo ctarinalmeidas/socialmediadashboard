@@ -3,7 +3,7 @@
  * Guardado em insights com kind = 'radar' e refeito todas as semanas.
  */
 import type { TkCreator, TkHashtag, TkSound, IgTagPost } from "./apify";
-import { activeKw, asTag } from "./keywords-shared";
+import { activeKw, asTag, spreadKw } from "./keywords-shared";
 import type { CompetitorPost } from "./types";
 
 export type { TkCreator, TkHashtag, TkSound, IgTagPost };
@@ -14,9 +14,10 @@ export interface RadarIdea { source: "TikTok" | "Google" | "Instagram" | "Anúnc
 /** Uma palavra-chave da marca em cada rede (só o que foi recolhido). */
 export interface KwNet {
   k: string; tag: string;
-  instagram?: { posts: number | null; related: string[]; url: string };
-  tiktok?: { videos: number; topViews: number | null; url: string };
-  facebook?: { ads: number; capped: boolean; pages: string[]; url: string; samples?: AdSample[] };
+  /** `at` = quando o número foi mesmo recolhido (as partes semanais repetem-se nos outros dias). */
+  instagram?: { posts: number | null; related: string[]; url: string; at?: string };
+  tiktok?: { videos: number; topViews: number | null; url: string; at?: string };
+  facebook?: { ads: number; capped: boolean; pages: string[]; url: string; samples?: AdSample[]; at?: string };
   pinterest: string[]; youtube: string[];
   /** Conversas no Reddit com a palavra (pesquisa gratuita do Exa). */
   reddit?: { title: string; url: string }[];
@@ -37,6 +38,11 @@ export interface NewsItem { title: string; url: string; source: string; date: st
 
 export interface YtVideo { title: string; channel: string; url: string; thumb: string; views: number | null; date: string }
 
+/** Pedido entregue ao Bright Data que corre em segundo plano (`radar-batch.ts`). `k` = palavra, nos anúncios. */
+export interface BatchJob { id: string; kind: "ig" | "tt" | "ads"; tags: string[]; k?: string; at: string }
+/** Versão da recolha pelo Bright Data: uma recolha com versão anterior refaz-se logo, sem esperar pela semana. */
+export const BATCH_VERSION = 2;
+
 export interface RadarData {
   country: string;
   fetched_at: string;
@@ -54,6 +60,11 @@ export interface RadarData {
   paid_at?: string;
   /** Última recolha pelo Bright Data (TikTok por palavra-chave, hashtags do Instagram, anúncios), uma vez por semana. */
   bd_at?: string;
+  bd_v?: number;
+  /** Pedidos do Bright Data ainda a correr. */
+  pending?: BatchJob[];
+  /** Algum pedido da última recolha semanal trouxe dados. */
+  batch_ok?: boolean;
   /** Vídeos em alta no YouTube no país (YouTube Data API, grátis). */
   youtube?: { trending: YtVideo[] };
   /** Notícias dos últimos 14 dias com as palavras do núcleo. Temas sensíveis ficam marcados e nunca viram oportunidade. */
@@ -96,14 +107,14 @@ export function newAds<A extends { started: string; pageName: string; account: s
 
 /** Hashtags da recolha: primeiro as palavras-chave da marca (núcleo e nicho), depois as mais usadas nas publicações, sem o nome da marca. */
 export function radarTagsFor(brand: { name: string; strat?: unknown }, posts: Pick<CompetitorPost, "caption" | "posted_at">[], fallbackTerms: string[] = []): { tags: string[]; kwTags: string[] } {
-  const kws = activeKw(brand as never, ["nucleo", "nicho"]);
+  const kws = spreadKw([...activeKw(brand as never, ["nucleo"]), ...activeKw(brand as never, ["nicho"])], 50);
   const stems = nicheStems(kws);
   const own = asTag(brand.name);
-  const kwTags = [...new Set(kws.map(asTag).filter((t) => t.length >= 4 && t.length <= 28 && !GENERIC_TAGS.has(t) && t !== own && !t.includes(own)))].slice(0, 10);
+  const kwTags = [...new Set(kws.map(asTag).filter((t) => t.length >= 4 && t.length <= 28 && !GENERIC_TAGS.has(t) && t !== own && !t.includes(own)))].slice(0, 14);
   // Das publicações só ficam hashtags do nicho (com uma raiz das palavras-chave), nunca genéricas nem da própria marca.
-  const fromPosts = radarTags(posts, kwTags.length ? [] : fallbackTerms, 20).filter((t) => (stems.length ? isNicheTag(t, stems, brand.name) : !GENERIC_TAGS.has(t)) && t !== own && !t.includes(own));
-  // Hashtags recolhidas: até 6 das palavras-chave e as do nicho mais usadas nas publicações, 10 no total; 6 para o TikTok.
-  return { tags: [...new Set([...kwTags.slice(0, 6), ...fromPosts])].slice(0, 10), kwTags: kwTags.slice(0, 6) };
+  const fromPosts = radarTags(posts, kwTags.length ? [] : fallbackTerms, 40).filter((t) => (stems.length ? isNicheTag(t, stems, brand.name) : !GENERIC_TAGS.has(t)) && t !== own && !t.includes(own));
+  // Hashtags recolhidas: até 7 das palavras-chave e as do nicho mais usadas nas publicações, 14 no total; 8 para o TikTok.
+  return { tags: [...new Set([...kwTags.slice(0, 7), ...fromPosts, ...kwTags])].slice(0, 14), kwTags: kwTags.slice(0, 8) };
 }
 
 /* ---------- Regra do nicho (igual para todas as marcas) ---------- */

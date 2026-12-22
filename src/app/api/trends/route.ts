@@ -6,7 +6,7 @@ import { apiError, structured, aiReady } from "@/lib/claude-run";
 import { apifyCanSpend, apifyReady, googleTrends, type TrendTerm } from "@/lib/apify";
 import { searchMany } from "@/lib/web-search";
 import type { Brand } from "@/lib/types";
-import { activeKw } from "@/lib/keywords-shared";
+import { activeKw, spreadKw } from "@/lib/keywords-shared";
 
 export const maxDuration = 300;
 
@@ -59,7 +59,8 @@ async function handlePOST(req: Request) {
   try {
     let terms = (body.terms ?? []).map((t) => t.trim()).filter(Boolean).slice(0, 5);
     // Palavras-chave da marca (núcleo, depois nicho): base do Google Trends, das perguntas e do YouTube. O nome da marca não entra.
-    const core = activeKw(brand as Brand, ["nucleo"]), niche = activeKw(brand as Brand, ["nicho"]);
+    // Uma palavra por produto de cada vez, para cobrir a gama toda.
+    const core = spreadKw(activeKw(brand as Brand, ["nucleo"]), 50), niche = activeKw(brand as Brand, ["nicho"]);
     if (!terms.length && core.length) terms = core.slice(0, 5);
     if (!terms.length) {
       // Sem palavras-chave: o nome da marca e mais 4 termos (pesquisas relacionadas com a marca) e mais 4 termos do setor e dos produtos.

@@ -8,12 +8,11 @@ import "server-only";
 import { apifyCanSpend, apifyOut, apifyReady, instagramHashtagPosts, secondsLeft, tiktokRadar, tiktokTagVideos, type IgTagPost } from "./apify";
 import { brandContext } from "./brand-context";
 import { keywordNets } from "./keyword-nets";
-import { bdIgHashtag, bdTiktokKeyword, bdTrendsReady } from "./trends-alt";
+import { bdTrendsReady } from "./trends-alt";
+import { harvest, keepThumbs, mergeIg, mergeTt, startBatch, type NicheRule } from "./radar-batch";
 import { BD_MONTHLY, bdLeft, bdSpend, bdTake } from "./brightdata";
-import { asTag } from "./keywords-shared";
 import { structured, aiReady } from "./claude-run";
-import { persistImage, needsCopy } from "./persist-media";
-import { isNicheTag, isNicheText, looksPT, nicheStems, summariseTag, type GoogleNow, type NewsItem, type RadarData, type RadarIdea } from "./radar-shared";
+import { isNicheTag, isNicheText, looksPT, nicheStems, BATCH_VERSION, type BatchJob, type GoogleNow, type NewsItem, type RadarData, type RadarIdea } from "./radar-shared";
 import { ageDays, changeOf, isSensitive } from "./trend-signals";
 import { igHandle } from "./handles";
 import type { Brand } from "./types";
@@ -43,7 +42,7 @@ export async function nicheNews(keywords: string[], country: string, stems: stri
   const cc = (country || "PT").toUpperCase();
   const hl = cc === "PT" ? "pt-PT" : cc === "BR" ? "pt-BR" : "pt-PT";
   const ceid = cc === "PT" ? "PT:pt-150" : `${cc}:${hl.split("-")[0]}`;
-  const lists = await Promise.all(keywords.slice(0, 4).map(async (k) => {
+  const lists = await Promise.all(keywords.slice(0, 6).map(async (k) => {
     try {
       const r = await fetch(`https://news.google.com/rss/search?q=${encodeURIComponent(`"${k}" when:14d`)}&hl=${hl}&gl=${cc}&ceid=${ceid}`, { signal: AbortSignal.timeout(10000), cache: "no-store", headers: { "User-Agent": "Mozilla/5.0" } });
       if (!r.ok) return [] as NewsItem[];
@@ -62,6 +61,8 @@ export async function nicheNews(keywords: string[], country: string, stems: stri
     .filter((x) => x.title && x.url && (!stems.length || isNicheText(x.title, stems)) && (ageDays(x.date) ?? 0) <= 14)
     .filter((x) => { const key = x.title.toLowerCase().slice(0, 60); if (seen.has(key)) return false; seen.add(key); return true; })
     .sort((a, b) => b.date.localeCompare(a.date))
+    // No máximo 3 notícias por palavra-chave, para nenhum produto ocupar a lista.
+    .filter((x, i, a) => a.slice(0, i).filter((y) => y.k === x.k).length < 3)
     .slice(0, 12);
 }
 
@@ -76,15 +77,15 @@ export interface RadarInput { brand: Partial<Brand>; tags: string[]; kwTags?: st
   /** Recolha com 5 ou mais dias, base da variação de cada sinal (a de ontem repete muitas vezes as partes semanais). */
   base?: RadarData | null; ads?: { pageName: string; body: string; started: string }[]; rising?: string[] }
 
-async function keepImages(brandId: string, tags: { tag: string; posts: IgTagPost[] }[]) {
-  const jobs: Promise<void>[] = [];
-  for (const t of tags) for (const p of t.posts.slice(0, 4)) {
-    if (!needsCopy(p.image)) continue;
-    const id = p.url.split("/").filter(Boolean).pop() ?? Math.random().toString(36).slice(2);
-    jobs.push(persistImage(p.image, `radar/${brandId}/${id}`).then((u) => { if (u) p.image = u; }));
-  }
-  await Promise.all(jobs);
+/** Raízes do nicho, conta e país da marca, para filtrar o que chega das redes. */
+export function nicheRule(brand: Partial<Brand>, keywords: string[] = [], kwTags: string[] = []): NicheRule {
+  return {
+    stems: nicheStems([...keywords, ...(brand.strat ? activeKw(brand as Brand, ["nucleo", "nicho"]) : []), ...kwTags]),
+    own: igHandle(brand.links?.instagram || brand.handle || ""), brandName: brand.name ?? "", brandId: brand.id ?? "", country: (brand.country || "PT").toUpperCase(),
+  };
 }
+/** Registos do mês que têm de sobrar para as publicações antes de começar a recolha semanal das Tendências. */
+const BATCH_RESERVE = 400;
 
 /**
  * Gastar crédito do Apify hoje? As fontes grátis (Google em alta, sugestões do YouTube e do Pinterest, leitura do modelo)
@@ -114,19 +115,28 @@ export async function lastRadar(brandId: string): Promise<RadarData | null> {
   return (data?.data as RadarData | undefined) ?? null;
 }
 
-export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads = [], rising = [], prev = null, base = null }: RadarInput): Promise<RadarData> {
+export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads = [], rising = [], prev: saved = null, base = null }: RadarInput): Promise<RadarData> {
   const country = (brand.country || "PT").toUpperCase();
   const errors: string[] = [];
+  const rule = nicheRule(brand, keywords, kwTags);
+  // Primeiro o que ficou a correr na recolha anterior.
+  const prev = saved ? (await harvest(saved, rule).catch(() => ({ data: saved, changed: false }))).data : null;
   const paid = await radarPaidToday(prev);
   const sources: string[] = ["Google em alta"];
   if (paid) sources.push("Apify (TikTok, Instagram, anúncios)");
-  // Sem Apify hoje: o Bright Data refaz o TikTok por palavra-chave, as hashtags do Instagram e os anúncios uma vez por semana.
-  const bdDue = !paid && bdTrendsReady && (!prev?.bd_at || Date.now() - Date.parse(prev.bd_at) > 6.5 * 86400000);
-  // Com mais de metade dos registos do mês por gastar, a recolha semanal pelo Bright Data é maior (5 hashtags e 6 palavras, 8 resultados cada).
-  const bdWide = bdDue && (await bdLeft().catch(() => 0)) > BD_MONTHLY / 2;
-  if (bdDue) sources.push("Bright Data (TikTok, Instagram, anúncios)");
-  else if (prev) sources.push(apifyOut() ? "TikTok e Instagram da última recolha (Apify sem crédito)" : "TikTok e Instagram da última recolha");
-  const kwPairs = (keywords.length ? keywords : kwTags).map((k) => ({ k, tag: asTag(k) }));
+  if (prev?.bd_at) sources.push("Bright Data (TikTok, Instagram, anúncios)");
+  // Uma vez por semana, com registos do mês suficientes: entrega já os pedidos ao Bright Data, que correm em segundo plano.
+  const bdDue = bdTrendsReady && !prev?.pending?.length && (prev?.bd_v !== BATCH_VERSION || !prev.bd_at || Date.now() - Date.parse(prev.bd_at) > 6.5 * 86400000);
+  let batch: { jobs: BatchJob[]; errors: string[] } = { jobs: [], errors: [] };
+  if (bdDue && keywords.length) {
+    const left = await bdLeft().catch(() => 0);
+    const now = new Date(), days = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
+    // Recolha maior quando o que sobra acompanha os dias que faltam para o fim do mês.
+    const wide = left > 1000 && left / BD_MONTHLY >= (0.8 * (days - now.getUTCDate() + 1)) / days;
+    if (left > BATCH_RESERVE) batch = await timed(startBatch({ tags, kwTags, keywords, country, wide }), 75_000, { jobs: [], errors: ["Bright Data: sem resposta a tempo, fica para a próxima recolha."] });
+    else errors.push("Bright Data: registos do mês reservados para as publicações.");
+    errors.push(...batch.errors);
+  }
   // Cada fonte tem o seu limite de tempo: uma fonte lenta nunca deita abaixo a página inteira.
   const cap = Math.max(20_000, (Math.min(secondsLeft(), 280) - 80) * 1000);
   type KwVideos = NonNullable<RadarData["tiktok"]["keyword"]>;
@@ -134,33 +144,33 @@ export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads 
     !paid && prev ? Promise.resolve({ hashtags: prev.tiktok.hashtags, sounds: prev.tiktok.sounds, creators: prev.tiktok.creators, errors: [] as string[] }) :
     paid ? timed(tiktokRadar(country), cap, { hashtags: [], sounds: [], creators: [], errors: ["TikTok: sem resposta a tempo, fica para a próxima recolha."] }) : Promise.resolve({ hashtags: [], sounds: [], creators: [], errors: [apifyReady ? "TikTok: sem crédito do Apify, fica para quando houver." : "Sem APIFY_TOKEN: TikTok por recolher."] }),
     googleNow(country).catch((e) => { errors.push(`Google em alta: ${e instanceof Error ? e.message : "erro"}`); return [] as GoogleNow[]; }),
-    bdDue && tags.length ? timed(bdIgHashtag(tags, bdWide ? 8 : 6, bdWide ? 5 : 3).then((r) => (Object.keys(r).length ? r : null)).catch((e) => { errors.push(`Instagram (Bright Data): ${e instanceof Error ? e.message : "erro"}`); return null; }), cap, null) :
     !paid && prev ? Promise.resolve(null) :
     paid && tags.length ? timed(instagramHashtagPosts(tags).catch((e) => { errors.push(`Instagram: ${e instanceof Error ? e.message : "erro"}`); return {} as Record<string, IgTagPost[]>; }), cap, {} as Record<string, IgTagPost[]>) : Promise.resolve({} as Record<string, IgTagPost[]>),
-    bdDue && kwPairs.length ? timed(bdTiktokKeyword(kwPairs, country, bdWide ? 8 : 6, bdWide ? 6 : 4).then((r) => (r.length ? r : prev?.tiktok.keyword ?? [])).catch((e) => { errors.push(`TikTok (Bright Data): ${e instanceof Error ? e.message : "erro"}`); return prev?.tiktok.keyword ?? [] as KwVideos; }), cap, prev?.tiktok.keyword ?? [] as KwVideos) :
     !paid && prev ? Promise.resolve(prev.tiktok.keyword ?? [] as KwVideos) :
     paid && kwTags.length ? timed(tiktokTagVideos(kwTags).catch((e) => { errors.push(`TikTok por palavra-chave: ${e instanceof Error ? e.message : "erro"}`); return [] as KwVideos; }), cap, [] as KwVideos) : Promise.resolve([] as KwVideos),
   ]);
   // Regra do nicho (igual para todas as marcas): só fica o que tem uma raiz das palavras-chave (núcleo e nicho),
   // nunca hashtags genéricas nem da própria marca, e só publicações em português de Portugal.
-  const stems = nicheStems([...keywords, ...(brand.strat ? activeKw(brand as Brand, ["nicho"], 12) : []), ...kwTags]);
-  const own = igHandle(brand.links?.instagram || brand.handle || "");
+  const { stems, own } = rule;
   const niche = (t: string) => (stems.length ? isNicheTag(t, stems, brand.name ?? "") : false);
   const tk = { ...tk0, hashtags: tk0.hashtags.filter((h) => niche(h.name)), sounds: [] as typeof tk0.sounds, creators: tk0.creators.filter((c) => stems.length && isNicheText(`${c.bio} ${c.category}`, stems)) };
   const now = now0.filter((g) => stems.length && isNicheText(`${g.title} ${g.news.map((n) => n.title).join(" ")}`, stems));
   // Frescura: um vídeo ou publicação com data conhecida e mais de 90 dias já não conta como tendência.
   const fresh = (d?: string) => { const a = ageDays(d); return a == null || a <= 90; };
-  const tkKw = tkKw0.map((x) => ({ ...x, videos: x.videos.filter((v) => looksPT(v.caption) && v.author.toLowerCase() !== own && fresh(v.date)) })).filter((x) => x.videos.length);
+  const tkClean = tkKw0.map((x) => ({ ...x, videos: x.videos.filter((v) => looksPT(v.caption) && v.author.toLowerCase() !== own && fresh(v.date)) })).filter((x) => x.videos.length);
+  // Junta-se à recolha anterior (até 90 dias), para o que foi recolhido por uma fonte não apagar o que veio da outra.
+  const tkKw = mergeTt(prev?.tiktok.keyword ?? [], Object.fromEntries(tkClean.map((x) => [x.tag, x.videos])));
   errors.push(...tk.errors);
   // Palavras-chave da marca em cada rede (Instagram, TikTok, Facebook, Pinterest, YouTube).
-  const kn = keywords.length && secondsLeft() > 60 ? await keywordNets(keywords, country, Math.max(20_000, (Math.min(secondsLeft(), 280) - 60) * 1000), tkKw, { paid, bdAds: bdDue, bdAdsMax: bdWide ? 6 : 4, prev: prev?.networks ?? [] }).catch(() => ({ nets: [], errors: [] })) : { nets: [], errors: [] };
+  const kn = keywords.length && secondsLeft() > 60 ? await keywordNets(keywords, country, Math.max(20_000, (Math.min(secondsLeft(), 280) - 60) * 1000), tkKw, { paid, prev: prev?.networks ?? [] }).catch(() => ({ nets: [], errors: [] })) : { nets: [], errors: [] };
   errors.push(...kn.errors);
   const news = keywords.length && secondsLeft() > 30 ? await timed(nicheNews(keywords, country, stems), 15_000, [] as NewsItem[]) : prev?.news ?? [];
   if (news.length) sources.push("Google Notícias");
-  const igTags = (ig === null ? (prev?.instagram.tags ?? []) : Object.entries(ig).map(([t, posts]) => summariseTag(t, posts.filter((p) => looksPT(p.caption) && p.owner.toLowerCase() !== own && fresh(p.date)))))
-    .filter((t) => t.posts.length && (!stems.length || niche(t.tag)))
+  const igNew = Object.fromEntries(Object.entries(ig ?? {}).map(([t, posts]) => [t, posts.filter((p) => looksPT(p.caption) && p.owner.toLowerCase() !== own && fresh(p.date))]));
+  const igTags = mergeIg(prev?.instagram.tags ?? [], igNew)
+    .filter((t) => !stems.length || niche(t.tag))
     .map((t) => ({ ...t, related: t.related.filter((r) => niche(r.tag)) }));
-  if (ig !== null && brand.id && secondsLeft() > 40) await keepImages(brand.id, igTags).catch(() => undefined);
+  if (brand.id && secondsLeft() > 70) await timed(keepThumbs(brand.id, { instagram: { tags: igTags }, tiktok: { ...tk, keyword: tkKw }, networks: kn.nets }), 40_000, undefined);
   if (kn.nets.some((x) => x.google?.searches.length || x.pinterest.length)) sources.push("pesquisas do Google e do Pinterest");
 
   let ideas: RadarIdea[] = [];
@@ -191,13 +201,13 @@ export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads 
       `${brandContext(brand)}\n\nTENDÊNCIAS RECOLHIDAS (${country})\n${lines.join("\n")}\n\n` +
       "Escolhe no máximo 6 tendências desta lista que são do nicho desta marca (os produtos e o processo dela, não o setor alimentar em geral nem temas gerais). " +
       "Cada tendência tem de passar três verificações, por esta ordem: adequação (a marca tem um ângulo próprio e verdadeiro, não é só colar o logótipo), segurança (nunca tragédias, acidentes, mortes, crimes, doenças, recolhas de produtos, contaminações, política, greves ou conflitos) e momento (prefere o que está a crescer face à recolha anterior; deixa de fora o que está a cair). " +
-      "Para cada uma: source e trend exatamente como na lista (o nome tal e qual), why numa frase que cita o dado da lista (visualizações, publicações, anúncios ou a pesquisa) e a ligação à marca, sem números que não estejam na lista, idea com a publicação concreta numa frase, na voz da marca e sem travessões, format (Reel, Carrossel, Imagem ou Stories). Se nenhuma fizer sentido, devolve a lista vazia.",
+      "Para cada uma: source e trend exatamente como na lista (o nome tal e qual), why numa frase que cita o dado da lista (visualizações, publicações, anúncios ou a pesquisa) e a ligação à marca, sem números que não estejam na lista, idea com a publicação concreta numa frase, na voz da marca e sem travessões, format (Reel, Carrossel, Imagem ou Stories). Cobre produtos diferentes da marca: no máximo 2 tendências sobre o mesmo produto. Se nenhuma fizer sentido, devolve a lista vazia.",
       schema,
     ).catch((e) => { errors.push(`Leitura: ${e instanceof Error ? e.message : "erro"}`); return { ideas: [] as RadarIdea[] }; }), (Math.min(secondsLeft(), 280) - 15) * 1000, { ideas: [] as RadarIdea[] });
     ideas = out.ideas.filter((i) => names.has(i.trend.toLowerCase()) && !isSensitive(`${i.trend} ${i.idea}`)).slice(0, 6);
   }
   if (brand.id) await bdSpend(brand.id, bdTake()).catch(() => undefined); // registos do Bright Data desta recolha
-  return { country, fetched_at: new Date().toISOString(), tiktok: { hashtags: tk.hashtags, sounds: tk.sounds, creators: tk.creators, keyword: tkKw }, google: { now }, instagram: { tags: igTags }, networks: kn.nets, news, ideas, errors, paid_at: paid ? new Date().toISOString() : prev?.paid_at ?? prev?.fetched_at, bd_at: bdDue ? new Date().toISOString() : prev?.bd_at, youtube: { trending: [] }, sources };
+  return { country, fetched_at: new Date().toISOString(), tiktok: { hashtags: tk.hashtags, sounds: tk.sounds, creators: tk.creators, keyword: tkKw }, google: { now }, instagram: { tags: igTags }, networks: kn.nets, news, ideas, errors, paid_at: paid ? new Date().toISOString() : prev?.paid_at ?? prev?.fetched_at, ...(batch.jobs.length ? { bd_at: new Date().toISOString(), bd_v: BATCH_VERSION, pending: batch.jobs, batch_ok: false } : { bd_at: prev?.bd_v === BATCH_VERSION ? prev.bd_at : undefined, bd_v: BATCH_VERSION, pending: prev?.pending, batch_ok: prev?.batch_ok }), youtube: { trending: [] }, sources };
 }
 
 /** Recolha no servidor (cron da manhã): lê as hashtags, os anúncios e as pesquisas a subir já guardados e grava insights kind = 'radar'. */
