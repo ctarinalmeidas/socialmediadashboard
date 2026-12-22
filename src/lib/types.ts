@@ -311,7 +311,7 @@ export interface Insight {
   id: string;
   brand_id: string;
   /** panorama = leitura das contas públicas; afinar = sugestões a partir dos resultados (dados noutro formato). */
-  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh" | "tool" | "trends" | "radar" | "rivals" | "tags" | "rivalpool" | "followers" | "rivalideas" | "blogs";
+  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh" | "tool" | "trends" | "radar" | "rivals" | "tags" | "rivalpool" | "followers" | "rivalideas" | "blogs" | "note";
   data: PanoramaData;
   sources: string[];
   created_at: string;

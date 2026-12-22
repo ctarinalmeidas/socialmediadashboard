@@ -4,10 +4,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays, ChevronsUpDown, Check, Columns3, Home, Link2, LogOut, Menu, Plus, Search, Sparkles,
-  BookOpen, ThumbsUp, BarChart3, LayoutGrid, Users, Compass, Megaphone, Newspaper, TrendingUp } from "lucide-react";
+  BookOpen, ThumbsUp, BarChart3, LayoutGrid, Users, Compass, Megaphone, Newspaper, StickyNote, TrendingUp } from "lucide-react";
 import { BrandPicker } from "./brand-picker";
 import { NewBrand } from "./new-brand";
 import { useStore } from "@/lib/store";
+import { isBlank, notesOf } from "@/lib/notes";
 import { BrandAvatar } from "./ui";
 import { emptyPost } from "@/lib/seed";
 import { today, uid } from "@/lib/format";
@@ -98,11 +99,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const waiting = db.posts.filter((p) => (brandId === "all" || p.brand_id === brandId) && p.status === "Para aprovação").length;
   const inProd = db.posts.filter((p) => (brandId === "all" || p.brand_id === brandId) && (p.status === "Briefing" || p.status === "Em produção")).length;
 
+  const openNotes = brandId === "all" ? 0 : notesOf(db.insights, brandId).filter((n) => !isBlank(n) && (n.status === "fazer" || n.status === "curso")).length;
+
   const nav = [
     [
       { href: "/", icon: Home, text: "Visão geral", also: ["/registo"] },
       { href: "/estrategia", icon: Compass, text: "Estratégia" },
       { href: "/calendario", icon: CalendarDays, text: "Calendário", also: ["/publicacao"], count: waiting },
+      { href: "/notas", icon: StickyNote, text: "Notas", count: openNotes },
       { href: "/criacao", icon: Columns3, text: "Criação", count: inProd },
       { href: "/campanhas", icon: Megaphone, text: "Campanhas" },
     ],
