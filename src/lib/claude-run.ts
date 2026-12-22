@@ -31,8 +31,12 @@ export async function research(prompt: string, maxSearch = 6, log?: ReadLog[]): 
 }
 
 /** Resposta em JSON garantida pelo esquema. */
-export async function structured<T>(prompt: string, schema: Record<string, unknown>, opts: { effort?: "low" | "medium" | "high"; system?: string; maxTokens?: number } = {}): Promise<T> {
-  if (!useClaude()) return geminiStructured<T>(prompt, schema, { system: opts.system, maxTokens: opts.maxTokens });
+/**
+ * `light`: tarefas simples (classificar, extrair, passar a um formato) usam primeiro o modelo leve do Gemini, com muito mais pedidos
+ * gratuitos por dia. O principal fica para o que é escrita e estratégia: Brainstorm, recomendações, leitura da manhã, auditoria e calendário.
+ */
+export async function structured<T>(prompt: string, schema: Record<string, unknown>, opts: { effort?: "low" | "medium" | "high"; system?: string; maxTokens?: number; light?: boolean } = {}): Promise<T> {
+  if (!useClaude()) return geminiStructured<T>(prompt, schema, { system: opts.system, maxTokens: opts.maxTokens, light: opts.light });
   const res = await anthropic().beta.messages.create({
     model: MODEL, max_tokens: opts.maxTokens ?? 8000, betas: BETAS, fallbacks: "default", system: PT_STYLE + (opts.system ? " " + opts.system : ""),
     output_config: { effort: opts.effort ?? "low", format: { type: "json_schema", schema } },
@@ -58,7 +62,7 @@ async function imageData(url: string): Promise<{ mimeType: string; data: string 
  * Análise com imagens: cada item é um texto (por exemplo os dados de uma publicação) seguido da imagem dela.
  * Imagens que não abrem ficam de fora e o texto diz isso, para o modelo não descrever o que não viu.
  */
-export async function see<T>(intro: string, items: { label: string; image?: string }[], schema: Record<string, unknown>, opts: { system?: string; maxTokens?: number } = {}): Promise<T> {
+export async function see<T>(intro: string, items: { label: string; image?: string }[], schema: Record<string, unknown>, opts: { system?: string; maxTokens?: number; light?: boolean } = {}): Promise<T> {
   const imgs = await Promise.all(items.map((it) => (it.image ? imageData(it.image) : Promise.resolve(null))));
   if (!useClaude()) {
     const parts: Part[] = [{ text: intro }];

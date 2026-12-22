@@ -66,7 +66,7 @@ async function handlePOST(req: Request) {
       // Sem palavras-chave: o nome da marca e mais 4 termos (pesquisas relacionadas com a marca) e mais 4 termos do setor e dos produtos.
       const pick = aiReady() ? await timed(structured<{ terms: string[] }>(
         `${brandContext(brand)}\n\nEscolhe 4 termos de pesquisa curtos (1 a 3 palavras, sem o nome da marca) que as pessoas em ${cc.toUpperCase()} escrevem no Google sobre os produtos ou temas desta marca. Prefere termos com volume (genéricos do setor e dos produtos principais), em português de Portugal.`,
-        { type: "object", additionalProperties: false, required: ["terms"], properties: { terms: { type: "array", items: { type: "string" } } } },
+        { type: "object", additionalProperties: false, required: ["terms"], properties: { terms: { type: "array", items: { type: "string" } } } }, { light: true },
       ), 60_000, null) : null;
       const fallback = [brand.sector ?? "", ...(brand.pillars ?? [])].map((t) => t.trim()).filter((t) => t && t.length <= 30);
       terms = [brand.name, ...(pick?.terms ?? fallback)].map((t) => t.trim()).filter(Boolean).filter((t, i, a) => a.findIndex((x) => x.toLowerCase() === t.toLowerCase()) === i).slice(0, 5);

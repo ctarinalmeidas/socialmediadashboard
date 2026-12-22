@@ -49,7 +49,7 @@ export async function generateIdeas(ask: BrainstormAsk): Promise<{ ideas: BsIdea
     console.log("[brainstorm] a corrigir:", bad.map((b) => `${b.idea.title}: ${b.faults.join("; ")}`));
     let fixed: RawIdea[] = [];
     if (secondsLeft() > 70) {
-      const r = await structured<{ ideas: RawIdea[] }>(repairPrompt(ask, bad.slice(0, 8), context), ideasSchema, { system: SYSTEM, effort: "low", maxTokens: MAX_CALL }).catch((e) => { console.warn("[brainstorm] correção:", e instanceof Error ? e.message : e); return { ideas: [] as RawIdea[] }; });
+      const r = await structured<{ ideas: RawIdea[] }>(repairPrompt(ask, bad.slice(0, 8), context), ideasSchema, { light: true, system: SYSTEM, effort: "low", maxTokens: MAX_CALL }).catch((e) => { console.warn("[brainstorm] correção:", e instanceof Error ? e.message : e); return { ideas: [] as RawIdea[] }; });
       fixed = (r.ideas ?? []).map((x) => tidy(x, ask));
     }
     for (const b of bad) {
@@ -100,11 +100,11 @@ export async function readLink(url: string, brand: Partial<Brand>): Promise<Read
   }
   if (!text && !img) return none;
   const ask = `${forBrand(brand)}Resume esta referência para um brainstorm de conteúdo. ${what}`;
-  const out = await see<{ title: string; detail: string }>(ask, [{ label: `Origem: ${who}\nTexto:\n${text || "(sem texto)"}`, image: img || undefined }], readSchema).catch(() => null);
+  const out = await see<{ title: string; detail: string }>(ask, [{ label: `Origem: ${who}\nTexto:\n${text || "(sem texto)"}`, image: img || undefined }], readSchema, { light: true }).catch(() => null);
   return { title: out?.title?.trim() || text.split("\n")[0].slice(0, 80) || none.title, note: `Link adicionado · ${who}`, detail: `Referência indicada pela equipa (${who}): ${out?.detail ?? ""} ${text ? `Texto original: “${text.slice(0, 700)}”` : ""}`.trim(), img, ok: true };
 }
 
 export async function readImage(url: string, brand: Partial<Brand>): Promise<ReadOut> {
-  const out = await see<{ title: string; detail: string }>(`${forBrand(brand)}Lê esta imagem de inspiração para um brainstorm de conteúdo. ${what}`, [{ label: "Imagem de inspiração escolhida pela equipa", image: url }], readSchema);
+  const out = await see<{ title: string; detail: string }>(`${forBrand(brand)}Lê esta imagem de inspiração para um brainstorm de conteúdo. ${what}`, [{ label: "Imagem de inspiração escolhida pela equipa", image: url }], readSchema, { light: true });
   return { title: out.title.trim(), note: "Imagem adicionada", detail: `Imagem de inspiração escolhida pela equipa: ${out.detail}`, img: url, ok: true };
 }

@@ -27,7 +27,7 @@ async function call(prompt: string | Part[], opts: { system?: string; schema?: R
   let last = "";
   // Tempo que sobra ao pedido, menos o que fica reservado para os passos seguintes. A Vercel corta aos 300 s sem resposta útil.
   const left = () => secondsLeft() - (opts.reserve ?? 5);
-  // Tarefas simples (escolher pesquisas) usam primeiro o modelo leve, que tem mais pedidos gratuitos por dia.
+  // Tarefas simples (classificar, extrair, escolher pesquisas) usam primeiro o modelo leve, que tem mais pedidos gratuitos por dia; o outro fica de reserva.
   // Limite por minuto ou servidor ocupado: espera o que o Gemini indica (no máximo 20 s) e tenta outra vez, até 3 vezes por modelo.
   // O limite diário não se resolve a esperar: passa logo ao modelo seguinte.
   let waited = 0;
@@ -105,7 +105,7 @@ export async function geminiGrounded(prompt: string): Promise<string> {
 }
 
 /** Pedido com imagens (o Gemini lê-as diretamente): texto e imagens intercalados, resposta pelo esquema. */
-export async function geminiSee<T>(parts: Part[], schema: Record<string, unknown>, opts: { system?: string; maxTokens?: number } = {}): Promise<T> {
+export async function geminiSee<T>(parts: Part[], schema: Record<string, unknown>, opts: { system?: string; maxTokens?: number; light?: boolean } = {}): Promise<T> {
   return parsed<T>(parts, schema, opts);
 }
 

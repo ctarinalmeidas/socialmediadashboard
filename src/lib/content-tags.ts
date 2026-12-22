@@ -69,7 +69,7 @@ export async function tagPosts(brand: Brand, posts: CompetitorPost[], subjects: 
       image: p.media_url || undefined,
     }));
     let r: { posts: (PostTags & { id: string })[] };
-    try { r = await see(intro, items, schema, { maxTokens: 7000 }); }
+    try { r = await see(intro, items, schema, { light: true, maxTokens: 7000 }); }
     catch (e) { if (Object.keys(out).length) break; throw e; }
     const ids = new Set(batch.map((p) => p.id));
     for (const t of r.posts ?? []) {

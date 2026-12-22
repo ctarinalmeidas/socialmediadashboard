@@ -323,7 +323,7 @@ async function readNext(b: Brand, d: ProductsData): Promise<number> {
     "- ok: false se a página não for de um produto ou serviço à venda (lista, categoria, artigo, erro).\n" +
     `- group: a gama a que pertence, curta e no plural${groups.length ? `; usa uma destas quando servir: ${groups.join(", ")}` : ""}.\n\n` +
     ask.map((r) => `### Página ${r.p.id}\n${r.text}`).join("\n\n"),
-    list({ id: S, ok: { type: "boolean" }, group: S, ...DETAIL }), { effort: "low", maxTokens: 8000 },
+    list({ id: S, ok: { type: "boolean" }, group: S, ...DETAIL }), { light: true, effort: "low", maxTokens: 8000 },
   ) : { items: [] };
   let done = 0;
   const drop = new Set<string>();
@@ -368,7 +368,7 @@ async function fromPages(b: Brand, urls: string[]): Promise<{ items: Product[]; 
       "- group: a secção ou gama a que pertence, curta. price: o preço tal como está escrito (ex.: 25 €, desde 40 €, sob orçamento), vazio se não houver.\n" +
       "- Não contam: artigos de blog, vantagens, etapas do processo, clientes, projetos feitos, formulários e páginas institucionais.\n\n" +
       part.map(([u, t]) => `### ${u}\n${t}`).join("\n\n"),
-      list({ page: S, name: S, kind: { type: "string", enum: ["produto", "servico"] }, group: S, price: S, ...DETAIL }), { effort: "low", maxTokens: 12000 },
+      list({ page: S, name: S, kind: { type: "string", enum: ["produto", "servico"] }, group: S, price: S, ...DETAIL }), { light: true, effort: "low", maxTokens: 12000 },
     );
     for (const x of res.items ?? []) {
       const text = texts.get(x.page);

@@ -99,7 +99,7 @@ export async function buildPanorama(brandId: string, opts: { sync?: boolean } = 
   const out = await structured<Omit<PanoramaData, "period">>(
     "Passa esta leitura para o formato pedido. summary = o diagnóstico do ponto 1, até 3 frases, com os números. sector = o ponto 4 em até 2 frases: que tipos de conteúdo estão a funcionar nas outras marcas e porquê, com os números. Cada item: title curto (até 8 palavras), detail com 1 frase, basis com o dado em que se baseia, com o número (ex.: \"Reels de receita 3,4× no setor\"; vazio se não houver), post_ids com os ids citados, source com o URL quando vem da web (senão string vazia). " +
     "outliers = só publicações de outras marcas. proposal: title com a recomendação numa frase imperativa e concreta (ex.: Substituir 2 imagens únicas por semana por carrosséis de receita), detail com o porquê e o resultado esperado numa frase, basis com os números. Máximo 3 itens por lista, 3 ideias.\n\n" + report,
-    schema,
+    schema, { light: true },
   );
   // Garantia: o setor nunca mostra a própria marca.
   const ownIds = new Set(all.filter((p) => p.competitor_id === `self-${brandId}`).map((p) => p.id));
