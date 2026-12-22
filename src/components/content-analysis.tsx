@@ -12,6 +12,7 @@ import { coverOf } from "@/lib/posts";
 import { DEF, DIMS, MAP_DIMS, TAGS_ID, dimLabel, fullTag, vsUsual, type ContentAnalysis, type DimKey, type Pattern, type TagGroup, type TagsData } from "@/lib/content-shared";
 import type { Brand, Version } from "@/lib/types";
 import { Media, Seg } from "./ui";
+import { SaveIdea } from "./save-idea";
 
 /** Etiquetas guardadas e leitura automática das publicações por ler (no máximo 3 pedidos por sessão). */
 export function useContentTags(brand: Brand | null | undefined) {
@@ -243,20 +244,32 @@ function PostMock({ e, versions, brand }: { e: Pattern["examples"][number]; vers
           </>
         )}
       </div>
-      <figcaption className="cw-m-note">{times(e.rel)} o habitual da conta</figcaption>
+      <figcaption className="cw-m-note">
+        <span>{times(e.rel)} o habitual da conta</span>
+        <SaveIdea brand={brand} draft={{ title: `Nova versão: ${(cap.split("\n")[0] || e.post.title).slice(0, 90)}`, page: "Analítica", section: "Conteúdo que funciona", href: "/analitica", why: `Publicação da marca de ${day(e.post.date)}: ${times(e.rel)} o habitual da conta.${e.angle ? ` O que mostra: ${e.angle}` : ""}`, url: e.post.url, pillar: e.post.pillar, format: e.post.format }} />
+      </figcaption>
     </figure>
   );
 }
 
 /** Painel de detalhe do grupo escolhido no mapa: números, porquê e publicações de exemplo. */
-function Inspector({ g, p }: { g: TagGroup; p: Pattern }) {
+const IDEA_FOR: Partial<Record<DimKey, (n: string) => string>> = {
+  goal: (n) => `Nova publicação com o objetivo “${n}”`,
+  subject: (n) => `Nova publicação sobre ${n}`,
+  hook: (n) => `Nova publicação com abertura do tipo “${n}”`,
+  image: (n) => `Nova publicação com a imagem “${n}”`,
+};
+function Inspector({ g, p, brand }: { g: TagGroup; p: Pattern; brand: Brand }) {
   const up = g.ratio >= 1;
   const side = Math.round((up ? g.above : 1 - g.above) * g.n);
   return (
     <aside className="cw-in" aria-live="polite">
       <header className="cw-in-head">
         <span className="tiny muted">{dimLabel(g.dim)}</span>
-        <h3>{g.name}</h3>
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <h3>{g.name}</h3>
+          {up && <SaveIdea brand={brand} draft={{ title: IDEA_FOR[g.dim]?.(g.name) ?? `Nova publicação: ${g.name}`, page: "Analítica", section: "Conteúdo que funciona", href: "/analitica", why: `${dimLabel(g.dim)} “${g.name}”: ${vsUsual(g.ratio)} face ao habitual da conta, em ${many(g.n)}.` }} />}
+        </div>
         <p className="small muted cw-def">{g.dim === "subject" ? "Publicações que falam deste tema da marca." : DEF[g.name]}</p>
       </header>
       <dl className="cw-in-stats">
@@ -306,7 +319,7 @@ export function ContentWorks({ c, versions, brand }: { c: ContentAnalysis; versi
           {shown && <p className="small muted cw-ask">{DIMS.find((d) => d.key === shown)!.ask}</p>}
           {groups.length > 1 ? <BubbleMap key={shown} groups={groups} versions={versions} minN={c.minN} sel={selName} onPick={setPick} /> : <span className="small muted">Ainda poucas publicações por grupo para comparar.</span>}
         </div>
-        {g && p && <Inspector g={g} p={p} />}
+        {g && p && <Inspector g={g} p={p} brand={brand} />}
       </div>
       {g && p && p.examples.length > 0 && <GroupPosts g={g} p={p} versions={versions} brand={brand} />}
       <span className="cw-note">Cada publicação face às da mesma rede. Entram grupos com {c.minN} ou mais publicações. Traços em comum: presentes em mais de metade do grupo e mais frequentes do que no resto da conta.</span>

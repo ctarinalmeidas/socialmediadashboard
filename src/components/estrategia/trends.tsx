@@ -1,13 +1,15 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { stratOf } from "@/lib/strategy";
-import { useRouter } from "next/navigation";
-import { FileText, Lightbulb, Plus, TrendingUp, X } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { FileText, Plus, TrendingUp, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
 import { addDays, today, uid } from "@/lib/format";
 import { emptyPost } from "@/lib/seed";
 import { Lines } from "../charts";
+import { SaveIdea } from "../save-idea";
+import type { IdeaDraft } from "@/lib/idea-bank";
 import type { StepProps } from "./shared";
 import type { TrendsData, TrendIdea } from "@/app/api/trends/route";
 
@@ -84,10 +86,9 @@ export function Trends({ brand }: StepProps) {
   const wheel = data?.wheels.find((w) => w.term === wheelTerm) ?? data?.wheels[0];
   const group = wheel?.groups.find((g) => g.prefix === prefix) ?? wheel?.groups[0];
 
-  const toIdea = async (title: string, notes: string, format = "") => {
-    await upsert("ideas", { id: uid("id"), brand_id: brand.id, title, source: "Tendência", pillar: "", format, link: "", notes, used: false, created_at: new Date().toISOString(), stage: "ideia" });
-    toast("Ideia guardada no banco de ideias.");
-  };
+  // O mesmo bloco aparece na Estratégia e nas Tendências: a origem é a página onde se guarda.
+  const inTrends = usePathname().startsWith("/tendencias");
+  const ideaOf = (title: string, why: string, section: string, format = "", pillar = ""): IdeaDraft => ({ title, page: inTrends ? "Tendências" : "Estratégia", section, href: inTrends ? "/tendencias" : "/estrategia?passo=auditoria", why, format, pillar });
   const toBrief = async (i: TrendIdea) => {
     const p = emptyPost(uid("p_"), brand.id, addDays(today(), 7));
     await upsert("posts", { ...p, title: i.title, pillar: brand.pillars.includes(i.pillar) ? i.pillar : p.pillar, format: i.format || p.format, status: "Briefing", concept: `${i.hook}\n\nPorquê: ${i.why}\nPesquisa: ${i.source}\nQuando: ${i.when}` });
@@ -145,7 +146,7 @@ export function Trends({ brand }: StepProps) {
                 {cur.rising.length ? (
                   <ul className="tr-list">{cur.rising.slice(0, 8).map((r) => (
                     <li key={r.query}><span className="small">{r.query}</span><span className="chip t-sage">{/^\d+$/.test(r.value) ? `+${r.value}%` : r.value}</span>
-                      <button className="btn ghost sm icon-btn" aria-label={`Guardar ideia: ${r.query}`} onClick={() => toIdea(`Responder à pesquisa: ${r.query}`, `Pesquisa a subir no Google Trends (${cur.term}).`)}><Lightbulb /></button></li>
+                      <SaveIdea brand={brand} draft={ideaOf(`Responder à pesquisa: ${r.query}`, `Pesquisa a subir no Google Trends (${cur.term}).`, "Interesse de pesquisa no Google")} /></li>
                   ))}</ul>
                 ) : <span className="tiny faint">Sem pesquisas em ascensão.</span>}
               </div>
@@ -182,7 +183,7 @@ export function Trends({ brand }: StepProps) {
                 {group && (
                   <ul className="tr-questions">
                     {group.items.map((q) => (
-                      <li key={q}><span className="small">{q}</span><button className="btn ghost sm" onClick={() => toIdea(q.endsWith("?") ? q : `${q[0].toUpperCase()}${q.slice(1)}?`, `Pergunta feita no Google (sugestões para "${group.prefix} ${wheel.term}").`, "Carrossel")}><Lightbulb /> Guardar ideia</button></li>
+                      <li key={q}><span className="small">{q}</span><SaveIdea brand={brand} draft={ideaOf(q.endsWith("?") ? q : `${q[0].toUpperCase()}${q.slice(1)}?`, `Pergunta feita no Google (sugestões para "${group.prefix} ${wheel.term}").`, "Perguntas do público no Google", "Carrossel")} /></li>
                     ))}
                   </ul>
                 )}
@@ -209,7 +210,7 @@ export function Trends({ brand }: StepProps) {
                     <span className="tiny muted">Fundamento: {i.source}</span>
                     <div className="row" style={{ gap: 6, marginTop: "auto" }}>
                       <button className="btn primary sm" onClick={() => toBrief(i)}><FileText /> Criar briefing</button>
-                      <button className="btn sm" onClick={() => toIdea(i.title, `${i.hook}\n${i.why}\nPesquisa: ${i.source}\nQuando: ${i.when}`, i.format)}><Lightbulb /> Guardar no banco de ideias</button>
+                      <SaveIdea brand={brand} draft={ideaOf(i.title, `${i.hook}\n${i.why}\nPesquisa: ${i.source}\nQuando: ${i.when}`, "Propostas de conteúdo", i.format, i.pillar)} />
                     </div>
                   </article>
                 ))}

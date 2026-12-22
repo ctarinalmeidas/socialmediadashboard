@@ -1,10 +1,12 @@
 "use client";
 import { useState } from "react";
-import { Lightbulb, MessageSquareText, Plus, Trash2 } from "lucide-react";
+import { MessageSquareText, Plus, Trash2 } from "lucide-react";
 import { useTool } from "@/lib/use-tool";
 import { Pick, ToolStatus } from "./tool-ui";
 import { useStore } from "@/lib/store";
 import { ConfirmButton } from "./ui";
+import { SaveIdea } from "./save-idea";
+import type { IdeaDraft } from "@/lib/idea-bank";
 import { uid } from "@/lib/format";
 import { isLive, postApi } from "@/lib/api-client";
 import type { AudienceSignal, Brand, SignalKind } from "@/lib/types";
@@ -23,7 +25,7 @@ export const SIGNAL_KINDS: { v: SignalKind; label: string; hint: string }[] = [
  * e a linguagem das legendas. Nunca se inventam.
  */
 export function AudienceSignals({ brand, save }: { brand: Brand; save: (b: Brand) => void }) {
-  const { db, upsert, toast } = useStore();
+  const { db } = useStore();
   const list = brand.signals ?? [];
   const set = (l: AudienceSignal[]) => save({ ...brand, signals: l });
   const [kind, setKind] = useState<SignalKind>("duvida");
@@ -39,11 +41,10 @@ export function AudienceSignals({ brand, save }: { brand: Brand; save: (b: Brand
     set([{ id: uid("sg"), kind, text: text.trim(), source: source.trim(), segment, date: new Date().toISOString().slice(0, 10), count: 1 }, ...list]);
     setText("");
   };
-  const toIdea = (s: AudienceSignal) => {
-    const title = s.kind === "duvida" ? `Resposta: ${s.text}` : s.kind === "objecao" ? `Responder à objeção: ${s.text}` : s.text;
-    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title, source: "Comentários", pillar: "", format: "", link: "", notes: `Sinal do público (${s.source || "sem fonte"}), ouvido ${s.count}×.`, used: false, created_at: new Date().toISOString(), signal: s.id, score: { evidence: s.count >= 3 ? 3 : 2 } });
-    toast("Passou ao banco de ideias, no separador Ideias.");
-  };
+  const ideaOf = (s: AudienceSignal): IdeaDraft => ({
+    title: s.kind === "duvida" ? `Resposta: ${s.text}` : s.kind === "objecao" ? `Responder à objeção: ${s.text}` : s.text,
+    page: "Estratégia", section: "Sinais do público", href: "/estrategia?passo=publico", why: `Sinal do público (${s.source || "sem fonte"}), ouvido ${s.count}×.`, signal: s.id,
+  });
 
   return (
     <section id="sinais" className="col" style={{ gap: 12 }} aria-labelledby="sinais-h">
@@ -90,7 +91,7 @@ export function AudienceSignals({ brand, save }: { brand: Brand; save: (b: Brand
                         <span className="tiny muted">{[s.source, segments.find((p) => p.id === s.segment)?.name, s.count > 1 ? `ouvido ${s.count}×` : "", ideasFrom(s.id) ? `${ideasFrom(s.id)} ideia${ideasFrom(s.id) > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ")}</span>
                       </div>
                       <button className="btn ghost sm" onClick={() => set(list.map((x) => (x.id === s.id ? { ...x, count: x.count + 1 } : x)))} aria-label={`Ouvido outra vez: ${s.text}`}>+1</button>
-                      <button className="btn ghost sm icon-btn" onClick={() => toIdea(s)} aria-label={`Passar a ideia: ${s.text}`} title="Passar a ideia"><Lightbulb /></button>
+                      <SaveIdea brand={brand} draft={ideaOf(s)} />
                       <ConfirmButton className="btn ghost sm icon-btn" label={`Apagar: ${s.text}`} confirmLabel="Apagar?" onConfirm={() => set(list.filter((x) => x.id !== s.id))}><Trash2 /></ConfirmButton>
                     </li>
                   ))}

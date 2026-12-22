@@ -407,7 +407,11 @@ export interface Stat {
   created_at: string;
 }
 
-export type IdeaSource = "Equipa" | "Cliente" | "Tendência" | "Comentários" | "Concorrência" | "Claude" | "Publicações recomendadas";
+export type IdeaSource = "Equipa" | "Cliente" | "Tendência" | "Comentários" | "Concorrência" | "Claude" | "Publicações recomendadas" | "Estratégia" | "Analítica" | "Blogs" | "Reuniões";
+
+/** Página onde a ideia foi guardada ("Equipa" e "Cliente": escrita à mão no banco). */
+export type IdeaPage = "Visão geral" | "Estratégia" | "Analítica" | "Concorrentes" | "Tendências" | "Blogs" | "Reuniões" | "Equipa" | "Cliente";
+export interface IdeaOrigin { page: IdeaPage; section: string; href: string; why: string; url: string; at: string }
 
 export interface Idea {
   id: string;
@@ -420,8 +424,11 @@ export interface Idea {
   notes: string;
   used: boolean;
   created_at: string;
-  /** Pontuação 1 a 3: encaixe no pilar, evidência do público, serve o objetivo, esforço (3 = pouco). */
-  score?: { fit?: number; evidence?: number; goal?: number; effort?: number };
+  /**
+   * Pontuação 1 a 3: encaixe no pilar, evidência do público, serve o objetivo, esforço (3 = pouco).
+   * `from`: páginas de onde veio; `post`: publicação criada a partir da ideia (jsonb, sem migração; ver `idea-bank.ts`).
+   */
+  score?: { fit?: number; evidence?: number; goal?: number; effort?: number; from?: IdeaOrigin[]; post?: string };
   /** Degrau de teste: ideia, teste, carrossel, video, serie, posta de parte. */
   stage?: string;
   /** Sinal do público que deu origem à ideia. */

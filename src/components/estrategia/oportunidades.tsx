@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { isRival } from "@/lib/handles";
 import { isLive } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
-import { Check, ExternalLink, FileText, Lightbulb, X } from "lucide-react";
+import { Check, ExternalLink, FileText, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
 import { buildEvidence } from "@/lib/evidence";
@@ -11,6 +11,8 @@ import { addDays, today, uid } from "@/lib/format";
 import { emptyPost } from "@/lib/seed";
 import { stratOf } from "@/lib/strategy";
 import { ToolStatus } from "../tool-ui";
+import { SaveIdea } from "../save-idea";
+import type { IdeaDraft } from "@/lib/idea-bank";
 import { Seg } from "../ui";
 import { saveStrat, type StepProps } from "./shared";
 import { gscOpportunities, parseGsc, type GscRow } from "@/lib/gsc";
@@ -87,10 +89,7 @@ export function Oportunidades({ brand, save }: StepProps) {
     const next = { ...opps }; if (v) next[keyOf(o)] = v; else delete next[keyOf(o)];
     saveStrat(brand, save, { opps: next });
   };
-  const toIdeas = async (o: Opp) => {
-    await upsert("ideas", { id: uid("id"), brand_id: brand.id, title: o.idea || o.title, source: o.source === "Concorrentes" ? "Concorrência" : "Tendência", pillar: brand.pillars.includes(o.pillar) ? o.pillar : "", format: o.format, link: o.url, notes: `${OPP_TYPES[o.type]?.label ?? ""}: ${o.title}\n${o.evidence}`, used: false, created_at: new Date().toISOString(), stage: "ideia" });
-    toast("Enviada para o banco de ideias do calendário.");
-  };
+  const ideaOf = (o: Opp): IdeaDraft => ({ title: o.idea || o.title, page: "Estratégia", section: "Oportunidades de conteúdo no mercado", href: "/estrategia?passo=auditoria", why: `${OPP_TYPES[o.type]?.label ?? "Oportunidade"} (${o.source}): ${o.title}\n${o.evidence}`, url: o.url, pillar: o.pillar, format: o.format });
   const toBrief = async (o: Opp) => {
     const p = emptyPost(uid("p_"), brand.id, addDays(today(), 7));
     await upsert("posts", { ...p, title: o.idea || o.title, pillar: brand.pillars.includes(o.pillar) ? o.pillar : p.pillar, format: o.format || p.format, status: "Briefing", concept: `${o.idea}\n\nOportunidade (${OPP_TYPES[o.type]?.label ?? o.type}): ${o.title}\nEvidência: ${o.evidence}${o.url ? `\nFonte: ${o.url}` : ""}` });
@@ -155,7 +154,7 @@ export function Oportunidades({ brand, save }: StepProps) {
                     {view === "abertas" ? (
                       <>
                         {o.type !== "evitar" && <button className="btn primary sm" onClick={() => toBrief(o)}><FileText /> Criar briefing</button>}
-                        {o.type !== "evitar" && <button className="btn sm" onClick={() => toIdeas(o)}><Lightbulb /> Enviar para o banco de ideias</button>}
+                        {o.type !== "evitar" && <SaveIdea brand={brand} draft={ideaOf(o)} />}
                         <button className="btn ghost sm" onClick={() => mark(o, "feita")}><Check /> Concluir</button>
                         <button className="btn ghost sm" onClick={() => mark(o, "descartada")}><X /> Descartar</button>
                       </>

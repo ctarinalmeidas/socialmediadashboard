@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { isShown } from "@/lib/handles";
-import { ExternalLink, Lightbulb } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
 import { stratOf } from "@/lib/strategy";
@@ -15,9 +15,10 @@ import { saveStrat } from "./estrategia/shared";
 import { AXES } from "./estrategia/voz";
 import { interactions, scorePosts, type Scored } from "@/lib/outliers";
 import { fmt } from "@/lib/metrics";
-import { uid } from "@/lib/format";
 import type { Brand, Competitor, CompetitorPost, StratTheme } from "@/lib/types";
 import { Media, Modal, Seg } from "./ui";
+import { SaveIdea } from "./save-idea";
+import type { IdeaDraft } from "@/lib/idea-bank";
 import { Placeholder } from "./analytics";
 import { PlatformIcon } from "./platform-icon";
 import { useLastRefresh } from "./freshness";
@@ -160,7 +161,7 @@ const TABS: { v: OrgTab; label: string }[] = [
  * e Encontrar concorrentes (`find`, montado pela página). O período vale para todos.
  */
 export function RivalsOrganic({ brand, find }: { brand: Brand; find: React.ReactNode }) {
-  const { db, upsert, toast } = useStore();
+  const { db } = useStore();
   const [tab, setTab] = useState<OrgTab>("visao");
   const [range, setRange] = useState<Range>("30");
   const [from, setFrom] = useState(isoDay(Date.now() - 30 * DAY));
@@ -211,10 +212,14 @@ export function RivalsOrganic({ brand, find }: { brand: Brand; find: React.React
     return { total, parts: themes.map((t) => ({ name: t.name, n: counts.get(t.name) ?? 0 })).filter((x) => x.n).map((x) => ({ ...x, pct: total ? x.n / total : 0 })) };
   };
 
-  const saveIdea = (s: Scored) => {
+  const ideaOf = (s: Scored): IdeaDraft => {
     const who = accounts.find((c) => c.id === s.post.competitor_id)?.name ?? "concorrente";
-    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title: firstLine(s.post.caption) || `Publicação de ${who}`, source: "Concorrência", pillar: themeOf.get(s.post.id) ?? "", format: FORMAT_PT[s.post.media_type] ?? s.post.media_type, link: s.post.url, notes: `${who}: ${times(s.ratio)} a interação habitual da conta (${fmt(s.total)} interações).${st.why?.[s.post.id]?.replicate ? ` Como usar: ${st.why[s.post.id].replicate}` : ""}`, used: false, created_at: new Date().toISOString() });
-    toast("Guardada no banco de ideias do calendário.");
+    const theme = themeOf.get(s.post.id) ?? "", use = st.why?.[s.post.id]?.replicate;
+    return {
+      title: `Versão da marca: ${firstLine(s.post.caption) || `publicação de ${who}`}`, page: "Concorrentes", section: `Publicação de ${who}`, href: `/concorrentes?conta=${encodeURIComponent(s.post.competitor_id)}&publicacao=${encodeURIComponent(s.post.id)}`,
+      why: `${who}: ${s.ratio > 0 ? `${times(s.ratio)} a interação habitual da conta, ` : ""}${fmt(s.total)} interações.${theme ? ` Tema: ${theme}.` : ""}${use ? ` Como usar: ${use}` : ""}`,
+      url: s.post.url, pillar: theme, format: FORMAT_PT[s.post.media_type] ?? s.post.media_type,
+    };
   };
 
   const voice = st.voice?.measured ?? [];
@@ -369,7 +374,7 @@ export function RivalsOrganic({ brand, find }: { brand: Brand; find: React.React
 
       {tab === "encontrar" && find}
 
-      {detailPost && <PostDetail x={detailPost} name={nameOf(detailPost.post.competitor_id) || brand.name} theme={themeOf.get(detailPost.post.id)} why={st.why?.[detailPost.post.id]?.pattern} onIdea={() => saveIdea(detailPost)} onClose={() => setDetail("")} />}
+      {detailPost && <PostDetail x={detailPost} name={nameOf(detailPost.post.competitor_id) || brand.name} theme={themeOf.get(detailPost.post.id)} why={st.why?.[detailPost.post.id]?.pattern} idea={<SaveIdea brand={brand} draft={ideaOf(detailPost)} />} onClose={() => setDetail("")} />}
     </div>
   );
 }
@@ -534,7 +539,7 @@ function Compare({ a, b, brand, days, themeOf, shareOf, voice, myVoice }: { a: A
 }
 
 /** Uma publicação em detalhe: imagem, legenda completa, números e a comparação com o habitual da própria conta. */
-function PostDetail({ x, name, theme, why, onIdea, onClose }: { x: Scored; name: string; theme?: string; why?: string; onIdea: () => void; onClose: () => void }) {
+function PostDetail({ x, name, theme, why, idea, onClose }: { x: Scored; name: string; theme?: string; why?: string; idea: React.ReactNode; onClose: () => void }) {
   const p = x.post;
   const nums: [string, number | null][] = [["Gostos", p.likes], ["Comentários", p.comments], ["Visualizações", p.views], ["Partilhas", p.shares]];
   return (
@@ -554,8 +559,8 @@ function PostDetail({ x, name, theme, why, onIdea, onClose }: { x: Scored; name:
           {why && <p className="small" style={{ margin: 0 }}><b>Porque funcionou:</b> {why}</p>}
           <div className="rv-detail-cap">{p.caption || "Sem legenda."}</div>
           <div className="row wrap" style={{ gap: 6 }}>
-            <button className="btn primary sm" onClick={onIdea}><Lightbulb /> Guardar como ideia</button>
             {p.url && <a className="btn sm" href={p.url} target="_blank" rel="noreferrer"><ExternalLink /> Abrir no {p.platform}</a>}
+            {idea}
             <span className="spacer" />
             <button className="btn sm ghost" onClick={onClose}>Fechar</button>
           </div>
