@@ -11,6 +11,7 @@ import { emptyPost } from "@/lib/seed";
 import { pillarHealth, strategySignals, stratOf, HEALTH, type StratSignal } from "@/lib/strategy";
 import type { Brand } from "@/lib/types";
 import { ToolStatus } from "../tool-ui";
+import { useIdeaBank } from "../save-idea";
 import { goalStatus, useMeasured } from "../goals";
 import { NeedData, x1, saveStrat, type StepProps } from "./shared";
 
@@ -60,6 +61,7 @@ export function Adaptar({ brand, save }: StepProps) {
   const shown = all.filter((s) => src === "Todos" || s.source === src);
 
   const mark = (id: string, v: "apply" | "test" | "skip") => saveStrat(brand, save, { handled: { ...handled, [id]: v } });
+  const bank = useIdeaBank(brand);
   const makeTest = async (s: StratSignal) => {
     const a = s.action.kind === "test" ? s.action : { kind: "test" as const, title: `Teste: ${s.title}`, a: "Versão A", b: "Versão B", pillar: brand.pillars[0] ?? "" };
     const d1 = addDays(today(), 3), d2 = addDays(today(), 10);
@@ -74,7 +76,7 @@ export function Adaptar({ brand, save }: StepProps) {
     const a = s.action;
     if (a.kind === "share") { save({ ...setShare(brand, a.pillar, a.value), strat: { ...stratOf(brand), handled: { ...handled, [s.id]: "apply" } } }); toast(`${a.pillar} passa a ${a.value}%. O Gerar calendário já usa a nova divisão.`); return; }
     if (a.kind === "test") return makeTest(s);
-    if (a.kind === "idea") { await upsert("ideas", { id: uid("id"), brand_id: brand.id, title: a.title, source: "Comentários", pillar: a.pillar, format: "", link: a.link, notes: s.evidence, used: false, created_at: new Date().toISOString(), stage: "ideia" }); mark(s.id, "apply"); toast("Ideia criada no banco de ideias."); return; }
+    if (a.kind === "idea") { bank.save({ title: a.title, page: "Estratégia", section: "Recomendações por tratar", href: "/estrategia?passo=adaptar", why: s.evidence, url: a.link, pillar: a.pillar }); mark(s.id, "apply"); return; }
     mark(s.id, "apply");
     router.push(a.href);
   };

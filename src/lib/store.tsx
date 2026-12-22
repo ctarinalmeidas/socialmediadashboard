@@ -6,11 +6,14 @@ import { isLive, supabase } from "./supabase";
 import type { Brand, DB, Post, Row, TableName } from "./types";
 import { SEED } from "./seed";
 import { uid } from "./format";
+import { reopened } from "./idea-bank";
 
 interface Toast {
   id: number;
   text: string;
+  action?: ToastAction;
 }
+export interface ToastAction { label: string; href: string }
 
 interface Store {
   db: DB;
@@ -25,7 +28,7 @@ interface Store {
   upsert: <T extends TableName>(table: T, row: Row<T>) => Promise<void>;
   remove: (table: TableName, id: string) => Promise<void>;
   upload: (file: File, folder: string) => Promise<string>;
-  toast: (text: string) => void;
+  toast: (text: string, action?: ToastAction) => void;
   toasts: Toast[];
   signOut: () => Promise<void>;
 }
@@ -47,10 +50,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [brandId, setBrandIdState] = useState("all");
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  const toast = useCallback((text: string) => {
+  const toast = useCallback((text: string, action?: ToastAction) => {
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, text }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
+    setToasts((t) => [...t, { id, text, action }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 6000 : 3200);
   }, []);
 
   const apply = useCallback((table: TableName, row: Record<string, unknown> | null, id: string) => {
@@ -162,6 +165,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           const l = { id: uid("l_"), brand_id: p.brand_id, post_id: "", text: `Apagou “${p.title}”`, by: meRef.current, created_at: new Date().toISOString() };
           apply("log", l, l.id);
           backend.current?.upsert("log", l).catch(() => {});
+        }
+        // A ideia que deu origem à publicação volta a ficar por usar.
+        for (const i of dbRef.current.ideas.filter((x) => x.score?.post === id)) {
+          const back = reopened(i);
+          apply("ideas", back as unknown as Record<string, unknown>, back.id);
+          backend.current?.upsert("ideas", back as unknown as { id: string }).catch(() => {});
         }
       }
       apply(table, null, id);

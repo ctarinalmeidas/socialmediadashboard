@@ -9,7 +9,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Bookmark, CalendarPlus, FilePlus2, FileText, Newspaper, Search, Users } from "lucide-react";
+import { FilePlus2, FileText, Newspaper, Search, Users } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { addDays, today, uid } from "@/lib/format";
 import { emptyPost } from "@/lib/seed";
@@ -23,6 +23,8 @@ import { ageDays, ageLabel, isSensitive, MONTHS, MONTHS_SHORT, radarSignals, riv
 import type { Brand } from "@/lib/types";
 import { PlatformIcon } from "./platform-icon";
 import { Media } from "./ui";
+import { SaveIdea } from "./save-idea";
+import type { IdeaDraft } from "@/lib/idea-bank";
 import { Trends } from "./estrategia/trends";
 import { SourcesBars } from "./sources-status";
 
@@ -38,13 +40,7 @@ const day = (d: string) => { const t = new Date(d); return Number.isNaN(t.getTim
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/^#/, "");
 const pct = (v: number | null) => (v == null ? "" : `${v > 0 ? "+" : ""}${v.toLocaleString("pt-PT")}%`);
 
-function useSaveIdea(brand: Brand) {
-  const { upsert, toast } = useStore();
-  return (title: string, notes: string, format = "", link = "") => {
-    upsert("ideas", { id: uid("i_"), brand_id: brand.id, title, source: "Tendência", pillar: "", format, link, notes, used: false, created_at: new Date().toISOString() });
-    toast("Ideia guardada no banco de ideias.");
-  };
-}
+const ideaFrom = (title: string, why: string, section: string, format = "", url = ""): IdeaDraft => ({ title, page: "Tendências", section, href: "/tendencias", why, format, url });
 
 /** Cria a publicação em Briefing, daqui a uma semana, e abre-a. */
 function useBrief(brand: Brand) {
@@ -65,7 +61,6 @@ function StagePill({ stage }: { stage: Stage | null }) {
 }
 
 function IdeaCard({ i, brand, stage }: { i: RadarIdea; brand: Brand; stage?: Stage | null }) {
-  const save = useSaveIdea(brand);
   const make = useBrief(brand);
   const brief = () => make(i.idea, i.format, `Tendência: ${i.trend} (${i.source})\nFundamento: ${i.why}`);
   return (
@@ -77,7 +72,7 @@ function IdeaCard({ i, brand, stage }: { i: RadarIdea; brand: Brand; stage?: Sta
         {i.format && <span className="chip">{i.format}</span>}
         <StagePill stage={stage ?? null} />
         <span className="spacer" />
-        <button className="btn sm icon-btn" aria-label="Guardar no banco de ideias" title="Guardar no banco de ideias" onClick={() => save(i.idea, `Tendência: ${i.trend} (${i.source}). ${i.why}`, i.format)}><Bookmark aria-hidden /></button>
+        <SaveIdea brand={brand} draft={ideaFrom(i.idea, `Tendência: ${i.trend} (${i.source}). ${i.why}`, "Oportunidades recomendadas", i.format)} />
         <button className="btn primary sm" onClick={brief}><FileText aria-hidden /> Criar briefing</button>
       </div>
     </article>
@@ -139,7 +134,6 @@ function Summary({ signals, seasons, news }: { signals: Signal[]; seasons: Seaso
 /* ---------- Sinais do nicho ---------- */
 const FILTERS: { k: "todos" | Stage; l: string }[] = [{ k: "todos", l: "Todos" }, { k: "emergente", l: "Emergentes" }, { k: "crescimento", l: "Em crescimento" }, { k: "estavel", l: "Estáveis" }, { k: "declinio", l: "Em declínio" }];
 function SignalsTable({ signals, brand }: { signals: Signal[]; brand: Brand }) {
-  const save = useSaveIdea(brand);
   const brief = useBrief(brand);
   const [f, setF] = useState<"todos" | Stage>("todos");
   const [all, setAll] = useState(false);
@@ -169,7 +163,7 @@ function SignalsTable({ signals, brand }: { signals: Signal[]; brand: Brand }) {
               <span role="cell" className={`num ${s.change != null ? (s.change > 0 ? "up" : s.change < 0 ? "down" : "") : ""}`}>{pct(s.change) || "—"}</span>
               <span role="cell"><StagePill stage={s.stage} /></span>
               <span role="cell" className="ts-act">{!s.sensitive && <>
-                <button className="ts-ib" aria-label={`Guardar no banco de ideias: ${s.label}`} title="Guardar no banco de ideias" onClick={() => save(ideaTitle(s), ideaNote(s), "", s.url ?? "")}><Bookmark aria-hidden /></button>
+                <SaveIdea brand={brand} draft={ideaFrom(ideaTitle(s), ideaNote(s), "Sinais do nicho", "", s.url ?? "")} />
                 <button className="ts-ib" aria-label={`Criar publicação: ${s.label}`} title="Criar publicação" onClick={() => brief(ideaTitle(s), "", ideaNote(s))}><FilePlus2 aria-hidden /></button>
               </>}</span>
             </div>
@@ -195,7 +189,6 @@ function collected(n: KwNet, data: RadarData, rivalPosts: CompetitorPost[]) {
 
 function NicheKeywords({ nets, brand, country, data, rivalPosts }: { nets: KwNet[]; brand: Brand; country: string; data: RadarData; rivalPosts: CompetitorPost[] }) {
   const [sel, setSel] = useState(nets[0]?.k ?? "");
-  const save = useSaveIdea(brand);
   const n = nets.find((x) => x.k === sel) ?? nets[0];
   const c = useMemo(() => (n ? collected(n, data, rivalPosts) : null), [n, data, rivalPosts]);
   if (!n || !c) return null;
@@ -215,8 +208,8 @@ function NicheKeywords({ nets, brand, country, data, rivalPosts }: { nets: KwNet
       </div>
       {(qs.length > 0 || ss.length > 0) && (
         <div className="tr-search">
-          {qs.length > 0 && <div className="col" style={{ gap: 6 }}><h3 className="rd-sub">Perguntas pesquisadas</h3><ul className="rd-chips">{qs.filter((q) => !isSensitive(q)).map((q) => <li key={q}><button className="rd-chip" onClick={() => save(`Responder: ${q}`, `Pergunta pesquisada no Google com "${n.k}" (${country}).`)} title="Guardar no banco de ideias"><span>{q}</span><Bookmark size={12} aria-hidden /></button></li>)}</ul></div>}
-          {ss.length > 0 && <div className="col" style={{ gap: 6 }}><h3 className="rd-sub">Pesquisas relacionadas</h3><ul className="rd-chips">{ss.filter((q) => !isSensitive(q)).map((q) => <li key={q}><button className="rd-chip" onClick={() => save(`Conteúdo sobre: ${q}`, `Pesquisa no Google com "${n.k}" (${country}).`)} title="Guardar no banco de ideias"><span>{q}</span><Bookmark size={12} aria-hidden /></button></li>)}</ul></div>}
+          {qs.length > 0 && <div className="col" style={{ gap: 6 }}><h3 className="rd-sub">Perguntas pesquisadas</h3><ul className="rd-chips">{qs.filter((q) => !isSensitive(q)).map((q) => <li key={q}><SaveIdea brand={brand} className="rd-chip" draft={ideaFrom(`Responder: ${q}`, `Pergunta pesquisada no Google com "${n.k}" (${country}).`, "Palavras-chave monitorizadas")}><span>{q}</span></SaveIdea></li>)}</ul></div>}
+          {ss.length > 0 && <div className="col" style={{ gap: 6 }}><h3 className="rd-sub">Pesquisas relacionadas</h3><ul className="rd-chips">{ss.filter((q) => !isSensitive(q)).map((q) => <li key={q}><SaveIdea brand={brand} className="rd-chip" draft={ideaFrom(`Conteúdo sobre: ${q}`, `Pesquisa no Google com "${n.k}" (${country}).`, "Palavras-chave monitorizadas")}><span>{q}</span></SaveIdea></li>)}</ul></div>}
         </div>
       )}
       {n.pinterest.length > 0 && <p className="tiny muted" style={{ margin: 0 }}>Pesquisas no Pinterest: {n.pinterest.slice(0, 6).join(" · ")}</p>}
@@ -226,7 +219,6 @@ function NicheKeywords({ nets, brand, country, data, rivalPosts }: { nets: KwNet
 
 /* ---------- Sazonalidade da procura ---------- */
 function Seasonality({ seasons, brand }: { seasons: Season[]; brand: Brand }) {
-  const save = useSaveIdea(brand);
   const cm = new Date().getMonth();
   if (!seasons.length) return null;
   return (
@@ -243,7 +235,7 @@ function Seasonality({ seasons, brand }: { seasons: Season[]; brand: Brand }) {
             <div className="ts-season-note">
               <span className="small">{s.weeksToPeak === 0 ? "Mês de maior procura" : `Pico em ${MONTHS[s.peak]}, dentro de ${s.weeksToPeak} ${s.weeksToPeak === 1 ? "semana" : "semanas"}`}</span>
               <span className="tiny muted">{s.vsAvg != null ? `Últimas 4 semanas: ${pct(s.vsAvg)} face à média anual` : ""}{s.prepareBy ? `${s.vsAvg != null ? " · " : ""}Conteúdo pronto até ${day(s.prepareBy)}` : ""}</span>
-              {s.weeksToPeak > 0 && s.weeksToPeak <= 12 && <button className="btn ghost sm" style={{ alignSelf: "flex-start" }} onClick={() => save(`Conteúdo para o pico de procura de ${s.term} (${MONTHS[s.peak]})`, `Google Trends: ${s.term} tem a maior procura em ${MONTHS[s.peak]}.${s.prepareBy ? ` Conteúdo pronto até ${s.prepareBy}.` : ""}`)}><CalendarPlus aria-hidden /> Planear conteúdo</button>}
+              {s.weeksToPeak > 0 && s.weeksToPeak <= 12 && <SaveIdea brand={brand} draft={ideaFrom(`Conteúdo para o pico de procura de ${s.term} (${MONTHS[s.peak]})`, `Google Trends: ${s.term} tem a maior procura em ${MONTHS[s.peak]}.${s.prepareBy ? ` Conteúdo pronto até ${s.prepareBy}.` : ""}`, "Sazonalidade da procura")} />}
             </div>
           </div>
         ))}
