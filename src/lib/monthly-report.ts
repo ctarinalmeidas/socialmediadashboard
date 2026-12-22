@@ -5,12 +5,12 @@
  * - Dia 1: criado com o mês anterior (cron das 7h00; ao abrir a página, se faltar). Até ao dia 8 os números atualizam. Depois fica fechado.
  * - Tudo é calculado a partir dos dados recolhidos, com as mesmas contas da Analítica. Sem modelo e sem texto inventado.
  */
-import { analyse, interactionsOf } from "./analytics";
-import { benchmark, byFormat, kpis, median, recommendations } from "./analytics-overview";
+import { analyse, DOW_LONG, interactionsOf } from "./analytics";
+import { benchmark, byFormat, kpis, median, rateFn, recommendations } from "./analytics-overview";
 import { contentAnalysis, dimLabel, firstLine, MAP_DIMS, TAGS_ID, tagLookup, type TagsData } from "./content-shared";
-import { addDays, dayMonth, monthName } from "./format";
+import { addDays, dayMonth, monthName, parseDate } from "./format";
 import { notesOf, isBlank, noteTitle } from "./notes";
-import { hasResults } from "./metrics";
+import { followersAt, hasResults } from "./metrics";
 import { coverOf } from "./posts";
 import { publicAsPosts } from "./public-posts";
 import type { RadarData } from "./radar-shared";
@@ -32,15 +32,19 @@ export interface MonthlyReport {
   compared: boolean;
   summary: string;
   kpis: ReportKpi[];
-  goals: { name: string; value: number | null; target: number; unit: string; due: string; progress: number | null }[];
   /** Interações acumuladas por dia, no mês e no mês anterior. */
   growth: { cur: number[]; prev: number[] };
+  /** Total de seguidores em cada dia do mês. */
+  community: { date: string; value: number }[];
   mix: { likes: number; comments: number; shares: number };
   calendar: { planned: number; published: number; missed: number; days: ReportDay[] };
   top: ReportPost[];
   low: ReportPost[];
   median: number;
-  networks: { platform: string; followers: number; growth: number | null; posts: number; interactions: number }[];
+  /** Todas as publicações com resultados, da que teve mais interações para a que teve menos. */
+  posts: { id: string; title: string; platform: string; format: string; date: string; url: string; likes: number | null; comments: number | null; shares: number | null; views: number | null; interactions: number; rate: number | null }[];
+  weekdays: { name: string; n: number; perPost: number }[];
+  networks: { platform: string; followers: number; growth: number | null; posts: number; interactions: number; views: number }[];
   formats: { name: string; n: number; perPost: number }[];
   content: { ask: string; name: string; n: number; ratio: number }[];
   bench: { name: string; self: boolean; rate: number | null; perWeek: number; perPost: number }[];
@@ -49,7 +53,7 @@ export interface MonthlyReport {
   next: { title: string; basis: string }[];
 }
 
-export type ReportInput = Pick<DB, "posts" | "versions" | "stats" | "competitors" | "competitor_posts" | "insights" | "goals"> & { brand: DB["brands"][number] };
+export type ReportInput = Pick<DB, "posts" | "versions" | "stats" | "competitors" | "competitor_posts" | "insights"> & { brand: DB["brands"][number] };
 
 /* ---------- Meses ---------- */
 const two = (n: number) => String(n).padStart(2, "0");
@@ -169,19 +173,18 @@ export function buildReport(db: ReportInput, month: string, today: string): Mont
     return d > to ? [{ title, state: "aberta" }] : d >= from ? [{ title, state: "concluida" }] : [];
   });
 
-  const goals = db.goals.filter((g) => g.brand_id === brand.id && lisbonDay(g.created_at) <= to).map((g) => {
-    const x = g.platform ? analyse(posts, stats, { brandId: brand.id, from, to, platform: g.platform }) : cur;
-    const m = g.metric;
-    const value = !m ? g.current
-      : m === "posts" ? done.filter((p) => !g.platform || p.platforms.includes(g.platform)).length
-      : m === "followers" ? (x.followers.has ? x.followers.now : null)
-      : m === "eng" ? (x.cur.length ? x.now.eng : null)
-      // Alcance, guardados e cliques só existem quando alguém os regista: sem registo, fica por medir.
-      : m === "reach" || m === "saves" || m === "clicks" ? (x.cur.some((p) => p[m] !== null && p[m] !== undefined) ? x.now[m] : null)
-      : m === "views" || m === "interactions" ? (x.cur.length ? x.now[m] : null) : null;
-    const base = g.baseline ?? 0, span = g.target - base;
-    return { name: g.name || m || "Objetivo", value, target: g.target, unit: g.unit, due: g.due, progress: value !== null && span ? Math.max(0, Math.min(1, (value - base) / span)) : null };
-  });
+  // Seguidores dia a dia, a partir do dia em que todas as redes já têm registo (senão uma rede nova parecia crescimento).
+  const starts = [...new Set(stats.map((s) => s.platform))].map((n) => stats.filter((s) => s.platform === n).reduce((m, s) => (s.date < m ? s.date : m), "9999"));
+  const firstDay = [from, ...starts].sort().pop()!;
+  const community: MonthlyReport["community"] = [];
+  if (starts.length) for (let d = firstDay; d <= to; d = addDays(d, 1)) community.push({ date: d, value: followersAt(stats, d) });
+
+  const rate = rateFn(stats);
+  const table = ranked.map((p) => ({
+    id: p.id, title: firstLine(p.caption) || p.title, platform: p.platforms[0] ?? "", format: p.format, date: p.date, url: p.url,
+    likes: p.likes, comments: p.comments, shares: p.shares, views: p.views, interactions: interactionsOf(p), rate: rate(p),
+  }));
+  const weekdays = DOW_LONG.map((name, d) => { const l = cur.cur.filter((p) => (parseDate(p.date).getDay() + 6) % 7 === d); return { name, n: l.length, perPost: median(l.map(interactionsOf)) }; });
 
   const prev = <T,>(v: T) => (compared && !running ? v : null);
   const K: ReportKpi[] = [
@@ -190,6 +193,7 @@ export function buildReport(db: ReportInput, month: string, today: string): Mont
     { key: "views", label: "Visualizações", value: cur.cur.some((p) => p.views !== null) ? k.views : null, prev: prev(k.viewsPrev), unit: "", delta: "pct" },
     { key: "posts", label: "Publicações", value: done.length, prev: prev(doneBefore.length), unit: "", delta: "abs" },
     { key: "rate", label: "Taxa de interação", value: k.rate, prev: prev(k.ratePrev), unit: "%", delta: "pts" },
+    { key: "perPost", label: "Por publicação", value: cur.cur.length ? Math.round(k.perPost) : null, prev: prev(Math.round(k.perPostPrev)), unit: "", delta: "pct" },
   ];
 
   const next = recommendations(a, compared ? k : { ...k, perPostPrev: 0 }, formats, bench).map((r) => ({ title: r.title, basis: r.basis })).slice(0, 3);
@@ -201,12 +205,12 @@ export function buildReport(db: ReportInput, month: string, today: string): Mont
   return {
     v: 1, month, updated_at: new Date().toISOString(), closed: today >= closeDate(month), compared,
     summary: summaryOf(K, formats, monthOnly(before), growth),
-    kpis: K, goals,
+    kpis: K, community, posts: table, weekdays,
     growth: { cur: daily(cur.cur, from, to), prev: compared ? daily(old.cur, pr.from, pr.to) : [] },
     mix: { likes: cur.now.likes, comments: cur.now.comments, shares: cur.now.shares },
     calendar: { planned: done.filter((p) => calendar.includes(p)).length + missed.length, published: done.length, missed: missed.length, days },
     top: top.map(card), low: low.map(card), median: k.perPost,
-    networks: cur.byPlatform.map(({ platform, followers, growth, posts, interactions }) => ({ platform, followers, growth, posts, interactions })),
+    networks: cur.byPlatform.map(({ platform, followers, growth, posts, interactions, views }) => ({ platform, followers, growth, posts, interactions, views })),
     formats: formats.map(({ name, n, perPost }) => ({ name, n, perPost })),
     content,
     bench: bench.map(({ name, self, rate, perWeek, perPost }) => ({ name, self, rate, perWeek, perPost })),

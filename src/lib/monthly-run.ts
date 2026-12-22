@@ -27,8 +27,8 @@ async function reportsForBrand(brand: ReportInput["brand"], today: string): Prom
   const of = <T,>(t: string) => pages<T>((a, b) => sb.from(t).select("*").eq("brand_id", brand.id).order("id").range(a, b));
   const oldest = due[due.length - 1];
   const since = addDays(monthRange(shiftMonth(oldest, -1)).from, -62);
-  const [posts, stats, competitors, goals, competitor_posts, notes] = await Promise.all([
-    of<ReportInput["posts"][number]>("posts"), of<ReportInput["stats"][number]>("stats"), of<ReportInput["competitors"][number]>("competitors"), of<ReportInput["goals"][number]>("goals"),
+  const [posts, stats, competitors, competitor_posts, notes] = await Promise.all([
+    of<ReportInput["posts"][number]>("posts"), of<ReportInput["stats"][number]>("stats"), of<ReportInput["competitors"][number]>("competitors"),
     pages<ReportInput["competitor_posts"][number]>((a, b) => sb.from("competitor_posts").select("*").eq("brand_id", brand.id).gte("posted_at", since).order("id").range(a, b)),
     pages<Insight>((a, b) => sb.from("insights").select("*").eq("brand_id", brand.id).or(`kind.eq.note,id.eq.${TAGS_ID(brand.id)}`).order("id").range(a, b)),
   ]);
@@ -47,7 +47,7 @@ async function reportsForBrand(brand: ReportInput["brand"], today: string): Prom
     };
     const trends = (await Promise.all([edge("radar", true), edge("radar", false), edge("trends", false)])).flat();
     const insights = [...notes, ...trends.filter((x, i, l) => l.findIndex((y) => y.id === x.id) === i)];
-    const report = buildReport({ brand, posts, versions, stats, competitors, competitor_posts, insights, goals }, month, today);
+    const report = buildReport({ brand, posts, versions, stats, competitors, competitor_posts, insights }, month, today);
     const { error } = await sb.from("insights").upsert(reportRow(brand.id, report));
     if (error) throw new Error(`${REPORT_ID(brand.id, month)}: ${error.message}`);
     done.push(month);

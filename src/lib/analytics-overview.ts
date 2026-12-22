@@ -200,7 +200,7 @@ export function recommendations(a: Analysis, k: Kpis, formats: FormatRow[], benc
   if (best && cells.length >= 3) {
     const b = best as { d: number; s: number; e: number; n: number };
     const m = median(cells);
-    if (m > 0 && b.e / m >= 1.3) out.push({ w: b.e / m, tone: "up", title: `Concentrar ${b.d > 4 ? "ao" : "à"} ${DOW_LONG[b.d]}, ${SLOTS[b.s].label.toLowerCase()}`, basis: `É o momento com melhor taxa de interação da marca: ${x1(b.e / m)} a mediana dos restantes (${b.n} publicações).` });
+    if (m > 0 && b.e / m >= 1.3) out.push({ w: b.e / m, tone: "up", title: `Concentrar ${b.d > 4 ? "ao" : "à"} ${DOW_LONG[b.d]}, ${SLOTS[b.s].label.toLowerCase()}`, basis: `É o momento com melhor taxa de interação no histórico da marca: ${x1(b.e / m)} a mediana dos restantes (${b.n} publicações).` });
   }
 
   // 7. Semanas sem publicar

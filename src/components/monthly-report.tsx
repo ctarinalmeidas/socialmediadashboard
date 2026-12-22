@@ -103,6 +103,7 @@ export function ReportView({ brand, month }: { brand: Brand; month: string }) {
   if (!r) return <div className="mr">{head}<div className="mr-card"><h2>Sem relatório deste mês</h2><p className="mr-sub">Os relatórios começam no mês em que a marca entrou no painel.</p></div></div>;
 
   const before = monthOnly(older);
+  const maxD = Math.max(1, ...r.weekdays.map((d) => d.perPost));
   const maxF = Math.max(1, ...r.formats.map((f) => f.perPost));
   const bench = r.bench.filter((b) => b.rate !== null).sort((a, b) => b.rate! - a.rate!);
   const maxB = Math.max(0.01, ...bench.map((b) => b.rate!));
@@ -119,12 +120,6 @@ export function ReportView({ brand, month }: { brand: Brand; month: string }) {
         <div className="mr-kpis">{r.kpis.map((k) => <Kpi key={k.key} k={k} before={before} />)}</div>
       </section>
 
-      {r.goals.length > 0 && (
-        <Block title="Objetivos" sub="Valor no mês face ao alvo">
-          <Bars rows={r.goals.map((g) => ({ l: g.name, s: g.due ? `até ${dayMonth(g.due)}` : "", v: g.value === null ? "Por medir" : `${g.unit === "%" ? pct(g.value) : fmt(g.value)} de ${g.unit === "%" ? pct(g.target) : fmt(g.target)}`, w: g.progress ?? 0, on: true }))} />
-        </Block>
-      )}
-
       <div className="mr-two">
         <Block title="Calendário do mês" sub={r.calendar.planned ? `${plural(r.calendar.planned, "publicação planeada", "publicações planeadas")} no painel` : undefined}><Calendar r={r} /></Block>
         <Block title="Publicações do mês" sub={r.low.length ? "As 3 com mais interações e as 2 com menos" : "As que tiveram mais interações"}>
@@ -132,11 +127,20 @@ export function ReportView({ brand, month }: { brand: Brand; month: string }) {
         </Block>
       </div>
 
+      {(total > 0 || r.community.length > 1) && (
+        <div className="mr-two">
+          {total > 0 && <Block title="Evolução das interações" sub="Acumulado do mês"><Growth r={r} before={before} /></Block>}
+          {r.community.length > 1 && <Block title="Evolução dos seguidores" sub="Total em cada dia"><Chart cur={r.community.map((x) => x.value)} from={dayMonth(r.community[0].date)} to={dayMonth(r.community[r.community.length - 1].date)} unit="seguidores" /></Block>}
+        </div>
+      )}
+
       {total > 0 && (
         <div className="mr-two">
-          <Block title="Evolução das interações" sub="Acumulado do mês"><Growth r={r} before={before} /></Block>
           <Block title="Tipo de interações" sub={`${fmt(total)} no total`}>
             <Bars rows={mix.map((x, i) => ({ l: x.l, s: pct((x.v / total) * 100), v: fmt(x.v), w: x.v / total, on: i === 0 }))} />
+          </Block>
+          <Block title="Por dia da semana" sub="Interações medianas por publicação">
+            <Bars rows={r.weekdays.filter((d) => d.n > 0).map((d) => ({ l: cap(d.name), s: plural(d.n, "publicação", "publicações"), v: fmt(Math.round(d.perPost)), w: d.perPost / maxD, on: d.perPost === maxD }))} />
           </Block>
         </div>
       )}
@@ -160,11 +164,13 @@ export function ReportView({ brand, month }: { brand: Brand; month: string }) {
       {r.networks.length > 1 && (
         <Block title="Por rede">
           <div className="tscroll"><table className="mr-table">
-            <thead><tr><th>Rede</th><th>Seguidores</th><th>No mês</th><th>Publicações</th><th>Interações</th></tr></thead>
-            <tbody>{r.networks.map((n) => <tr key={n.platform}><td>{n.platform}</td><td>{n.followers ? fmt(n.followers) : "–"}</td><td>{n.growth === null ? "–" : signed(n.growth) || "0"}</td><td>{n.posts}</td><td>{fmt(n.interactions)}</td></tr>)}</tbody>
+            <thead><tr><th>Rede</th><th>Seguidores</th><th>No mês</th><th>Publicações</th><th>Interações</th><th>Visualizações</th></tr></thead>
+            <tbody>{r.networks.map((n) => <tr key={n.platform}><td>{n.platform}</td><td>{n.followers ? fmt(n.followers) : "–"}</td><td>{n.growth === null ? "–" : signed(n.growth) || "0"}</td><td>{n.posts}</td><td>{fmt(n.interactions)}</td><td>{n.views ? fmt(n.views) : "–"}</td></tr>)}</tbody>
           </table></div>
         </Block>
       )}
+
+      {r.posts.length > 0 && <Block title="Todas as publicações" sub={`${plural(r.posts.length, "publicação", "publicações")} com resultados, por interações`}><PostTable r={r} /></Block>}
 
       {(r.trends.length > 0 || r.notes.length > 0) && (
         <div className="mr-two">
@@ -250,21 +256,48 @@ function Calendar({ r }: { r: MonthlyReport }) {
 }
 
 function Growth({ r, before }: { r: MonthlyReport; before: string }) {
-  const W = 480, H = 190, L = 40, B = 22, T = 10;
-  const len = Math.max(Number(monthRange(r.month).to.slice(8)), r.growth.prev.length);
-  const top = Math.max(1, ...r.growth.cur, ...r.growth.prev);
-  const X = (i: number) => L + (i / (len - 1)) * (W - L - 6), Y = (v: number) => T + (1 - v / top) * (H - T - B);
-  const path = (s: number[]) => s.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
   const { cur, prev } = r.growth, now = monthOnly(r.month);
+  const len = Math.max(Number(monthRange(r.month).to.slice(8)), prev.length);
   return (
-    <div className="mr-growth">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${now}: ${fmt(cur[cur.length - 1] ?? 0)} interações${prev.length ? `; ${before}: ${fmt(prev[prev.length - 1])}` : ""}`}>
-        {[0, 0.5, 1].map((f) => <g key={f}><line x1={L} x2={W} y1={Y(top * f)} y2={Y(top * f)} stroke="#ececef" /><text x={L - 7} y={Y(top * f) + 4} fontSize="11" fill="#6e6e73" textAnchor="end">{fmt(Math.round(top * f))}</text></g>)}
-        {prev.length > 0 && <path d={path(prev)} fill="none" stroke="#a1a1a6" strokeWidth="1.6" strokeDasharray="4 5" />}
-        <path d={path(cur)} fill="none" stroke="#1d1d1f" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
-        <text x={L} y={H - 4} fontSize="11" fill="#6e6e73">dia 1</text><text x={W - 4} y={H - 4} fontSize="11" fill="#6e6e73" textAnchor="end">dia {len}</text>
-      </svg>
-      <p className="mr-sub"><i className="cur" /> {cap(now)}{prev.length > 0 && <><i className="prev" /> {cap(before)}</>}</p>
+    <div>
+      <Chart cur={cur} prev={prev} len={len} zero from="dia 1" to={`dia ${len}`} unit="interações" />
+      <p className="mr-sub mr-key"><i /> {cap(now)}{prev.length > 0 && <><i className="prev" /> {cap(before)}</>}</p>
     </div>
+  );
+}
+
+/** Linha do mês (a cheio) e do mês anterior (a tracejado). Sem `zero`, a escala aperta-se aos valores para a variação se ver. */
+function Chart({ cur, prev = [], len = cur.length, zero = false, from, to, unit }: { cur: number[]; prev?: number[]; len?: number; zero?: boolean; from: string; to: string; unit: string }) {
+  const W = 480, H = 190, L = 40, B = 22, T = 10;
+  const max = Math.max(...cur, ...prev), min = zero ? 0 : Math.min(...cur);
+  const top = max > min ? max : min + 1;
+  const X = (i: number) => L + (i / Math.max(1, len - 1)) * (W - L - 6), Y = (v: number) => T + (1 - (v - min) / (top - min)) * (H - T - B);
+  const path = (s: number[]) => s.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
+  const ticks = top - min < 2 ? [min, top] : [min, Math.round((min + top) / 2), top];
+  return (
+    <svg className="mr-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`De ${fmt(cur[0] ?? 0)} para ${fmt(cur[cur.length - 1] ?? 0)} ${unit}${prev.length ? `; no mês anterior, ${fmt(prev[prev.length - 1])}` : ""}`}>
+      {ticks.map((v) => <g key={v}><line x1={L} x2={W} y1={Y(v)} y2={Y(v)} stroke="#ececef" /><text x={L - 7} y={Y(v) + 4} fontSize="11" fill="#6e6e73" textAnchor="end">{fmt(v)}</text></g>)}
+      {prev.length > 0 && <path d={path(prev)} fill="none" stroke="#a1a1a6" strokeWidth="1.6" strokeDasharray="4 5" />}
+      <path d={path(cur)} fill="none" stroke="#1d1d1f" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
+      <text x={L} y={H - 4} fontSize="11" fill="#6e6e73">{from}</text><text x={W - 4} y={H - 4} fontSize="11" fill="#6e6e73" textAnchor="end">{to}</text>
+    </svg>
+  );
+}
+
+/** Todas as publicações do mês com os números de cada uma. Uma coluna sem dados em nenhuma publicação não aparece. */
+function PostTable({ r }: { r: MonthlyReport }) {
+  const cols = ([["likes", "Gostos"], ["comments", "Comentários"], ["shares", "Partilhas"], ["views", "Visualizações"]] as const).filter(([k]) => r.posts.some((p) => p[k] !== null && p[k] !== undefined));
+  return (
+    <div className="tscroll"><table className="mr-table mr-all">
+      <thead><tr><th>Publicação</th><th>Interações</th>{cols.map(([k, l]) => <th key={k}>{l}</th>)}<th>Taxa</th></tr></thead>
+      <tbody>{r.posts.map((p) => (
+        <tr key={p.id}>
+          <td>{/^https?:/.test(p.url) ? <a href={p.url} target="_blank" rel="noreferrer">{p.title}</a> : <span>{p.title}</span>}<small>{[p.format, p.platform, dayMonth(p.date)].filter(Boolean).join(", ")}</small></td>
+          <td><b>{fmt(p.interactions)}</b></td>
+          {cols.map(([k]) => <td key={k}>{p[k] === null || p[k] === undefined ? "–" : fmt(p[k])}</td>)}
+          <td>{p.rate === null ? "–" : pct(p.rate)}</td>
+        </tr>
+      ))}</tbody>
+    </table></div>
   );
 }
