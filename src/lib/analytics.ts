@@ -214,7 +214,7 @@ export function insights(a: Analysis, brand?: Brand | null) {
   if (a.now.likes && a.now.comments / a.now.likes < 0.03) { bad.push("Pouca conversa: há muito menos comentários do que gostos."); next.push("Fechar mais publicações com uma pergunta direta."); }
   let best: { d: number; s: number; e: number } | null = null;
   a.heat.forEach((row, d) => row.forEach((c, s) => { if (c.n >= 2 && c.eng !== null && (!best || c.eng > best.e)) best = { d, s, e: c.eng }; }));
-  if (best) { const b = best as { d: number; s: number }; next.push(`Publicar mais à ${DOW_LONG[b.d]} (${SLOTS[b.s].label.toLowerCase()}), o momento com melhor interação.`); }
+  if (best) { const b = best as { d: number; s: number }; next.push(`Publicar mais ${b.d > 4 ? "ao" : "à"} ${DOW_LONG[b.d]} (${SLOTS[b.s].label.toLowerCase()}), o momento com melhor interação.`); }
   if (a.top[0]) well.push(`Melhor publicação: “${a.top[0].title}”.`);
 
   const cR = change(a.now.reach, a.before.reach);

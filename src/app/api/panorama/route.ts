@@ -2,6 +2,7 @@ import { withBudget } from "@/lib/apify";
 import { NextResponse } from "next/server";
 import { liveServer, requireTeam } from "@/lib/server";
 import { apiError, aiReady, NO_AI } from "@/lib/claude-run";
+import { monthlyReports } from "@/lib/monthly-run";
 import { buildPanorama, panoramaAll } from "@/lib/panorama-run";
 
 export const maxDuration = 300;
@@ -10,8 +11,11 @@ export const maxDuration = 300;
 async function handleGET(req: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
-  if (!liveServer || !aiReady()) return NextResponse.json({ skipped: true });
-  return NextResponse.json(await panoramaAll());
+  if (!liveServer) return NextResponse.json({ skipped: true });
+  // Primeiro os relatórios mensais: só contas, sem modelo, e quase sempre sem nada para fazer.
+  const reports = await monthlyReports().catch((e) => ({ relatorios: e instanceof Error ? e.message : "erro" }));
+  if (!aiReady()) return NextResponse.json({ skipped: true, ...reports });
+  return NextResponse.json({ ...reports, ...(await panoramaAll()) });
 }
 
 /** A mesma leitura para uma marca (primeira vez, ou quando a da manhã falhou). */
