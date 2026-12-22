@@ -7,7 +7,7 @@ import { useStore } from "@/lib/store";
 import { ConfirmButton } from "./ui";
 import { SaveIdea } from "./save-idea";
 import type { IdeaDraft } from "@/lib/idea-bank";
-import { today, uid } from "@/lib/format";
+import { uid } from "@/lib/format";
 import { isLive, postApi } from "@/lib/api-client";
 import type { AudienceSignal, Brand, SignalKind } from "@/lib/types";
 
@@ -38,7 +38,7 @@ export function AudienceSignals({ brand, save }: { brand: Brand; save: (b: Brand
   const add = (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
-    set([{ id: uid("sg"), kind, text: text.trim(), source: source.trim(), segment, date: today(), count: 1 }, ...list]);
+    set([{ id: uid("sg"), kind, text: text.trim(), source: source.trim(), segment, date: new Date().toISOString().slice(0, 10), count: 1 }, ...list]);
     setText("");
   };
   const ideaOf = (s: AudienceSignal): IdeaDraft => ({
@@ -173,7 +173,7 @@ export function ReadComments({ brand, onAdd, onCollected }: { brand: Brand; onAd
           {t.data.themes.length > 0 && <div className="row wrap" style={{ gap: 6 }}><span className="tiny muted">Temas:</span>{t.data.themes.map((x) => <span key={x} className="chip">{x}</span>)}</div>}
           {dropped > 0 && <span className="tiny muted">{dropped} {dropped === 1 ? "frase ficou" : "frases ficaram"} de fora por não aparecerem tal e qual nos comentários.</span>}
           <Pick items={real} keyOf={(i, n) => i.text + n} applyLabel="Guardar nos sinais do público" onApply={(chosen) => {
-            const d = today();
+            const d = new Date().toISOString().slice(0, 10);
             onAdd(chosen.map((i) => ({ id: uid("sg"), kind: i.kind, text: i.text, source: "Comentários públicos", date: d, count: Math.max(1, i.count), segment: segments.find((p) => p.name === i.segment)?.id ?? "" })));
             toast(`${chosen.length} ${chosen.length === 1 ? "sinal guardado" : "sinais guardados"}.`);
             t.reset();
