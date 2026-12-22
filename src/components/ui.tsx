@@ -175,36 +175,6 @@ export function RichLine({ text }: { text: string }) {
   );
 }
 
-/** Markdown muito simples para as respostas do Claude (títulos, listas, negrito). */
-export function Markdown({ text }: { text: string }) {
-  const blocks = text.split(/\n{2,}/);
-  return (
-    <div className="md">
-      {blocks.map((b, i) => {
-        const lines = b.split("\n");
-        if (lines.every((l) => /^\s*([-*•]|\d+\.)\s+/.test(l))) {
-          return (
-            <ul key={i}>
-              {lines.map((l, j) => (
-                <li key={j}>
-                  <RichLine text={l.replace(/^\s*([-*•]|\d+\.)\s+/, "")} />
-                </li>
-              ))}
-            </ul>
-          );
-        }
-        const h = b.match(/^#{1,4}\s+(.*)/);
-        if (h && lines.length === 1) return <h3 key={i}>{h[1]}</h3>;
-        return (
-          <p key={i} className="pre">
-            <RichLine text={b.replace(/^#{1,4}\s+/gm, "")} />
-          </p>
-        );
-      })}
-    </div>
-  );
-}
-
 export function useCopy() {
   return async (text: string) => {
     try {

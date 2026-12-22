@@ -102,7 +102,6 @@ export async function runActor(actor: string, input: unknown, timeoutSecs = 240,
   return Array.isArray(j) ? (j as Item[]) : [];
 }
 
-export interface Account { competitor_id: string; brand_id: string }
 export interface Profile { handle: string; followers: number | null; posts: number | null; bio: string; name: string }
 
 const typeOf = (t: string) => {
@@ -389,16 +388,6 @@ export function fbPagesIn(text: string): string[] {
     if (!FB_SKIP.has(h.toLowerCase())) out.add(`https://www.facebook.com/${h}`);
   }
   return [...out];
-}
-
-/** Perfis de Instagram com dados públicos (para confirmar que existem e ver seguidores e bio). */
-export async function instagramProfiles(handles: string[]): Promise<(Profile & { category: string; website: string; picture: string; verified: boolean })[]> {
-  if (!handles.length) return [];
-  const items = await runActor(ACTORS.instagram, { usernames: handles.slice(0, 25) }, 180);
-  return items.filter((it) => s(it.username)).map((it) => ({
-    handle: s(it.username).toLowerCase(), followers: n(it.followersCount), posts: n(it.postsCount), bio: s(it.biography), name: s(it.fullName),
-    category: s(it.businessCategoryName), website: s(it.externalUrl), picture: s(it.profilePicUrl), verified: Boolean(it.verified),
-  }));
 }
 
 /* ---------- Google Trends ---------- */

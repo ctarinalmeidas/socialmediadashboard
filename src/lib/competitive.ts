@@ -78,7 +78,6 @@ export function setMedians(rows: SetRow[]) {
 
 export type OppKind = "padrao" | "tema" | "territorio" | "formato" | "rede" | "ritmo";
 export interface Opportunity { kind: OppKind; title: string; basis: string; examples: Scored[]; idea?: { title: string; format: string; pillar: string } }
-export const OPP_LABEL: Record<OppKind, string> = { padrao: "Padrão que rende", tema: "Tema por explorar", territorio: "Território próprio", formato: "Formato", rede: "Rede", ritmo: "Ritmo" };
 
 /**
  * Oportunidades para a marca, cada uma com os números em que se baseia. No máximo 6, pela ordem de impacto.

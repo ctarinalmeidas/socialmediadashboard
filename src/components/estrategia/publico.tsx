@@ -1,9 +1,8 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Bookmark, Check, Sparkles, Trash2, X } from "lucide-react";
+import { Bookmark, Check, Trash2, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
-import { isLive } from "@/lib/api-client";
 import { buildEvidence } from "@/lib/evidence";
 import { uid } from "@/lib/format";
 import { stratOf, themePoints } from "@/lib/strategy";

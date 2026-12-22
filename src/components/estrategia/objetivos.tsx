@@ -4,9 +4,9 @@ import { Target } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { addDays, today, uid } from "@/lib/format";
 import { fmt, pct } from "@/lib/metrics";
-import { AMBITION, accountStats, rivalAverage } from "@/lib/strategy";
-import { GOAL_KINDS, GOAL_METRICS, GoalsSection, goalStatus, useMeasured } from "../goals";
-import { n1, type StepProps } from "./shared";
+import { AMBITION, accountStats } from "@/lib/strategy";
+import { GOAL_KINDS, GOAL_METRICS, GoalsSection, useMeasured } from "../goals";
+import { type StepProps } from "./shared";
 
 /** Métrica principal por objetivo de negócio (skill goals-and-kpis): uma que mexe com o negócio, não de vaidade. */
 const BEST: Record<string, string[]> = {
@@ -34,10 +34,8 @@ const DUE = [{ d: 30, l: "1 mês" }, { d: 90, l: "3 meses" }, { d: 180, l: "6 me
 export function Objetivos({ brand }: StepProps) {
   const { db, upsert, toast } = useStore();
   const measure = useMeasured(brand);
-  const goals = db.goals.filter((g) => g.brand_id === brand.id);
   const stats = useMemo(() => accountStats(db, brand.id), [db, brand.id]);
   const own = stats.find((s) => s.kind === "marca");
-  const avg = rivalAverage(stats);
   const [kind, setKind] = useState(brand.objective && GOAL_KINDS.includes(brand.objective) ? brand.objective : "Consideração");
   const [metric, setMetric] = useState(BEST[kind][0]);
   const [amb, setAmb] = useState(1);
@@ -59,7 +57,6 @@ export function Objetivos({ brand }: StepProps) {
     toast(base === null ? "Objetivo de aprendizagem criado: o primeiro mês mede o ponto de partida." : "Objetivo criado. Aparece no relatório e na Analítica.");
   };
 
-  const off = goals.map((g) => ({ g, s: goalStatus(g, g.metric ? measure(g.metric, g.platform ?? "") : g.current) })).filter((x) => x.s.tone === "bad" || x.s.tone === "warn");
 
   return (
     <div className="col" style={{ gap: 18 }}>

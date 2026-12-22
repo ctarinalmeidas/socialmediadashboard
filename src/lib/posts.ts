@@ -132,11 +132,3 @@ export function withVariant(post: Post, platform: string, patch: Partial<Variant
   const next = { ...cur, ...patch };
   return [...list.filter((x) => x.platform !== platform), next];
 }
-
-/** Versão a mostrar para uma rede: a final dessa rede, senão a final geral, senão a mais recente. */
-export function finalFor(post: Post, versions: Version[], platform: string): Version | undefined {
-  const list = versionsOf(post, versions);
-  const mine = list.filter((v) => v.platform === platform);
-  const all = list.filter((v) => !v.platform);
-  return mine.find((v) => v.final) ?? mine[0] ?? all.find((v) => v.final) ?? all[0] ?? list[0];
-}

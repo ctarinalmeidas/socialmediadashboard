@@ -13,11 +13,6 @@ export function engagement(p: Post): number | null {
   return ((num(p.likes) + num(p.comments) + num(p.saves) + num(p.shares)) / base) * 100;
 }
 
-export function avgEngagement(list: Post[]): number | null {
-  const e = list.map(engagement).filter((x): x is number => x !== null);
-  return e.length ? e.reduce((a, b) => a + b, 0) / e.length : null;
-}
-
 /** Soma do último registo de seguidores por marca e plataforma até uma data. */
 export function followersAt(stats: Stat[], date: string): number {
   const m = new Map<string, number>();
@@ -37,4 +32,3 @@ export const PLATFORM_COLOR: Record<string, string> = {
   YouTube: "#ee7fac",
   Pinterest: "#008a17",
 };
-export const BAR_COLOR = "#f47230";

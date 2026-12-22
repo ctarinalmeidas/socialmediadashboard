@@ -7,8 +7,8 @@ import type { SharePayload } from "@/lib/share";
 import { ClientPostCard } from "@/components/client-card";
 import { variantOf } from "@/lib/posts";
 import { DesignerBrief } from "@/components/designer-brief";
-import { Conversation, DateChip, FormatLine, VersionsPanel } from "@/components/brief";
-import { BrandAvatar, ConfirmButton, Media, Seg, StatusChip } from "@/components/ui";
+import { Conversation, FormatLine, VersionsPanel } from "@/components/brief";
+import { BrandAvatar, ConfirmButton, Media, StatusChip } from "@/components/ui";
 import { daysUntil, dayMonth, longDate, weekLabel, weekStart } from "@/lib/format";
 import type { Post } from "@/lib/types";
 
@@ -194,7 +194,6 @@ function CreativeView({ data, api, refresh }: ViewProps) {
     history.replaceState(null, "", u);
     window.scrollTo({ top: 0 });
   };
-  const [netPick, setNet] = useState("");
   const post = data.posts.find((p) => p.id === sel);
   if (!name) return <div className="public"><Header data={data} subtitle="Briefs para design e vídeo" /><NameGate role="criativo" onSave={setName} /></div>;
 
@@ -210,7 +209,7 @@ function CreativeView({ data, api, refresh }: ViewProps) {
         </div>
         {(() => {
           const nets = post.platforms.length ? post.platforms : ["Instagram"];
-          const net = nets.includes(netPick) ? netPick : nets[0];
+          const net = nets[0];
           return (
             <>
               <DesignerBrief post={post} brand={data.brand} versions={versions} />

@@ -16,7 +16,7 @@ import { Competition, OpportunityMap } from "./diagnostico";
 import { Publico } from "./publico";
 import { Voz } from "./voz";
 import { Pilares } from "./pilares";
-import { igHandle, ttHandle, fbUrl, isRival } from "@/lib/handles";
+import { isRival } from "@/lib/handles";
 import { fetchBrandAssets } from "../brand-assets";
 import { refreshKeywords } from "@/lib/use-keywords";
 import Link from "next/link";

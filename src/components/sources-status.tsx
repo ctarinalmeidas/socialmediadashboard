@@ -55,6 +55,3 @@ export function SourcesBars() {
     </div>
   );
 }
-
-/** Compatibilidade: a página das Tendências usa este nome. */
-export const SourcesStatus = SourcesBars;

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Bookmark, ExternalLink, Lightbulb, Map as MapIcon, Sparkles } from "lucide-react";
+import { Bookmark, ExternalLink, Lightbulb, Map as MapIcon } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
 import { isLive } from "@/lib/api-client";

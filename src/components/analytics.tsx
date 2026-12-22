@@ -212,26 +212,6 @@ export function PostTiles({ posts, versions, link = true }: { posts: Post[]; ver
   );
 }
 
-export function Audience({ data }: { data: { age: [string, number][]; gender: [string, number][]; cities: [string, number][] } }) {
-  const Bars = ({ list }: { list: [string, number][] }) => {
-    const max = Math.max(...list.map((x) => x[1]));
-    return (
-      <div className="col" style={{ gap: 8 }}>
-        {list.map(([k, v]) => (
-          <div key={k} className="aud"><span>{k}</span><div className="bar-h"><i style={{ width: `${(v / max) * 100}%` }} /></div><b>{v}%</b></div>
-        ))}
-      </div>
-    );
-  };
-  return (
-    <div className="grid g3" style={{ gap: 24 }}>
-      <div><h4 className="sub">Idade</h4><Bars list={data.age} /></div>
-      <div><h4 className="sub">Género</h4><Bars list={data.gender} /></div>
-      <div><h4 className="sub">Cidades</h4><Bars list={data.cities} /></div>
-    </div>
-  );
-}
-
 /** Lugar reservado para um gráfico sem dados: mostra a forma do que vai aparecer, sem números inventados. */
 export function Placeholder({ kind, note = "Aparece quando houver dados" }: { kind: "bars" | "line" | "hbars" | "table" | "heat" | "tiles" | "text" | "donut"; note?: string }) {
   const bars = [38, 62, 45, 80, 55, 70, 48, 90, 60, 74, 52, 66];

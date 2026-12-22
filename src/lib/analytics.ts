@@ -2,7 +2,7 @@
  * Análise de um período: tudo calculado a partir dos resultados registados.
  * Usado pelo Desempenho e pelo Relatório (PDF). Nada é inventado aqui.
  */
-import { addDays, dayMonth, parseDate, toISODate, weekStart } from "./format";
+import { addDays, dayMonth, parseDate, weekStart } from "./format";
 import { engagement, followersAt, hasResults, num } from "./metrics";
 import type { Brand, Post, Stat } from "./types";
 import { compareGroups, emptyWeeks, trend, unusual, type GroupTest, type Verdict } from "./stats";
@@ -230,5 +230,3 @@ export function insights(a: Analysis, brand?: Brand | null) {
     (a.followers.growth !== null ? ` A comunidade ${a.followers.growth >= 0 ? "cresceu" : "diminuiu"} ${Math.abs(a.followers.growth).toLocaleString("pt-PT")} seguidores.` : "");
   return { summary, well, bad, next };
 }
-
-export const isoToday = () => toISODate(new Date());

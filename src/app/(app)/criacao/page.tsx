@@ -2,7 +2,7 @@
 import { ShareButton } from "@/components/share-button";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, CalendarClock, ChevronRight, Layers, Link2, MessageCircle, Paperclip } from "lucide-react";
+import { AlertCircle, CalendarClock, ChevronRight, Layers, MessageCircle, Paperclip } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { Media } from "@/components/ui";
 import { FormatIcon } from "@/components/platform-icon";
