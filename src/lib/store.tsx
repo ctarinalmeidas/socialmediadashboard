@@ -1,7 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { liveBackend, localBackend, type Backend } from "./backend";
+import { liveBackend, localBackend, TABLES, type Backend } from "./backend";
 import { isLive, supabase } from "./supabase";
 import type { Brand, DB, Post, Row, TableName } from "./types";
 import { SEED } from "./seed";
@@ -33,6 +33,9 @@ interface Store {
   signOut: () => Promise<void>;
 }
 
+/** No painel a sério começa vazio: o exemplo da Damatta só existe no modo demonstração. */
+const START: DB = isLive ? (Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as DB) : SEED;
+
 const Ctx = createContext<Store | null>(null);
 
 export function useStore(): Store {
@@ -44,7 +47,7 @@ export function useStore(): Store {
 export function DataProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const backend = useRef<Backend | null>(null);
-  const [db, setDb] = useState<DB>(SEED);
+  const [db, setDb] = useState<DB>(START);
   const [ready, setReady] = useState(false);
   const [userEmail, setUserEmail] = useState("");
   const [brandId, setBrandIdState] = useState("all");
@@ -186,8 +189,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const upload = useCallback(async (file: File, folder: string) => {
     if (!backend.current) throw new Error("sem backend");
-    return backend.current.upload(file, folder);
-  }, []);
+    try { return await backend.current.upload(file, folder); }
+    catch (e) {
+      console.error(e);
+      toast(`Não foi possível carregar “${file.name}”. Confirme o tamanho do ficheiro e tente outra vez.`);
+      throw e;
+    }
+  }, [toast]);
 
   const signOut = useCallback(async () => {
     await supabase()?.auth.signOut();

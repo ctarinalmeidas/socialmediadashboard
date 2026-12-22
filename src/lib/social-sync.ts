@@ -215,11 +215,15 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
   rows.length = 0; rows.push(...uniq.values());
   // Imagens: cópia guardada no painel (as das redes expiram e nem sempre se deixam mostrar noutro site).
   if (rows.length) {
-    const { data: prev } = await sb.from("competitor_posts").select("id, media_url").in("id", rows.map((r) => r.id));
-    const known = new Map((prev ?? []).map((p) => [p.id as string, p.media_url as string]));
+    const known = new Map<string, string>();
+    for (let i = 0; i < rows.length; i += 100) {
+      const { data: prev } = await sb.from("competitor_posts").select("id, media_url").in("id", rows.slice(i, i + 100).map((r) => r.id));
+      for (const p of prev ?? []) known.set(p.id as string, p.media_url as string);
+    }
     const kept = await persistPostMedia(rows, known, opts.deep ? 200 : 80);
     rows.length = 0; rows.push(...kept);
-    await sb.from("competitor_posts").upsert(rows);
+    const { error: saveError } = await sb.from("competitor_posts").upsert(rows);
+    if (saveError) throw new Error(`Não foi possível guardar as publicações recolhidas: ${saveError.message}`);
   }
   // Sem crédito, cada rede repete a mesma mensagem: fica uma só, e só se nenhuma outra fonte trouxe dados.
   const dedup = [...new Set(errors)];
