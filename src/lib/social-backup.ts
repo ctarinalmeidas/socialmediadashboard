@@ -15,12 +15,11 @@ import type { CompetitorPost } from "./types";
  *    "Atualizar dados" no mesmo dia não volta a gastar registos nem crédito.
  * 2. Reservas gratuitas e sem cartão, por ordem, para as contas que o Bright Data e o Apify não trouxeram:
  *    - Bright Data para o TikTok (o TikTok era só do Apify), dentro dos registos que sobram no mês
- *    - EnsembleData (ENSEMBLEDATA_TOKEN): 50 unidades por dia, renovam todos os dias; Instagram e TikTok
  *    - RapidAPI, plano Basic gratuito de um scraper de Instagram (RAPIDAPI_KEY): 1000 pedidos por mês
  *    - ScrapeCreators (SCRAPECREATORS_API_KEY): 100 créditos de oferta, uma só vez; todas as redes.
  *      Como não renovam, só servem a própria marca (os concorrentes esperam pela recolha seguinte).
  *    Uma fonte sem chave é saltada. Esgotada (401, 402, 403, 429 ou mensagem de crédito/limite) fica de fora
- *    até ao dia seguinte (EnsembleData), ao dia 1 (RapidAPI) ou 30 dias (ScrapeCreators); falha passageira, 10 minutos.
+ *    até ao dia 1 (RapidAPI) ou 30 dias (ScrapeCreators); falha passageira, 10 minutos.
  * Nada pede cliques: sem chaves, fica tudo como antes.
  */
 
@@ -46,9 +45,7 @@ const isObj = (v: unknown): v is J => Boolean(v) && typeof v === "object" && !Ar
 const get = (o: unknown, path: string): unknown => path.split(".").reduce<unknown>((a, k) => (a == null ? undefined : Array.isArray(a) ? a[Number(k)] : isObj(a) ? a[k] : undefined), o);
 const first = (o: unknown, paths: string[]): unknown => { for (const p of paths) { const v = get(o, p); if (v != null && v !== "") return v; } return undefined; };
 const firstNum = (o: unknown, paths: string[]): number | null => { for (const p of paths) { const v = num(get(o, p)); if (v != null) return v; } return null; };
-const day = () => new Date().toISOString().slice(0, 10);
 const month = () => new Date().toISOString().slice(0, 7);
-const tomorrow = () => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1); };
 const nextMonth = () => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); };
 
 /* ── Leitura tolerante das respostas (cada fonte tem o seu formato; os campos procuram-se por vários nomes) ── */
@@ -171,9 +168,6 @@ interface Backup {
   run: (w: Want) => Promise<Got>;
 }
 
-const ED = "https://ensembledata.com/apis";
-const ED_DAILY = Number(process.env.ENSEMBLEDATA_DAILY) || 50;
-const edKey = () => `ensembledata-${day()}`;
 const RAPID_HOST = process.env.RAPIDAPI_IG_HOST || "best-instagram-scraper-free-1000-calls.p.rapidapi.com";
 const RAPID_MONTHLY = Number(process.env.RAPIDAPI_IG_MONTHLY) || 1000;
 const rapidKey = () => `rapidapi-${month()}`;
@@ -189,37 +183,6 @@ const BACKUPS: Backup[] = [
       const r = await bdTiktok([w.key], w.per);
       const p = r.profiles.find((x) => x.handle === w.key) ?? r.profiles[0];
       return { posts: r.posts.filter((x) => x.handle === w.key), followers: p?.followers ?? null, mediaCount: p?.posts ?? null, provider: "brightdata" };
-    },
-  },
-  {
-    id: "ensembledata", nets: ["ig", "tt"],
-    ready: () => Boolean(process.env.ENSEMBLEDATA_TOKEN),
-    room: () => used(edKey()) < ED_DAILY - 3,
-    until: tomorrow,
-    run: async (w) => {
-      const t = `token=${encodeURIComponent(process.env.ENSEMBLEDATA_TOKEN!)}`;
-      let units = 0;
-      try {
-        if (w.net === "ig") {
-          const info = await getJson(`${ED}/instagram/user/info?username=${encodeURIComponent(w.key)}&${t}`, {});
-          units += info.units;
-          const user = isObj(info.j) && "data" in info.j ? (info.j as J).data : info.j;
-          const uid = s(first(user, ["pk", "id", "pk_id", "user.pk", "user.id"]));
-          const followers = findNumber(user, FOLLOWER_PATHS);
-          const mediaCount = findNumber(user, ["media_count", "edge_owner_to_timeline_media.count", "posts_count"]);
-          if (!uid) return { posts: [], followers, mediaCount, provider: "ensembledata" };
-          const posts = await getJson(`${ED}/instagram/user/posts?user_id=${uid}&depth=1&chunk_size=${Math.min(12, w.per)}&${t}`, {});
-          units += posts.units;
-          return { posts: findPosts(posts.j).map((p) => normPost(p, "ig", w.key)).filter((p): p is Post => !!p).slice(0, w.per), followers, mediaCount, provider: "ensembledata" };
-        }
-        const vids = await getJson(`${ED}/tt/user/posts?username=${encodeURIComponent(w.key)}&depth=1&${t}`, {});
-        units += vids.units;
-        const posts = findPosts(vids.j).map((p) => normPost(p, "tt", w.key)).filter((p): p is Post => !!p).slice(0, w.per);
-        const followers = findNumber(findPosts(vids.j)[0]?.author, FOLLOWER_PATHS);
-        return { posts, followers, mediaCount: null, provider: "ensembledata" };
-      } finally {
-        spend(edKey(), units || 2);
-      }
     },
   },
   {
@@ -282,7 +245,7 @@ export async function backupSources(): Promise<{ id: string; nets: Net[]; ready:
   await loadState();
   return BACKUPS.map((b) => ({
     id: b.id, nets: b.nets, ready: b.ready(), blockedUntil: isBlocked(b.id) ? new Date(state.blocked[b.id]).toISOString() : null,
-    ...(b.id === "ensembledata" ? { used: used(edKey()), limit: ED_DAILY } : b.id === "rapidapi-instagram" ? { used: used(rapidKey()), limit: RAPID_MONTHLY } : {}),
+    ...(b.id === "rapidapi-instagram" ? { used: used(rapidKey()), limit: RAPID_MONTHLY } : {}),
   }));
 }
 
