@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, ExternalLink, Globe, Sparkles } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { savedTool, useTool } from "@/lib/use-tool";
@@ -19,6 +19,7 @@ import { Pilares } from "./pilares";
 import { isRival } from "@/lib/handles";
 import { fetchBrandAssets } from "../brand-assets";
 import { refreshKeywords } from "@/lib/use-keywords";
+import { refreshProducts } from "@/lib/use-products";
 import Link from "next/link";
 import { NeedData, Quote, Score, found, sourceLabel, n1, saveStrat, x1, type StepId, type StepProps } from "./shared";
 
@@ -121,8 +122,9 @@ export function Auditoria({ brand, save, go }: StepProps) {
   // Auditoria completa: corre sozinha quando a marca é criada (?auto=1) e reúne tudo de uma vez:
   // concorrentes, publicações (marca e concorrentes), imagens, comentários, diagnóstico, temas,
   // público, tom de voz, pilares, tendências e a ficha proposta. Cada etapa da Estratégia abre já com o resultado.
-  type AutoStep = "palavras" | "concorrentes" | "posts" | "imagens" | "comentarios" | "auditoria" | "ficha" | "temas" | "publico" | "voz" | "pilares" | "tendencias";
+  type AutoStep = "produtos" | "palavras" | "concorrentes" | "posts" | "imagens" | "comentarios" | "auditoria" | "ficha" | "temas" | "publico" | "voz" | "pilares" | "tendencias";
   const AUTO_STEPS: [AutoStep, string][] = [
+    ["produtos", "Produtos e serviços, com a página de cada um"],
     ["palavras", "Site completo (sobre, história, produtos) e palavras-chave do nicho"],
     ["concorrentes", "Concorrentes diretos no mesmo país, com as palavras-chave em comum"],
     ["posts", "Publicações públicas da marca e dos concorrentes (Instagram e Facebook)"],
@@ -140,14 +142,23 @@ export function Auditoria({ brand, save, go }: StepProps) {
   const [deep, setDeep] = useState<{ start: string; phase: AutoStep | "" } | null>(null);
   const [prog, setProg] = useState<Partial<Record<AutoStep, "on" | "ok" | "erro">>>({});
   const mark = (k: AutoStep, v: "on" | "ok" | "erro") => setProg((p) => ({ ...p, [k]: v }));
+  // A recolha dos produtos demora minutos: guarda-se sempre sobre a marca mais recente.
+  const latest = useRef(brand);
+  latest.current = brand;
   const startDeep = async () => {
     if (!isLive) { toast(LIVE_HINT); return; }
     const start = new Date().toISOString();
     setProg({});
+    setDeep({ start, phase: "produtos" });
+    // 0. Produtos e serviços: a base das palavras-chave e de tudo o que se propõe a seguir.
+    mark("produtos", "on");
+    let brandP = brand;
+    if (brand.links.site) brandP = await refreshProducts(() => latest.current, save, "tudo").then((r) => { mark("produtos", "ok"); return r.brand; }, () => { mark("produtos", "erro"); return brand; });
+    else mark("produtos", "ok");
     setDeep({ start, phase: "palavras" });
-    // 0. Palavras-chave específicas do nicho (site e redes da marca + procura no Google): base dos concorrentes e das tendências.
+    // Palavras-chave específicas do nicho (site e redes da marca + procura no Google): base dos concorrentes e das tendências.
     mark("palavras", "on");
-    const brandK = await refreshKeywords(brand, save).then((b) => { mark("palavras", "ok"); return b; }, () => { mark("palavras", "erro"); return brand; });
+    const brandK = await refreshKeywords(brandP, save).then((b) => { mark("palavras", "ok"); return b; }, () => { mark("palavras", "erro"); return brandP; });
     setDeep({ start, phase: "concorrentes" });
     // 1. Concorrentes (quando ainda não há nenhum com redes para comparar): os propostos passam a ser acompanhados e podem ser retirados em Concorrentes.
     // Os que já existem ficam; só se juntam contas novas.

@@ -82,7 +82,7 @@ export type BlogsUpdate = "tudo" | "fontes";
 export interface BlogPrefs { off?: string[]; own?: string[] }
 export const blogPrefs = (b: Pick<Brand, "strat">): BlogPrefs => b.strat?.blogs ?? {};
 
-const flat = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+export const flat = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
 /** Domínio limpo a partir de um endereço escrito; "" se não for um site público. */
 export function domainOf(input: string): string {
@@ -99,7 +99,7 @@ export function articleKey(url: string): string {
   try { const u = new URL(url); return `${u.hostname.replace(/^www\./, "").toLowerCase()}${decodeURIComponent(u.pathname).replace(/\/+$/, "")}`; } catch { return url; }
 }
 
-const nums = (s: string) => s.replace(/(\d)[.\s\u00a0\u202f](\d{3})(?!\d)/g, "$1$2").match(/\d+(?:[.,]\d+)?/g)?.map((n) => n.replace(".", ",")) ?? [];
+export const nums = (s: string) => s.replace(/(\d)[.\s\u00a0\u202f](\d{3})(?!\d)/g, "$1$2").match(/\d+(?:[.,]\d+)?/g)?.map((n) => n.replace(".", ",")) ?? [];
 
 /**
  * Validação da adaptação: as citações têm de existir no artigo (pelo menos uma), nenhum número pode faltar no artigo,

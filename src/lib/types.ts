@@ -228,6 +228,10 @@ export interface StrategyState {
   keywords?: import("./keywords-shared").BrandKeywords;
   /** Blogs do setor: os que a equipa não quer seguir e os que acrescentou (`blogs-shared.ts`). */
   blogs?: import("./blogs-shared").BlogPrefs;
+  /** Produtos e serviços: os retirados e os acrescentados pela equipa (`products-shared.ts`). */
+  products?: import("./products-shared").ProductPrefs;
+  /** Resumo dos produtos e serviços lidos no site; entra no contexto do modelo. A ficha completa está em `insights` `products-<marca>`. */
+  catalog?: import("./products-shared").Catalog;
   /** Propostas da leitura da manhã (Visão geral): aplicada ao plano ou continuar como está. Chave = título. */
   proposals?: Record<string, "aplicada" | "continuar">;
 }
@@ -311,7 +315,7 @@ export interface Insight {
   id: string;
   brand_id: string;
   /** panorama = leitura das contas públicas; afinar = sugestões a partir dos resultados (dados noutro formato). */
-  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh" | "tool" | "trends" | "radar" | "rivals" | "tags" | "rivalpool" | "followers" | "rivalideas" | "blogs" | "note" | "report";
+  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh" | "tool" | "trends" | "radar" | "rivals" | "tags" | "rivalpool" | "followers" | "rivalideas" | "blogs" | "note" | "report" | "products";
   data: PanoramaData;
   sources: string[];
   created_at: string;

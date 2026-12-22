@@ -131,7 +131,7 @@ async function recommendPosts(
   // A leitura de conteúdo desta manhã ainda não está guardada: entra como panorama para o Benchmark ter o "porque resultou".
   if (d.read) insights.push({ id: "read", brand_id: b.id, kind: "panorama", data: { rivals: d.read.rivals } as PanoramaData, sources: [], created_at: new Date().toISOString() });
   const facts: Fact[] = planFacts(b, { posts: d.posts, stats: d.stats, competitors: d.competitors, competitor_posts: d.competitor_posts, insights, ideas: (ideas ?? []) as Idea[] }, today, to, today)
-    .filter((f) => f.source !== "Datas");
+    .filter((f) => f.source !== "Datas" && f.source !== "Produtos");
   // Análise de conteúdo (imagens e legendas): o que se repete nas publicações da marca que resultaram.
   const add = (f: Omit<Fact, "id">) => facts.push({ ...f, id: `F${facts.length + 1}` });
   for (const dim of d.read?.content.dims ?? []) if (dim.works) add({ source: "Analítica", label: `${dim.dim} que resulta`, text: `Análise de conteúdo das publicações da marca acima do habitual, ${dim.dim}: ${dim.works}${dim.weak ? ` Fica aquém: ${dim.weak}` : ""}`, href: "/analitica" });
