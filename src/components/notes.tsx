@@ -216,36 +216,70 @@ function Transcript({ n, brand, onText, onPoints }: { n: Note; brand: Brand; onT
   );
 }
 
-/** Visão geral: as notas em curso e por fazer (e as só de informação, se houver espaço); as concluídas saem. */
+const RANK: Record<NoteStatus, number> = { curso: 0, concluida: 0, fazer: 1, info: 2 };
+
+/** Anel com os pontos feitos; sem pontos, o ícone do estado. */
+function Ring({ n, size }: { n: Note; size: number }) {
+  const p = pointsOf(n), done = p.filter((i) => i.done).length, I = ICON[n.status];
+  if (!p.length) return <span className="nw-ring" style={{ width: size, height: size }} aria-hidden><I style={{ width: size * 0.5, height: size * 0.5 }} /></span>;
+  return (
+    <span className="nw-ring" style={{ width: size, height: size }} aria-hidden>
+      <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" /><circle className="v" cx="18" cy="18" r="15.5" pathLength={100} strokeDasharray={`${(done / p.length) * 100} 100`} opacity={done ? 1 : 0} /></svg>
+      {done === p.length ? <Check style={{ width: size * 0.42, height: size * 0.42 }} /> : size > 40 && <b>{done}/{p.length}</b>}
+    </span>
+  );
+}
+
+/** Visão geral: até 4 notas em curso, por fazer ou sem estado. À esquerda a escolhida, com os pontos a marcar ali; à direita as outras.
+ *  O que se marca nesta visita fica à vista, já riscado, para se poder voltar atrás. */
 export function NotesBrief({ brand }: { brand: Brand }) {
-  const { db, upsert, toast } = useStore();
+  const { db, upsert } = useStore();
   const notes = useMemo(() => notesOf(db.insights, brand.id).filter((n) => !isBlank(n)), [db.insights, brand.id]);
-  const by = (s: NoteStatus) => notes.filter((n) => n.status === s);
-  const show = [...by("curso"), ...by("fazer"), ...by("info")].slice(0, 4);
-  const meta = (["fazer", "curso"] as const).filter((s) => by(s).length).map((s) => `${by(s).length} ${STATUS_LABEL[s].toLowerCase()}`).join(" · ");
-  if (!show.length) return null;
-  const tick = (n: Note, id: string) => {
-    const next = withItems(n, n.items.map((i) => (i.id === id ? { ...i, done: true } : i)));
-    void upsert("insights", noteRow(next));
-    if (next.status === "concluida") toast(`Nota concluída: “${noteTitle(n)}”.`, { label: "Ver nota", href: `/notas?nota=${n.id}` });
-  };
+  const [sel, setSel] = useState("");
+  const [kept, setKept] = useState<string[]>([]);
+  const by = (s: NoteStatus) => notes.filter((n) => n.status === s).length;
+  const show = notes.filter((n) => n.status !== "concluida" || kept.includes(n.id)).sort((a, b) => RANK[a.status] - RANK[b.status]).slice(0, 4);
+  const cur = show.find((n) => n.id === sel) ?? show[0];
+  if (!cur) return null;
+  const meta = (["fazer", "curso"] as const).filter(by).map((s) => `${by(s)} ${STATUS_LABEL[s].toLowerCase()}`).join(" · ");
+  const save = (next: Note, ...ids: string[]) => { setSel(next.id); setKept((k) => [...k, next.id, ...ids]); void upsert("insights", noteRow(next)); };
+  const points = pointsOf(cur).filter((i) => !i.done || kept.includes(i.id));
+  const label = (n: Note) => [STATUS_LABEL[n.status], meetLabel(n.meeting)].filter(Boolean).join(" · ");
   return (
     <section className="ov-panel" aria-labelledby="ov-notes">
       <div className="ov-h"><h2 id="ov-notes">Notas</h2><span className="ov-meta">{meta}</span><span className="spacer" /><Link href="/notas" className="ov-link">Ver todas</Link></div>
-      <div className="nt-cards">
-        {show.map((n) => {
-          const left = pointsOf(n).filter((i) => !i.done);
-          return (
-            <div key={n.id} className={`nt-card ${n.status}`}>
-              <span className="nt-card-s">{STATUS_LABEL[n.status]}</span>
-              <Link href={`/notas?nota=${n.id}`}><b>{noteTitle(n)}</b></Link>
-              {left.length > 0
-                ? <ul>{left.slice(0, 3).map((i) => <li key={i.id}><Tick on={false} label={i.text} onClick={() => tick(n, i.id)} /><span>{i.text}</span></li>)}</ul>
-                : n.title.trim() && n.body.trim() ? <p>{n.body}</p> : null}
-              <small>{[left.length > 3 ? `Mais ${left.length - 3}` : "", meetLabel(n.meeting)].filter(Boolean).join(" · ")}</small>
-            </div>
-          );
-        })}
+      <div className={`nw ${show.length > 1 ? "" : "one"}`}>
+        <article className="nw-main" key={cur.id} aria-label={noteTitle(cur)}>
+          <header>
+            <div><small>{label(cur)}</small><Link href={`/notas?nota=${cur.id}`}><h3>{noteTitle(cur)}</h3></Link></div>
+            <Ring n={cur} size={56} />
+          </header>
+          {points.length > 0 ? (
+            <ul>
+              {points.slice(0, 5).map((i) => (
+                <li key={i.id}>
+                  <button type="button" role="checkbox" aria-checked={i.done} className="nw-pt" onClick={() => save(withItems(cur, cur.items.map((x) => (x.id === i.id ? { ...x, done: !x.done } : x))), i.id)}>
+                    <i>{i.done && <Check aria-hidden />}</i><span>{i.text}</span>
+                  </button>
+                </li>
+              ))}
+              {points.length > 5 && <li><Link href={`/notas?nota=${cur.id}`} className="nw-more">Mais {points.length - 5}</Link></li>}
+            </ul>
+          ) : cur.title.trim() && cur.body.trim() ? <p>{cur.body}</p> : null}
+          {!pointsOf(cur).length && cur.status !== "info" && (
+            <button type="button" className="btn sm nw-done" onClick={() => save(setStatus(cur, cur.status === "concluida" ? "fazer" : "concluida"))}>{cur.status === "concluida" ? "Voltar a Por fazer" : <><Check aria-hidden /> Marcar como concluída</>}</button>
+          )}
+        </article>
+        {show.length > 1 && (
+          <div className="nw-side" role="group" aria-label="Escolher nota">
+            {show.map((n) => (
+              <button key={n.id} type="button" aria-pressed={n.id === cur.id} onClick={() => setSel(n.id)}>
+                <Ring n={n} size={34} />
+                <span><b>{noteTitle(n)}</b><small>{label(n)}</small></span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
