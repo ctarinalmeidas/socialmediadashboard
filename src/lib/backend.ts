@@ -136,6 +136,11 @@ export function liveBackend(): Backend {
         if (results[i].error) throw results[i].error;
         (db[t] as unknown[]) = results[i].data ?? [];
       });
+      // O Supabase devolve no máximo 1000 linhas por pedido: as notas são escritas pela equipa e pedem-se à parte, para nunca ficarem de fora.
+      const notes = await sb.from("insights").select("*").eq("kind", "note").order("created_at", { ascending: false });
+      if (notes.error) throw notes.error;
+      const have = new Set(db.insights.map((x) => x.id));
+      db.insights = [...db.insights, ...((notes.data ?? []) as DB["insights"]).filter((x) => !have.has(x.id))];
       return db;
     },
     async upsert(table, row) {
