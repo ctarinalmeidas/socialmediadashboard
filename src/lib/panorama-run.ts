@@ -14,6 +14,7 @@ import { tagBrand, tagRivals } from "./content-tags";
 import { summarise } from "./panorama-data";
 import { syncBrand } from "./social-sync";
 import { radarForBrand } from "./radar";
+import { buildBlogs } from "./blogs";
 import type { RadarData } from "./radar-shared";
 import { brandWorks, diagnosis, sectorHeat, times } from "./overview";
 import { planFacts, type Fact } from "./plan-facts";
@@ -178,6 +179,11 @@ export async function panoramaAll() {
       if (secondsLeft() < 170) break;
       try { await radarForBrand(id); out[`${id}:tendencias`] = "ok"; } catch (e) { out[`${id}:tendencias`] = e instanceof Error ? e.message : "erro"; }
     }
+  }
+  // Blogs do setor: recolha diária e leitura de até 4 artigos novos por marca, com o tempo que sobra.
+  for (const id of order) {
+    if (secondsLeft() < 150) break;
+    try { const r = await buildBlogs(id, { max: 1 }); out[`${id}:blogs`] = `${r.ready} prontos, ${r.pending} por ler`; } catch (e) { out[`${id}:blogs`] = e instanceof Error ? e.message : "erro"; }
   }
   return out;
 }
