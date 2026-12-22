@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withBudget } from "@/lib/apify";
 import { liveServer, requireTeam } from "@/lib/server";
 import { apiError, aiReady, NO_AI } from "@/lib/claude-run";
 import { buildRivalIdeas } from "@/lib/rival-ideas";
@@ -7,7 +8,7 @@ import type { IdeaAsk } from "@/lib/rival-ideas-shared";
 export const maxDuration = 120;
 
 /** Publicações concretas para as Recomendações da concorrência. Body: { brand_id, asks }. Guarda em insights `rivalideas-<marca>`. */
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const auth = await requireTeam(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   if (!liveServer) return NextResponse.json({ error: "Liga o Supabase para propor publicações." }, { status: 503 });
@@ -21,3 +22,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ error }, { status });
   }
 }
+
+export const POST = (req: Request) => withBudget(110_000, () => handlePOST(req));

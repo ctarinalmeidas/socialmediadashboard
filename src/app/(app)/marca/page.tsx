@@ -104,7 +104,7 @@ export default function BrandPage() {
           <button className="btn ghost" style={{ padding: 0, height: "auto" }} onClick={() => logoRef.current?.click()} title="Mudar logótipo">
             <BrandAvatar brand={brand} size="lg" />
           </button>
-          <input ref={logoRef} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) save({ ...brand, logo_url: await upload(f, `logos/${brand.id}`) }); }} />
+          <input ref={logoRef} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; const url = await upload(f, `logos/${brand.id}`).catch(() => ""); if (url) save({ ...brand, logo_url: url }); }} />
           <div className="col" style={{ flex: 1, gap: 4 }}>
             <input className="inline-input" style={{ fontSize: 26, fontWeight: 650 }} defaultValue={brand.name} key={brand.id} onBlur={(e) => e.target.value.trim() && e.target.value !== brand.name && save({ ...brand, name: e.target.value.trim() })} aria-label="Nome da marca" />
             <div className="row small muted" style={{ gap: 6 }}>

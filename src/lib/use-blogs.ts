@@ -1,16 +1,18 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "./store";
 import { isLive, postApi } from "./api-client";
-import { BLOGS_ID, blogPrefs, pendingArticles, type BlogsData } from "./blogs-shared";
+import { BLOGS_ID, blogPrefs, pendingArticles, type BlogsData, type BlogsUpdate } from "./blogs-shared";
 import { activeKw } from "./keywords-shared";
 import type { Brand } from "./types";
 
+/** Pedidos seguidos por atualização: cada um lê até 8 artigos. */
 const RUNS = 5;
 
 /**
- * Blogs da marca. Recolhe sozinho ao abrir a página quando não há recolha ou tem mais de 20 horas, e continua a ler
- * os artigos em falta (no máximo 5 pedidos por sessão). O cron das 7h00 também atualiza. Os dados chegam pelo Realtime.
+ * Blogs da marca. Não se atualizam sozinhos (pedido da Cat a 22/12): só quando a equipa carrega em "Atualizar artigos".
+ * Exceção: a primeira recolha de uma marca, ou artigos que ficaram por ler a meio, seguem ao abrir a página (uma vez por sessão).
+ * Os dados chegam pelo Realtime.
  */
 export function useBlogs(brand: Brand) {
   const { db } = useStore();
@@ -18,28 +20,35 @@ export function useBlogs(brand: Brand) {
   const hasKw = activeKw(brand, ["nucleo", "nicho"]).length > 0;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [left, setLeft] = useState<number | null>(null);
-  const kwAt = brand.strat?.keywords?.at ?? "";
-  const stale = !data || Date.now() - new Date(data.at).getTime() > 20 * 3600000 || kwAt > data.at;
-  const pending = left ?? pendingArticles(data, blogPrefs(brand)).length;
+  const running = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-  const run = useCallback(async (force = false) => {
+  /** Devolve quantos artigos novos ficaram prontos; null se não correu ou falhou. */
+  const run = useCallback(async (update?: BlogsUpdate): Promise<number | null> => {
+    if (running.current) return null;
+    running.current = true;
     setBusy(true); setErr("");
-    try { setLeft((await postApi<{ pending: number }>("/api/blogs", { brand_id: brand.id, force })).pending); }
-    catch (e) { setErr(e instanceof Error ? e.message : "Não foi possível atualizar os blogs."); }
-    finally { setBusy(false); }
+    let added = 0;
+    try {
+      for (let i = 0; i < RUNS && alive.current; i++) {
+        const r = await postApi<{ added: number; pending: number }>("/api/blogs", { brand_id: brand.id, update: i ? undefined : update });
+        added += r.added;
+        if (!r.pending) break;
+      }
+      return added;
+    } catch (e) { setErr(e instanceof Error ? e.message : "Não foi possível atualizar os blogs."); return null; }
+    finally { running.current = false; setBusy(false); }
   }, [brand.id]);
 
-  useEffect(() => { setLeft(null); setErr(""); }, [brand.id]);
-
+  const unfinished = !data || pendingArticles(data, blogPrefs(brand)).length > 0;
   useEffect(() => {
-    if (!isLive || !hasKw || busy || err || !(left === null ? stale || pending : pending)) return;
-    const k = `smd-blogs-${brand.id}-${kwAt}`;
-    const n = Number(sessionStorage.getItem(k) ?? 0);
-    if (n >= RUNS) return;
-    sessionStorage.setItem(k, String(n + 1));
+    if (!isLive || !hasKw || !unfinished || running.current) return;
+    const k = `smd-blogs-${brand.id}`;
+    if (sessionStorage.getItem(k)) return;
+    sessionStorage.setItem(k, "1");
     void run();
-  }, [brand.id, hasKw, busy, err, stale, pending, left, kwAt, run]);
+  }, [brand.id, hasKw, unfinished, run]);
 
   return { data, busy, err, hasKw, run };
 }

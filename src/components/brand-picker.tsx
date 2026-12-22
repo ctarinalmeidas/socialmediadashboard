@@ -1,4 +1,5 @@
 "use client";
+import { today } from "@/lib/format";
 import { useState } from "react";
 import { ArrowRight, Plus } from "lucide-react";
 import { useStore } from "@/lib/store";
@@ -12,7 +13,7 @@ export function BrandPicker({ onPick, onNew }: { onPick: (id: string) => void; o
     setLeaving(id);
     setTimeout(() => onPick(id), 320);
   };
-  const count = (id: string) => db.posts.filter((p) => p.brand_id === id && p.date >= new Date().toISOString().slice(0, 10)).length;
+  const count = (id: string) => db.posts.filter((p) => p.brand_id === id && p.date >= today()).length;
   return (
     <div className={`picker ${leaving ? "leaving" : ""}`}>
       <div className="picker-inner">

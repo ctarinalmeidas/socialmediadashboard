@@ -34,6 +34,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ token: string 
   return NextResponse.json(buildPayload(link, s.brand, s.posts, s.versions, s.comments), { headers: { "Cache-Control": "no-store" } });
 }
 
+/** Nunca dizer "feito" ao cliente quando a base de dados não guardou. */
+const failed = (e: { message: string }) => { console.error("link partilhado:", e.message); return NextResponse.json({ error: "Não foi possível guardar. Tente outra vez." }, { status: 500 }); };
+
 const clean = (s: unknown, max = 2000) => String(s ?? "").trim().slice(0, max);
 
 export async function POST(req: Request, ctx: { params: Promise<{ token: string }> }) {
@@ -56,11 +59,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     if (!["ok", "chg", "no"].includes(body.value) || !["visual", "copy", "all"].includes(part)) return NextResponse.json({ error: "Valor inválido." }, { status: 400 });
     const note = clean(body.text ?? "");
     if (body.value === "chg" && !note) return NextResponse.json({ error: "Diga que alterações quer." }, { status: 400 });
+    if (post.status === "Publicado") return NextResponse.json({ error: "Esta publicação já foi publicada." }, { status: 409 });
     const next = applyDecisionServer(post, part, body.value);
-    await sb.from("posts").update({ status: next.status, apr_visual: next.apr_visual, apr_copy: next.apr_copy, approved_at: next.approved_at || null, updated_at: now }).eq("id", post.id);
+    const { error } = await sb.from("posts").update({ status: next.status, apr_visual: next.apr_visual, apr_copy: next.apr_copy, approved_at: next.approved_at || null, updated_at: now }).eq("id", post.id);
+    if (error) return failed(error);
     const text = decisionLine(name, body.value);
     await sb.from("comments").insert({ id: crypto.randomUUID(), post_id: post.id, author: "Sistema", role: "sistema", text, created_at: now });
-    if (note) await sb.from("comments").insert({ id: crypto.randomUUID(), post_id: post.id, author: name, role: "cliente", text: note, created_at: new Date(Date.now() + 1).toISOString() });
+    const noted = note ? await sb.from("comments").insert({ id: crypto.randomUUID(), post_id: post.id, author: name, role: "cliente", text: note, created_at: new Date(Date.now() + 1).toISOString() }) : null;
+    if (noted?.error) return failed(noted.error);
     await sb.from("log").insert({ id: crypto.randomUUID(), brand_id: post.brand_id, post_id: post.id, text: `${text.replace(/\.$/, "")} “${post.title}” (cliente)`, by: name, created_at: now });
     await postSlack(`${body.value === "ok" ? "✅" : body.value === "chg" ? "✏️" : "⛔"} ${brandName}: ${text} (“${post.title}”)${note ? `\n> ${note.slice(0, 300)}` : ""}`);
     return NextResponse.json({ ok: true });
@@ -69,7 +75,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
   if (body.action === "comment") {
     const text = clean(body.text);
     if (!text) return NextResponse.json({ error: "Mensagem vazia." }, { status: 400 });
-    await sb.from("comments").insert({ id: crypto.randomUUID(), post_id: post.id, author: name, role: link.role, text, created_at: now });
+    const { error } = await sb.from("comments").insert({ id: crypto.randomUUID(), post_id: post.id, author: name, role: link.role, text, created_at: now });
+    if (error) return failed(error);
     await sb.from("log").insert({ id: crypto.randomUUID(), brand_id: post.brand_id, post_id: post.id, text: `Comentou “${post.title}” (${link.role})`, by: name, created_at: now });
     await postSlack(`💬 ${brandName} · ${name} (${link.role}) comentou “${post.title}”: ${text.slice(0, 200)}`);
     return NextResponse.json({ ok: true });
@@ -89,7 +96,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     const n = ((last?.[0]?.n as number) ?? 0) + 1;
     const url = `${SUPABASE_URL}/storage/v1/object/public/media/${body.path}`;
     const kind = ["image", "video", "file"].includes(body.kind) ? body.kind : "file";
-    await sb.from("versions").insert({ id: crypto.randomUUID(), post_id: post.id, url, kind, name: clean(body.filename, 120), n, note: clean(body.note, 500), final: false, platform: clean(body.platform ?? "", 30), by: name, created_at: now });
+    const { error } = await sb.from("versions").insert({ id: crypto.randomUUID(), post_id: post.id, url, kind, name: clean(body.filename, 120), n, note: clean(body.note, 500), final: false, platform: clean(body.platform ?? "", 30), by: name, created_at: now });
+    if (error) return failed(error);
     await sb.from("comments").insert({ id: crypto.randomUUID(), post_id: post.id, author: "Sistema", role: "sistema", text: `V${n} carregada por ${name}.`, created_at: now });
     await sb.from("log").insert({ id: crypto.randomUUID(), brand_id: post.brand_id, post_id: post.id, text: `Carregou a V${n} de “${post.title}” (criativo)`, by: name, created_at: now });
     await postSlack(`🎨 ${brandName}: ${name} carregou a V${n} de “${post.title}”.`);

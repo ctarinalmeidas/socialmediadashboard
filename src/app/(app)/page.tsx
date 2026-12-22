@@ -1,6 +1,7 @@
 "use client";
 import { RadarBrief } from "@/components/trends-radar";
 import { useRouter } from "next/navigation";
+import { NotesBrief } from "@/components/notes";
 import { useStore } from "@/lib/store";
 import { longDate, today, uid } from "@/lib/format";
 import { emptyPost } from "@/lib/seed";
@@ -51,6 +52,7 @@ export default function Overview() {
       </div>
 
       <Situation posts={visiblePosts} />
+      {brand && <NotesBrief brand={brand} />}
       <WeekStrip posts={visiblePosts} onCreate={createOn} />
 
       {brand && (

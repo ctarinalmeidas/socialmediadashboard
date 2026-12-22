@@ -25,7 +25,9 @@ export function shareApi(token: string): ShareApi {
     return {
       async load() {
         const r = await fetch(`/api/share/${token}`, { cache: "no-store" });
-        return r.ok ? r.json() : null;
+        if (r.status === 404) return null;
+        if (!r.ok) throw new Error("Sem resposta do servidor.");
+        return r.json();
       },
       decide: (post_id, value, text, name) => post({ action: "decide", post_id, part: "all", value, text, name }),
       comment: (post_id, text, name) => post({ action: "comment", post_id, text, name }),

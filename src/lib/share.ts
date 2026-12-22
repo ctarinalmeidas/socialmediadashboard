@@ -50,12 +50,19 @@ export function clientVersions(posts: Post[], versions: Version[]): Version[] {
   return out;
 }
 
+/** Da marca, os links partilhados só levam o que se vê: nunca a estratégia, as notas nem as análises. */
+function publicBrand(b: Brand | null): Brand | null {
+  if (!b) return null;
+  const { id, name, color, handle, logo_url, sector } = b;
+  return { id, name, color, handle, logo_url, sector } as Brand;
+}
+
 export function buildPayload(link: ShareLink, brand: Brand | null, posts: Post[], versions: Version[], comments: Comment[]): SharePayload {
   const scoped = scopePosts(link, posts);
   const ids = new Set(scoped.map((p) => p.id));
   if (link.role === "cliente") {
     return {
-      link, brand,
+      link, brand: publicBrand(brand),
       posts: scoped.map(clientSafePost),
       versions: clientVersions(scoped, versions),
       // a conversa com o cliente; mensagens internas da equipa com criativos não aparecem
@@ -63,7 +70,7 @@ export function buildPayload(link: ShareLink, brand: Brand | null, posts: Post[]
     };
   }
   return {
-    link, brand, posts: scoped,
+    link, brand: publicBrand(brand), posts: scoped,
     versions: versions.filter((v) => ids.has(v.post_id)),
     comments: comments.filter((c) => ids.has(c.post_id) && c.role !== "cliente" && !c.internal),
   };

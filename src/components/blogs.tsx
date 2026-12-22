@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, ExternalLink, Plus } from "lucide-react";
+import { ChevronLeft, ExternalLink, Plus, RefreshCw } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useBlogs } from "@/lib/use-blogs";
 import { isLive } from "@/lib/api-client";
@@ -75,7 +75,7 @@ function Articles({ brand, data, busy, hasKw }: { brand: Brand; data?: BlogsData
       <div className="card empty">
         {!hasKw ? <><h3>Faltam as palavras-chave da marca</h3><p>Os blogs são encontrados a partir delas.</p><Link className="btn" href="/marca" style={{ marginTop: 12 }}>Abrir a Marca</Link></>
           : busy ? <><h3>A procurar blogs do setor</h3><p>Os primeiros artigos aparecem dentro de alguns minutos.</p></>
-          : <><h3>Ainda sem artigos</h3><p>{isLive ? "A próxima recolha automática é amanhã de manhã." : "Em modo demonstração não há recolha de blogs."}</p></>}
+          : <><h3>Ainda sem artigos</h3><p>{isLive ? "“Atualizar artigos” procura blogs do setor a partir das palavras-chave da marca." : "Em modo demonstração não há recolha de blogs."}</p></>}
       </div>
     );
   }
@@ -157,21 +157,28 @@ function Sources({ brand, data, onAdd }: { brand: Brand; data?: BlogsData; onAdd
 }
 
 export function BlogsPage({ brand }: { brand: Brand }) {
+  const { toast } = useStore();
   const { data, busy, err, hasKw, run } = useBlogs(brand);
+  const refresh = async () => {
+    if (!isLive) return toast("Em modo demonstração não há recolha de blogs.");
+    const n = await run("tudo");
+    if (n !== null) toast(n ? `${n} ${n === 1 ? "artigo novo" : "artigos novos"}.` : "Sem artigos novos desta vez.");
+  };
   const [tab, setTab] = useState<"artigos" | "fontes">("artigos");
   return (
     <>
       <div className="page-head">
         <div><h1>Blogs</h1></div>
         <span className="spacer" />
-        {busy && <span className="small muted bl-busy" role="status"><span className="tr-dot busy" aria-hidden /> A ler artigos</span>}
+        <span className="small muted bl-at" role="status">{busy ? "Pode demorar alguns minutos" : data ? `Atualizado a ${new Date(data.at).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" })}` : ""}</span>
+        {hasKw && <button type="button" className="btn primary" onClick={() => void refresh()} disabled={busy}><RefreshCw className={busy ? "spin" : ""} aria-hidden /> {busy ? "A atualizar" : "Atualizar artigos"}</button>}
         <div className="seg" role="group" aria-label="Vista">
           <button type="button" aria-pressed={tab === "artigos"} onClick={() => setTab("artigos")}>Artigos</button>
           <button type="button" aria-pressed={tab === "fontes"} onClick={() => setTab("fontes")}>Fontes</button>
         </div>
       </div>
       {err && <p className="small late-ink" role="alert">{err}</p>}
-      {tab === "artigos" ? <Articles brand={brand} data={data} busy={busy} hasKw={hasKw} /> : <Sources brand={brand} data={data} onAdd={() => { if (isLive && !busy) void run(true); }} />}
+      {tab === "artigos" ? <Articles brand={brand} data={data} busy={busy} hasKw={hasKw} /> : <Sources brand={brand} data={data} onAdd={() => { if (isLive && !busy) void run("fontes"); }} />}
     </>
   );
 }
