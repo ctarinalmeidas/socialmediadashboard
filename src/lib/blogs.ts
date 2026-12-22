@@ -234,7 +234,7 @@ async function adaptNext(b: Brand, d: BlogsData): Promise<number> {
   const reads = await Promise.all(next.map((a) => readArticle(a)));
   const ok = reads.filter((r): r is Read => !!r);
   // Um erro do modelo (limite do dia, por exemplo) sai daqui sem gastar tentativas: os artigos ficam para a próxima recolha.
-  const res = ok.length ? await structured<{ items: Item[] }>(prompt(b, ok), schema, { effort: "medium", maxTokens: 6000 }) : { items: [] };
+  const res = ok.length ? await structured<{ items: Item[] }>(prompt(b, ok), schema, { light: true, effort: "medium", maxTokens: 6000 }) : { items: [] };
   const done = new Map<string, BlogArticle | null>();
   for (const a of next) {
     const r = ok.find((x) => x.a.id === a.id);

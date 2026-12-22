@@ -24,7 +24,7 @@ async function handlePOST(req: Request, ctx: { params: Promise<{ name: string }>
     const sources: ReadLog[] = [];
     const site = tool.research ? await research(tool.research(body), tool.searches ?? 8, sources).catch(() => "") : "";
     if (site) body.site = site;
-    const out = await structured<Record<string, unknown>>(tool.prompt(body), tool.schema, { effort: tool.effort, system: tool.system, maxTokens: tool.maxTokens });
+    const out = await structured<Record<string, unknown>>(tool.prompt(body), tool.schema, { effort: tool.effort, system: tool.system, maxTokens: tool.maxTokens, light: tool.light });
     return NextResponse.json(site ? { ...out, _site: site, _sources: sources } : out);
   } catch (e) {
     const { error, status } = apiError(e);

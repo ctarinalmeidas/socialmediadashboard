@@ -92,7 +92,7 @@ export async function extractKeywords({ brand, captions, bio = "", products = ""
       "Nunca: o nome da marca, nomes de linhas ou produtos com marca própria, cidades ou regiões sozinhas, palavras de marketing. " +
       "tier: 'nucleo' (8 a 12: os produtos e a categoria, as mais específicas; cobre TODA a gama de produtos dos textos, no máximo 3 por produto, ex.: presunto, enchidos, fumeiro, charcutaria), 'nicho' (processo, origem, variações, ex.: cura lenta, fumado, porco bísaro), 'contexto' (ocasiões e usos, ex.: petiscos, tábua de queijos). " +
       "group: Produtos, Categoria, Processo e origem ou Ocasiões.",
-      { type: "object", additionalProperties: false, required: ["items"], properties: { items: { type: "array", items: { type: "object", additionalProperties: false, required: ["k", "tier", "group"], properties: { k: { type: "string" }, tier: { type: "string", enum: ["nucleo", "nicho", "contexto"] }, group: { type: "string" } } } } } },
+      { type: "object", additionalProperties: false, required: ["items"], properties: { items: { type: "array", items: { type: "object", additionalProperties: false, required: ["k", "tier", "group"], properties: { k: { type: "string" }, tier: { type: "string", enum: ["nucleo", "nicho", "contexto"] }, group: { type: "string" } } } } } }, { light: true },
     ).catch((e) => { errors.push(`Modelo: ${e instanceof Error ? e.message : "erro"}`); return { items: [] as Pick[] }; });
     picked = out.items;
   }
