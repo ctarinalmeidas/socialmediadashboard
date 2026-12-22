@@ -53,7 +53,7 @@ export default function PerformancePage() {
           <p>{brand ? brand.name : "Todas as marcas"} · {dayMonth(from)} a {dayMonth(to)}, comparado com os {range} dias anteriores.</p>
         </div>
         <span className="spacer" />
-        <Link className="btn" href={`/relatorios?dias=${range}`}><FileText /> Relatório em PDF</Link>
+        <Link className="btn" href={`/relatorios/periodo?dias=${range}`}><FileText /> Relatório em PDF</Link>
       </div>
       {brand && <Freshness brand={brand} />}
 
