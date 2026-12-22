@@ -3302,7 +3302,8 @@ a.bs-pt-t:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .bs-ev a { color: inherit; text-decoration: none; }
 .bs-ev a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .bs-ev small { display: block; font-size: 13px; color: var(--muted); }
-@media (max-width: 1180px) { .bs-cols { grid-template-columns: minmax(0, 1fr); } .bs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1180px) { .bs-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1000px) { .bs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) {
   .bs-sum { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .bs-pt:not(:first-child)::before { left: 0; width: 100%; top: -28px; }

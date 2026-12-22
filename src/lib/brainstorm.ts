@@ -1,46 +1,66 @@
 import "server-only";
 /**
- * Brainstorm no servidor: lê o que a equipa cola (link ou imagem) e gera as ideias em dois passos, com uma só correção.
- * 1. Muitas opções curtas a partir dos pontos e dos dados; 2. as melhores, desenvolvidas até ao fim; 3. as que falham a validação
- * voltam uma vez ao modelo com o motivo, e só ficam as que passam. Corre no Gemini gratuito, com cerca de 3 pedidos por atualização.
+ * Brainstorm no servidor: lê o que a equipa cola (link ou imagem) e gera as ideias por secção (as que combinam um, dois, três ou quatro pontos).
+ * 1. Opções curtas para cada secção; 2. as melhores de cada secção, desenvolvidas até ao fim, em pedidos paralelos; 3. se faltarem ideias,
+ * as que falharam a validação voltam uma vez ao modelo com o motivo. Só ficam as que passam; se ainda faltarem, o painel pede o resto.
+ * Corre no Gemini gratuito, com 3 a 6 pedidos por atualização.
  */
 import { brandContext } from "./brand-context";
 import { see, structured } from "./claude-run";
 import { instagramPost, secondsLeft } from "./apify";
 import { isSocial, readPage } from "./web-reach";
 import {
-  developPrompt, faultsOf, finish, ideasSchema, IDEAS_N, optionsPrompt, optionsSchema, repairPrompt, sameIdea, tidy,
+  developPrompt, faultsOf, finish, fitSections, ideasSchema, missing, optionsPrompt, optionsSchema, repairPrompt, sectionsOf, tidy,
   type BrainstormAsk, type BsIdea, type Option, type RawIdea,
 } from "./brainstorm-shared";
 import type { Brand } from "./types";
 
 const SYSTEM = "Escreves ideias de conteúdo simples, úteis e completas, apoiadas em dados. Nunca inventas factos sobre a marca. Quando a informação concreta não cabe na ideia, escolhes outra ideia.";
 
-export async function generateIdeas(ask: BrainstormAsk): Promise<{ ideas: BsIdea[]; dropped: number }> {
+const MAX_CALL = 24000;
+
+export async function generateIdeas(ask: BrainstormAsk): Promise<{ ideas: BsIdea[] }> {
   const context = brandContext(ask.brand);
   const at = new Date().toISOString();
+  const plan = sectionsOf(ask);
+  if (!plan.length) return { ideas: [] };
   const { options } = await structured<{ options: Option[] }>(optionsPrompt(ask, context), optionsSchema, { system: SYSTEM, effort: "medium", maxTokens: 16000 });
   if (!options?.length) throw new Error("Não foi possível gerar ideias com estes pontos. Tente outra combinação.");
-  const { ideas } = await structured<{ ideas: RawIdea[] }>(developPrompt(ask, options.slice(0, 16), context), ideasSchema, { system: SYSTEM, effort: "medium", maxTokens: 32000 });
-  const seen = (ideas ?? []).slice(0, IDEAS_N + 2).map((x, k) => tidy({ ...x, key: `I${k + 1}` }, ask));
+  const uses = (l: string[] | undefined) => ask.points.filter((p) => (l ?? []).some((x) => String(x).trim().toUpperCase() === p.key)).length;
+
+  // Uma secção por pedido, ao mesmo tempo: cada uma recebe só as suas opções, por isso não repetem o assunto entre si.
+  const runs = await Promise.allSettled(plan.map((s) => structured<{ ideas: RawIdea[] }>(developPrompt(ask, options.filter((o) => uses(o.insights) === s.size), context, s), ideasSchema, { system: SYSTEM, effort: "medium", maxTokens: MAX_CALL })));
+  const failed = runs.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+  if (failed.length === runs.length) throw failed[0].reason;
+  for (const f of failed) console.warn("[brainstorm] secção sem resposta:", f.reason instanceof Error ? f.reason.message : f.reason);
+
   const good: RawIdea[] = [], bad: { idea: RawIdea; faults: string[] }[] = [];
-  const take = (i: RawIdea) => { if (!good.some((g) => sameIdea(g.title, i.title))) good.push(i); };
-  for (const i of seen) { const f = faultsOf(i, ask); if (f.length) bad.push({ idea: i, faults: f }); else take(i); }
-  if (bad.length) {
+  let k = 0;
+  runs.forEach((r, j) => {
+    if (r.status !== "fulfilled") return;
+    for (const x of (r.value.ideas ?? []).slice(0, plan[j].want + 2)) {
+      const i = tidy({ ...x, key: `I${++k}` }, ask), f = faultsOf(i, ask, true, plan[j].size);
+      if (f.length) bad.push({ idea: i, faults: f }); else good.push(i);
+    }
+  });
+  const fit = () => fitSections(good, (i) => uses(i.insights), ask.need ?? missing([], ask.points.length));
+  const total = plan.reduce((t, s) => t + s.want, 0);
+  if (bad.length && fit().length < total) {
     console.log("[brainstorm] a corrigir:", bad.map((b) => `${b.idea.title}: ${b.faults.join("; ")}`));
     let fixed: RawIdea[] = [];
     if (secondsLeft() > 70) {
-      const r = await structured<{ ideas: RawIdea[] }>(repairPrompt(ask, bad, context), ideasSchema, { system: SYSTEM, effort: "low", maxTokens: 24000 }).catch((e) => { console.warn("[brainstorm] correção:", e instanceof Error ? e.message : e); return { ideas: [] as RawIdea[] }; });
+      const r = await structured<{ ideas: RawIdea[] }>(repairPrompt(ask, bad.slice(0, 8), context), ideasSchema, { system: SYSTEM, effort: "low", maxTokens: MAX_CALL }).catch((e) => { console.warn("[brainstorm] correção:", e instanceof Error ? e.message : e); return { ideas: [] as RawIdea[] }; });
       fixed = (r.ideas ?? []).map((x) => tidy(x, ask));
     }
     for (const b of bad) {
       const f = fixed.find((x) => x.key?.trim().toUpperCase() === b.idea.key);
       const ok = [f, b.idea].find((x): x is RawIdea => !!x && !faultsOf(x, ask, false).length);
-      if (ok) take(ok);
+      if (ok) good.push(ok);
     }
   }
-  if (!good.length) throw new Error("Nenhuma ideia ficou apoiada nos dados da marca. Tente outra combinação de pontos ou atualize as ideias.");
-  return { ideas: good.slice(0, IDEAS_N).map((i) => finish(i, ask, `bi_${crypto.randomUUID().slice(0, 12)}`, at)), dropped: seen.length - good.length };
+  const ideas = fit();
+  if (!ideas.length) throw new Error("Nenhuma ideia ficou apoiada nos dados da marca. Tente outra combinação de pontos ou atualize as ideias.");
+  return { ideas: ideas.map((i) => finish(i, ask, `bi_${crypto.randomUUID().slice(0, 12)}`, at)) };
 }
 
 /* ---------- O que a equipa cola ---------- */
