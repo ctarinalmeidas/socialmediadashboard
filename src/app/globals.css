@@ -3296,7 +3296,7 @@ body.dragging * { cursor: grabbing !important; }
 .bi-act { display: flex; align-items: center; gap: 4px; margin-top: auto; padding: 0 2px 2px; }
 .bi-act .btn { flex: 1; min-width: 0; }
 
-.bi-week { position: sticky; bottom: 12px; z-index: 4; display: flex; align-items: stretch; gap: 6px; padding: 8px; border-radius: 22px; background: rgba(255, 255, 255, .92); backdrop-filter: blur(26px) saturate(1.4); -webkit-backdrop-filter: blur(26px) saturate(1.4); box-shadow: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 12px 44px rgba(0, 0, 0, .15); }
+.bi-week { position: sticky; bottom: 12px; z-index: 4; display: flex; align-items: stretch; gap: 6px; padding: 8px; border-radius: 22px; background: rgba(255, 255, 255, .985); backdrop-filter: blur(26px) saturate(1.4); -webkit-backdrop-filter: blur(26px) saturate(1.4); box-shadow: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 12px 44px rgba(0, 0, 0, .15); }
 .bi-week > .bi-ic { align-self: center; }
 .bi-days { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; min-width: 0; }
 .bi-day { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 62px; padding: 7px 8px; border-radius: 13px; font-size: 12.5px; color: var(--muted); transition: background .15s; }
