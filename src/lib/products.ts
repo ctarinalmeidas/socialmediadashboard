@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { admin } from "./server";
 import { secondsLeft } from "./apify";
 import { aiReady, structured } from "./claude-run";
-import { articleKey, domainOf, flat, nums } from "./blogs-shared";
+import { pageKey, domainOf, flat, nums } from "./text-keys";
 import { isBlockPage, readPage, sitePages } from "./web-reach";
 import { COMPOSITION, PRODUCTS_ID, buildCatalog, pendingProducts, productPrefs, type Catalog, type Product, type ProductDetail, type ProductsData, type ProductsUpdate } from "./products-shared";
 import type { Brand } from "./types";
@@ -31,7 +31,7 @@ export const literal = (html: string) => decode(html.replace(/<!--[\s\S]*?-->|<(
   .replace(/<li\b[^>]*>/gi, "\n• ").replace(/<br\b[^>]*>|<\/?(?:p|div|tr|h\d|section|article|table|tbody|ul|ol|dl|dt|dd|blockquote)\b[^>]*>|<\/li>/gi, "\n").replace(/<\/t[dh]>/gi, " ").replace(/<[^>]+>/g, ""))
   .replace(/[ \t\u00a0]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{2,}/g, "\n").trim();
 const sha = (s: string) => createHash("sha1").update(s).digest("hex").slice(0, 14);
-const idOf = (url: string, name = "") => sha(`${articleKey(url)}${name ? `#${flat(name)}` : ""}`);
+const idOf = (url: string, name = "") => sha(`${pageKey(url)}${name ? `#${flat(name)}` : ""}`);
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 async function get(url: string, ms = 12000): Promise<{ text: string; url: string; pages: number; type: string } | null> {
@@ -433,7 +433,7 @@ async function collect(b: Brand, prev: ProductsData | null): Promise<ProductsDat
   const pages = local.length ? local : map;
   if (!shop) {
     const urls = [...pages.filter((x) => (x.product || PRODUCT_PATH.test(new URL(x.url).pathname)) && new URL(x.url).pathname.split("/").filter(Boolean).length > 1).map((x) => x.url), ...links.filter((u) => PRODUCT_PATH.test(new URL(u).pathname) && !NOT_PAGE.test(u))];
-    const uniq = [...new Map(urls.map((u) => [articleKey(u), u])).values()];
+    const uniq = [...new Map(urls.map((u) => [pageKey(u), u])).values()];
     if (uniq.length >= 3) {
       // O nome provisório vem do endereço; a leitura da página põe o verdadeiro.
       listed = uniq.slice(0, MAX_ITEMS).map((url) => base({ url, from: "mapa", name: cap(decodeURIComponent(url.replace(/\/+$/, "").split("/").pop() ?? "").replace(/\.\w+$/, "").replace(/[-_]+/g, " ")) }));
@@ -461,7 +461,7 @@ async function collect(b: Brand, prev: ProductsData | null): Promise<ProductsDat
 /** Produtos acrescentados pela equipa: entram pelo link, mesmo que o catálogo não os tenha. */
 function withOwn(d: ProductsData, own: string[]) {
   for (const url of own) {
-    const o = d.items.find((p) => articleKey(p.url) === articleKey(url) && p.from !== "pagina");
+    const o = d.items.find((p) => pageKey(p.url) === pageKey(url) && p.from !== "pagina");
     if (o) { o.own = true; continue; }
     const x = base({ url, from: "link", own: true, name: cap(decodeURIComponent(url.replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop() ?? "").replace(/[-_]+/g, " ")) });
     d.items.push({ ...x, sig: signature(x) });

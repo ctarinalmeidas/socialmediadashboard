@@ -10,7 +10,7 @@ import { useStore } from "@/lib/store";
 import { isLive } from "@/lib/api-client";
 import { stratOf } from "@/lib/strategy";
 import { useProducts } from "@/lib/use-products";
-import { articleKey, domainOf, flat } from "@/lib/blogs-shared";
+import { pageKey, domainOf, flat } from "@/lib/text-keys";
 import { fmt } from "@/lib/metrics";
 import { dayMonth, safeUrl, today } from "@/lib/format";
 import { buildCatalog, currentPrice, mentions, money, onSale, pendingProducts, productPrefs, shownProducts, type Product, type ProductPrefs } from "@/lib/products-shared";
@@ -45,7 +45,7 @@ export function BrandProducts({ brand }: { brand: Brand }) {
     upsert("brands", { ...brand, strat: { ...stratOf(brand), products: next, ...(data ? { catalog: buildCatalog(data, next) } : {}) } });
 
   const remove = (p: Product) => {
-    void savePrefs({ off: [...new Set([...(prefs.off ?? []), p.id])], own: (prefs.own ?? []).filter((u) => articleKey(u) !== articleKey(p.url)) });
+    void savePrefs({ off: [...new Set([...(prefs.off ?? []), p.id])], own: (prefs.own ?? []).filter((u) => pageKey(u) !== pageKey(p.url)) });
     if (sel === p.id) setSel("");
     setUndo(p.id);
   };
@@ -65,8 +65,8 @@ export function BrandProducts({ brand }: { brand: Brand }) {
     const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
     if (!domainOf(url)) { toast("O link não é válido."); return; }
     if (!isLive) { toast("Os produtos são recolhidos na versão ligada."); return; }
-    const known = data?.items.find((p) => articleKey(p.url) === articleKey(url) && p.from !== "pagina");
-    await savePrefs({ off: (prefs.off ?? []).filter((id) => id !== known?.id), own: [...(prefs.own ?? []).filter((u) => articleKey(u) !== articleKey(url)), url] });
+    const known = data?.items.find((p) => pageKey(p.url) === pageKey(url) && p.from !== "pagina");
+    await savePrefs({ off: (prefs.off ?? []).filter((id) => id !== known?.id), own: [...(prefs.own ?? []).filter((u) => pageKey(u) !== pageKey(url)), url] });
     setLink(""); setAdding(false);
     if (known) setSel(known.id);
     if ((await run("links")) !== null) toast("Página lida.");

@@ -2911,53 +2911,6 @@ a.tr-stat:hover { box-shadow: var(--shadow-1); }
 }
 @media (max-width: 520px) { .ib-det { padding-left: 10px; } .ib-pil { width: 100%; } .ib-head .seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .ib-head .seg button { white-space: nowrap; justify-content: center; } }
 
-/* ---------------- Blogs do setor ---------------- */
-.bl-at { align-self: center; }
-.bl-types { display: flex; flex-wrap: wrap; gap: 6px; scroll-margin-top: 16px; }
-.bl-types button { height: 32px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line-2); background: #fff; font-size: 13px; cursor: pointer; transition: background .15s, color .15s; }
-.bl-types button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
-.bl-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 22px; align-items: start; }
-.bl-list { display: flex; flex-direction: column; gap: 2px; }
-.bl-i { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 12px 14px; border: 0; border-radius: 14px; background: transparent; cursor: pointer; transition: background .15s; }
-.bl-i:hover { background: rgba(255,255,255,.6); }
-.bl-i[aria-pressed="true"] { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-.bl-i b { font-size: 15px; font-weight: 600; line-height: 1.32; letter-spacing: -0.012em; }
-.bl-soon, .bl-saved { font-size: 12.5px; font-weight: 550; color: var(--peach-ink); }
-.bl-saved { color: var(--sage-ink); }
-.bl-more { align-self: flex-start; margin: 10px 14px; }
-.bl-det { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 18px; padding: 24px; border-radius: 22px; background: #fff; border: 1px solid var(--line); box-shadow: var(--shadow-1); animation: bl-in .2s ease; font-size: 14.5px; }
-@keyframes bl-in { from { opacity: .3; } }
-.bl-back { display: none; align-self: flex-start; margin: -8px 0 -6px -10px; }
-.bl-det-h { display: flex; align-items: flex-start; gap: 12px; }
-.bl-det-h > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-.bl-det h2 { font-size: 23px; line-height: 1.2; text-wrap: balance; }
-.bl-det h3 { font-size: 14px; margin-bottom: 4px; }
-.bl-det ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
-.bl-hook { padding: 14px 16px; border-radius: 14px; background: #fdeee4; font-size: 17px; line-height: 1.4; }
-.bl-src { display: flex; flex-direction: column; gap: 3px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13.5px; }
-.bl-src a { text-decoration: underline; text-decoration-color: rgba(0,0,0,.25); text-underline-offset: 3px; }
-.bl-src a svg { width: 12px; height: 12px; vertical-align: -1px; }
-.bl-sources ul { list-style: none; margin: 0; padding: 0; }
-.bl-sources li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) 90px 96px; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.bl-sources li > div { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
-.bl-follow { height: 32px; justify-content: center; }
-.bl-follow.on { background: var(--sage); border-color: transparent; color: var(--sage-ink); }
-.bl-add { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 18px; }
-.bl-add label { font-weight: 550; }
-.bl-add .input { width: 280px; max-width: 100%; }
-@media (max-width: 900px) {
-  .bl-grid { grid-template-columns: minmax(0, 1fr); }
-  .bl-grid:not(.open) .bl-det, .bl-grid.open .bl-list { display: none; }
-  .bl-det { position: static; padding: 18px; }
-  .bl-back { display: inline-flex; height: 36px; }
-  .bl-types button { height: 40px; }
-  .bl-sources li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
-  .bl-sources li > :nth-child(2) { grid-column: 1; grid-row: 2; }
-  .bl-sources li > :nth-child(3) { grid-column: 1; grid-row: 3; }
-  .bl-sources li > :nth-child(4) { grid-column: 2; grid-row: 1 / span 3; height: 40px; }
-}
-@media (prefers-reduced-motion: reduce) { .bl-det { animation: none; } }
-
 /* ---------------- Produtos e serviços (Marca) ---------------- */
 .pd { padding: 0; overflow: hidden; }
 .pd-h { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 20px 22px 0; }

@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/producao", destination: "/criacao", permanent: true },
       { source: "/desempenho", destination: "/analitica", permanent: true },
+      { source: "/blogs", destination: "/calendario", permanent: false },
     ];
   },
 };

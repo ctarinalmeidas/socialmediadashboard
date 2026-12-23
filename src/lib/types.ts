@@ -226,8 +226,6 @@ export interface StrategyState {
   siteKnowledge?: SiteKnowledge;
   /** Palavras-chave específicas do nicho, da auditoria inicial (`keywords-shared.ts`). */
   keywords?: import("./keywords-shared").BrandKeywords;
-  /** Blogs do setor: os que a equipa não quer seguir e os que acrescentou (`blogs-shared.ts`). */
-  blogs?: import("./blogs-shared").BlogPrefs;
   /** Produtos e serviços: os retirados e os acrescentados pela equipa (`products-shared.ts`). */
   products?: import("./products-shared").ProductPrefs;
   /** Resumo dos produtos e serviços lidos no site; entra no contexto do modelo. A ficha completa está em `insights` `products-<marca>`. */
@@ -315,7 +313,7 @@ export interface Insight {
   id: string;
   brand_id: string;
   /** panorama = leitura das contas públicas; afinar = sugestões a partir dos resultados (dados noutro formato). */
-  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh" | "tool" | "trends" | "radar" | "rivals" | "tags" | "rivalpool" | "followers" | "rivalideas" | "blogs" | "note" | "report" | "products" | "brainstorm";
+  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh" | "tool" | "trends" | "radar" | "rivals" | "tags" | "rivalpool" | "followers" | "rivalideas" | "note" | "report" | "products" | "brainstorm";
   data: PanoramaData;
   sources: string[];
   created_at: string;
@@ -413,10 +411,10 @@ export interface Stat {
   created_at: string;
 }
 
-export type IdeaSource = "Equipa" | "Cliente" | "Tendência" | "Comentários" | "Concorrência" | "Claude" | "Publicações recomendadas" | "Estratégia" | "Analítica" | "Blogs" | "Reuniões" | "Brainstorm";
+export type IdeaSource = "Equipa" | "Cliente" | "Tendência" | "Comentários" | "Concorrência" | "Claude" | "Publicações recomendadas" | "Estratégia" | "Analítica" | "Reuniões" | "Brainstorm";
 
 /** Página onde a ideia foi guardada ("Equipa" e "Cliente": escrita à mão no banco). */
-export type IdeaPage = "Visão geral" | "Estratégia" | "Analítica" | "Concorrentes" | "Tendências" | "Blogs" | "Reuniões" | "Brainstorm" | "Equipa" | "Cliente";
+export type IdeaPage = "Visão geral" | "Estratégia" | "Analítica" | "Concorrentes" | "Tendências" | "Reuniões" | "Brainstorm" | "Equipa" | "Cliente";
 export interface IdeaOrigin { page: IdeaPage; section: string; href: string; why: string; url: string; at: string }
 
 export interface Idea {

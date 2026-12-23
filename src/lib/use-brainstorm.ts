@@ -21,7 +21,7 @@ export function useBrainstorm(brand: Brand) {
 }
 
 const SOURCE: Record<IdeaPage, PointSource> = {
-  "Visão geral": "Analítica", "Analítica": "Analítica", "Concorrentes": "Concorrentes", "Tendências": "Tendências", "Estratégia": "Necessidade da marca", "Blogs": "Texto ou link",
+  "Visão geral": "Analítica", "Analítica": "Analítica", "Concorrentes": "Concorrentes", "Tendências": "Tendências", "Estratégia": "Necessidade da marca",
   "Reuniões": "Necessidade da marca", "Brainstorm": "Banco de ideias", "Equipa": "Necessidade da marca", "Cliente": "Necessidade da marca",
 };
 const sourceFor = (d: IdeaDraft): PointSource => (/concorr/i.test(d.section) ? "Concorrentes" : SOURCE[d.page]);
