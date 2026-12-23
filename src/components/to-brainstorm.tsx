@@ -6,20 +6,20 @@ import type { IdeaDraft } from "@/lib/idea-bank";
 import type { Brand } from "@/lib/types";
 import { SaveIdea } from "./save-idea";
 
-/** Levar um dado de qualquer página para o Brainstorm. Ao lado do botão de guardar, com o mesmo aspeto; carregar outra vez retira. */
+/** Levar um dado de qualquer página para a mesa do Brainstorm de Ideias. Ao lado do botão de guardar, com o mesmo aspeto; carregar outra vez retira. */
 export function ToBrainstorm({ brand, draft, img }: { brand: Brand; draft: IdeaDraft; img?: string }) {
   const { toast } = useStore();
   const { has, toggle } = useAddPoint(brand);
   const p = draftPoint(draft, img);
   const on = has(p.id);
   return (
-    <button type="button" className={`idea-save${on ? " on" : ""}`} aria-pressed={on} aria-label={`Adicionar ao brainstorm: ${draft.title}`} title={on ? "No brainstorm. Retirar" : "Adicionar ao brainstorm"}
+    <button type="button" className={`idea-save${on ? " on" : ""}`} aria-pressed={on} aria-label={`Levar para o Brainstorm de Ideias: ${draft.title}`} title={on ? "No Brainstorm de Ideias. Retirar" : "Levar para o Brainstorm de Ideias"}
       onClick={(e) => {
         e.preventDefault(); e.stopPropagation();
-        const r = toggle(p), go = { label: "Abrir brainstorm", href: "/brainstorm" };
-        if (r === "junto") toast("Adicionado ao brainstorm.", go);
-        else if (r === "cheio") toast("O brainstorm já tem 4 insights escolhidos. Este ficou nas sugestões.", go);
-        else toast("Retirado do brainstorm.");
+        const r = toggle(p), go = { label: "Abrir o Brainstorm de Ideias", href: "/brainstorm" };
+        if (r === "junto") toast("Na mesa do Brainstorm de Ideias.", go);
+        else if (r === "cheio") toast("A mesa já tem 4 dados. Este ficou na lista.", go);
+        else toast("Retirado do Brainstorm de Ideias.");
       }}>
       <Lightbulb aria-hidden fill={on ? "currentColor" : "none"} />
     </button>

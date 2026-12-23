@@ -105,7 +105,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     [
       { href: "/", icon: Home, text: "Visão geral", also: ["/registo"] },
       { href: "/estrategia", icon: Compass, text: "Estratégia" },
-      { href: "/brainstorm", icon: Lightbulb, text: "Brainstorm" },
+      { href: "/brainstorm", icon: Lightbulb, text: "Brainstorm de Ideias" },
       { href: "/calendario", icon: CalendarDays, text: "Calendário", also: ["/publicacao"], count: waiting },
       { href: "/notas", icon: StickyNote, text: "Notas", count: openNotes },
       { href: "/criacao", icon: Columns3, text: "Criação", count: inProd },

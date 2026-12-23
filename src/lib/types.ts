@@ -189,6 +189,10 @@ export interface Reach {
   proof: string;
 }
 export interface SiteKnowledge { at: string; sources: string[]; facts: { area: string; text: string; url: string }[] }
+/** Um cartão dos quadros "Tipo de conteúdo" e "Linha gráfica". `key` liga-o ao dado (dimensão e valor); os escritos pela equipa começam por "own:". */
+export interface BoardItem { key: string; name: string; lane: "mais" | "manter" | "menos" | "usar" | "testar" | "evitar" }
+export interface StrategySnapshot { pillars: { name: string; share: number | null }[]; tone: number[] | null; mix: BoardItem[]; visual: BoardItem[] }
+export interface StrategyVersion { id: string; at: string; label: string; changes: string[]; data: StrategySnapshot }
 export interface StrategyState {
   audit?: Audit;
   /** Datas em que a estratégia mudou, para comparar o antes e o depois na Analítica. */
@@ -232,6 +236,11 @@ export interface StrategyState {
   products?: import("./products-shared").ProductPrefs;
   /** Resumo dos produtos e serviços lidos no site; entra no contexto do modelo. A ficha completa está em `insights` `products-<marca>`. */
   catalog?: import("./products-shared").Catalog;
+  /** Construtor da Estratégia: o que se faz mais, se mantém ou se reduz (tipo de conteúdo) e a linha gráfica (`builder.ts`). */
+  mix?: BoardItem[];
+  visual?: BoardItem[];
+  /** Versões guardadas da estratégia, da mais recente para a mais antiga. */
+  versions?: StrategyVersion[];
   /** Propostas da leitura da manhã (Visão geral): aplicada ao plano ou continuar como está. Chave = título. */
   proposals?: Record<string, "aplicada" | "continuar">;
 }
