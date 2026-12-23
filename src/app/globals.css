@@ -3211,6 +3211,8 @@ div.mr-cal { margin-bottom: -12px; font-size: 12px; color: var(--muted); text-al
 body.dragging { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 body.dragging * { cursor: grabbing !important; }
 .drag-ghost { position: fixed; left: 0; top: 0; z-index: 90; max-width: 260px; padding: 12px 16px; border-radius: 14px; background: rgba(255, 255, 255, .92); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 14px 44px rgba(0, 0, 0, .22); font-weight: 600; line-height: 1.3; pointer-events: none; will-change: transform; }
+/* A janela corta o conteúdo com `hidden`, o que impede elementos fixos ao deslizar. Só nestas páginas passa a `clip`. */
+.window:has(.bi, .es) { overflow: clip; }
 .bi { --soft: #f5f5f7; --soft-2: #ececef; display: flex; flex-direction: column; gap: 22px; }
 .bi-head { align-items: baseline; }
 .bi-ic { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
@@ -3220,8 +3222,8 @@ body.dragging * { cursor: grabbing !important; }
 .bi-ic svg { width: 17px; height: 17px; }
 .bi-cols { display: grid; grid-template-columns: 316px minmax(0, 1fr); gap: 24px; align-items: start; }
 
-.bi-lib { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 100px); padding: 14px; border-radius: 22px; background: #fff; box-shadow: var(--shadow-1); }
-.bi-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border-radius: 11px; background: var(--soft-2); color: var(--muted); }
+.bi-lib { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 196px); padding: 14px; border-radius: 22px; background: #fff; box-shadow: var(--shadow-1); }
+.bi-search { display: flex; align-items: center; gap: 8px; flex: none; height: 36px; padding: 0 10px; border-radius: 11px; background: var(--soft-2); color: var(--muted); }
 .bi-search svg { flex: none; width: 15px; height: 15px; }
 .bi-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font: inherit; color: var(--ink); }
 .bi-search:focus-within { box-shadow: 0 0 0 3px rgba(10, 132, 255, .2); }
@@ -3289,7 +3291,7 @@ body.dragging * { cursor: grabbing !important; }
 .bi-card { display: flex; flex-direction: column; padding: 8px; border-radius: 22px; background: #fff; box-shadow: var(--shadow-1); cursor: grab; touch-action: pan-y; transition: box-shadow .2s, transform .2s var(--ease); }
 .bi-card:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(0, 0, 0, .1); }
 .bi-copy { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; aspect-ratio: 1; padding: 16px; border-radius: 15px; background: var(--soft); overflow: hidden; }
-.bi-copy b { font-size: 21px; font-weight: 600; line-height: 1.16; letter-spacing: -.028em; overflow-wrap: break-word; hyphens: auto; }
+.bi-copy b { font-size: 21px; font-weight: 600; line-height: 1.16; letter-spacing: -.028em; overflow-wrap: break-word; hyphens: manual; }
 .bi-copy b.long { font-size: 18px; }
 .bi-copy span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 13.5px; line-height: 1.38; color: var(--ink-2); }
 .bi-meta { padding: 10px 8px 8px; font-size: 13px; line-height: 1.35; color: var(--muted); }
@@ -3297,7 +3299,7 @@ body.dragging * { cursor: grabbing !important; }
 .bi-act { display: flex; align-items: center; gap: 4px; margin-top: auto; padding: 0 2px 2px; }
 .bi-act .btn { flex: 1; min-width: 0; }
 
-.bi-week { position: sticky; bottom: 12px; z-index: 4; display: flex; align-items: stretch; gap: 6px; padding: 8px; border-radius: 22px; background: rgba(255, 255, 255, .82); backdrop-filter: blur(26px) saturate(1.4); -webkit-backdrop-filter: blur(26px) saturate(1.4); box-shadow: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 12px 44px rgba(0, 0, 0, .15); }
+.bi-week { position: sticky; bottom: 12px; z-index: 4; display: flex; align-items: stretch; gap: 6px; padding: 8px; border-radius: 22px; background: rgba(255, 255, 255, .92); backdrop-filter: blur(26px) saturate(1.4); -webkit-backdrop-filter: blur(26px) saturate(1.4); box-shadow: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 12px 44px rgba(0, 0, 0, .15); }
 .bi-week > .bi-ic { align-self: center; }
 .bi-days { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; min-width: 0; }
 .bi-day { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 62px; padding: 7px 8px; border-radius: 13px; font-size: 12.5px; color: var(--muted); transition: background .15s; }
