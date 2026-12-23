@@ -228,7 +228,7 @@ function Outliers({ brand, save }: StepProps) {
   const ideaOf = (s: (typeof list)[number], w?: WhyItWorked): IdeaDraft => {
     const c = acc.get(s.post.competitor_id);
     return {
-      title: w?.replicate ? clip(w.replicate, 90) : `Versão própria: ${clip(s.post.caption, 70) || c?.name || "publicação"}`, page: "Estratégia", section: "Publicações muito acima do normal", href: "/estrategia?passo=auditoria",
+      title: w?.replicate ? clip(w.replicate, 90) : `Versão própria: ${clip(s.post.caption, 70) || c?.name || "publicação"}`, page: "Estratégia", section: "Publicações muito acima do normal", href: "/estrategia?passo=pilares",
       why: `${c?.name ?? "Publicação"}: ${x1(s.ratio)} a mediana da conta. ${w ? `Padrão: ${w.pattern}. Gancho original: "${w.hook}"` : clip(s.post.caption, 300)}`,
       url: s.post.url, format: /video|reel|clip/i.test(s.post.media_type) ? "Reel" : s.post.media_type === "Sidecar" ? "Carrossel" : "Post",
     };

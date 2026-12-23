@@ -23,7 +23,7 @@ import { IDEA_METHOD, noDashes, writingFaults } from "./idea-method";
 import { creativeKind, patchSlide } from "./posts";
 import { emptyPost } from "./seed";
 import { rivalScored, type Point, type PointSource } from "./conclusions";
-import { GENERIC } from "./post-recs";
+import { GENERIC, FACT_CODE } from "./post-recs";
 
 export { pointId, pointsFor, type Point, type PointSource } from "./conclusions";
 
@@ -249,7 +249,7 @@ export function sameIdea(a: string, b: string): boolean {
 /** Endireita o que é só forma (travessões, hashtags dentro da legenda, emojis que a marca não usa, nomes dos campos). */
 export function tidy(raw: RawIdea, a: BrainstormAsk): RawIdea {
   const noEmoji = !!a.profile && a.profile.emoji < 0.05;
-  const t = (s: unknown) => { const x = noDashes(typeof s === "string" ? s : "").replace(/\*\*/g, "").replace(CODE, ""); return (noEmoji ? x.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "") : x).replace(/[ \t]{2,}/g, " ").trim(); };
+  const t = (s: unknown) => { const x = noDashes(typeof s === "string" ? s : "").replace(/\*\*/g, "").replace(FACT_CODE, ""); return (noEmoji ? x.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "") : x).replace(/[ \t]{2,}/g, " ").trim(); };
   const nets = (a.brand.channels ?? []).filter((c) => c.role !== "fora").map((c) => c.platform);
   const platform = PLATFORMS.find((x) => norm(x) === norm(raw.platform || "")) ?? nets[0] ?? "Instagram";
   return {
@@ -263,7 +263,6 @@ export function tidy(raw: RawIdea, a: BrainstormAsk): RawIdea {
 
 const ids = (l: string[] | undefined) => [...new Set((l ?? []).map((x) => String(x).trim().toUpperCase()))];
 const DATA_SOURCES: PointSource[] = ["Analítica", "Concorrentes", "Tendências", "Público"];
-const CODE = /\s*[[(]\s*[FPM]\d+(\s*[,;e]\s*[FPM]\d+)*\s*[\])]/g;
 
 /** A ideia fala de alguma coisa que a marca vende ou é: um produto ou serviço, uma palavra-chave ou um pilar. Sem nada disto recolhido, não se exige. */
 export function aboutBrand(text: string, b: Brand): boolean {

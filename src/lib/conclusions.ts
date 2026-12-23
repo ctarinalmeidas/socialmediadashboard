@@ -55,6 +55,8 @@ export interface Point {
   href?: string;
   /** Ideia do banco. */
   idea?: string;
+  /** Oportunidade de conteúdo: a chave com que se descarta (`strat.opps`). */
+  opp?: string;
   /** Acrescentado pela equipa (não calculado a partir dos dados). */
   own?: boolean;
 }
@@ -342,7 +344,7 @@ function audiencePoints(brand: Brand, db: PlanDb, radar: RadarData | undefined):
   const add = (kind: string, w: number, p: Omit<Point, "id" | "source">, id = pointId("Público", p.title)) => out.push({ lean: "explorar", ...p, kind, w, id, source: "Público" });
   for (const s of brand.signals ?? []) if (s.text && !isSensitive(s.text)) add("comentario", s.count + (s.kind === "duvida" || s.kind === "pedido" ? 2 : 0), { lean: s.kind === "queixa" || s.kind === "objecao" ? "rever" : s.kind === "elogio" ? "reforcar" : "explorar", figure: s.count > 1 ? `${s.count}×` : undefined, title: `${SIGNAL_KIND[s.kind] ?? "Comentário"} do público: ${quoted(clip(s.text, 80))}`, note: `${s.source || "Comentários"}${s.count > 1 ? ` · ${s.count} vezes` : ""}`, detail: `${SIGNAL_KIND[s.kind] ?? "Comentário"} real do público (${s.source || "comentários"}${s.count > 1 ? `, ${s.count} vezes` : ""}): ${quoted(clip(s.text, 300))}.`, href: "/estrategia?passo=publico" }, `pub-${s.id}`);
   const pot = { alto: 3, medio: 2, baixo: 1 } as const;
-  for (const o of openOpportunities(brand, db)) add("oportunidade", 3 + pot[o.potential], { title: clip(o.idea || o.title, 96), note: `${o.source} · ${clip(o.evidence, 70)}`, detail: `Oportunidade de conteúdo (${o.source}): ${o.title}. ${clip(o.evidence, 300)}${o.idea ? ` Proposta: ${o.idea}` : ""}`, url: o.url || undefined, href: "/tendencias" }, `pub-op-${norm(o.key).replace(/\s+/g, "-").slice(-70)}`);
+  for (const o of openOpportunities(brand, db)) add("oportunidade", 3 + pot[o.potential], { opp: o.key, title: clip(o.idea || o.title, 96), note: `${o.source} · ${clip(o.evidence, 70)}`, detail: `Oportunidade de conteúdo (${o.source}): ${o.title}. ${clip(o.evidence, 300)}${o.idea ? ` Proposta: ${o.idea}` : ""}`, url: o.url || undefined, href: "/tendencias" }, `pub-op-${norm(o.key).replace(/\s+/g, "-").slice(-70)}`);
   const trends = dataOf<TrendsRow>(db, brand.id, "trends"), seen = new Set<string>();
   const ask = (kind: string, w: number, q: string, note: string, detail: string, url?: string) => { const k = norm(q); if (q.trim().length < 8 || isSensitive(q) || seen.has(k)) return; seen.add(k); add(kind, w, { title: asQuestion(clip(q, 96)), note, detail, url: url || undefined, href: "/tendencias" }); };
   (trends?.asked ?? []).forEach((a, i) => ask("perguntas", 6 - i * 0.2, a.question, "Outras perguntas do Google", `Pergunta mostrada pelo Google no país da marca: ${a.question}${a.answer ? ` Resposta atual: ${clip(a.answer, 200)}` : ""}`, a.url));

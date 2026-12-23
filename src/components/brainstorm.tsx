@@ -18,6 +18,7 @@ import {
   type BrainstormAsk, type BrainstormData, type BsIdea, type BsSlide, type Point, type PointSource, type RawIdea, type TagOrigin,
 } from "@/lib/brainstorm-shared";
 import { LEAN_LABEL, MIN_PER_SOURCE, POINT_SOURCES, shortReason, SOURCE_LABEL, type Lean } from "@/lib/conclusions";
+import { useOpportunities } from "@/lib/use-opportunities";
 import { useBrainstorm } from "@/lib/use-brainstorm";
 import { useDrag } from "@/lib/use-drag";
 import { norm } from "@/lib/keywords-shared";
@@ -312,6 +313,7 @@ type DragProps = ReturnType<ReturnType<typeof useDrag<Dragged>>["bind"]>;
 
 function Library({ brand, list, uses, isOn, onToggle, onIdeas, onDrop, drag, now }: { brand: Brand; list: Point[]; uses: Map<string, number>; isOn: (p: Point) => boolean; onToggle: (p: Point) => void; onIdeas: (p: Point) => void; onDrop: (p: Point) => void; drag: (p: Point) => DragProps; now: string }) {
   const { db } = useStore();
+  const opp = useOpportunities(brand), csv = useRef<HTMLInputElement>(null);
   const count = useMemo(() => new Map(POINT_SOURCES.map((s) => [s, list.filter((p) => p.source === s).length])), [list]);
   const tabs = POINT_SOURCES.filter((s) => s !== "Texto ou link" || count.get(s));
   const [picked, setPicked] = useState<PointSource | null>(null);
@@ -345,6 +347,7 @@ function Library({ brand, list, uses, isOn, onToggle, onIdeas, onDrop, drag, now
               <span className="bi-pt-f" data-nodrag>
                 {n > 0 ? <button type="button" onClick={() => onIdeas(p)}>{n === 1 ? "1 ideia" : `${n} ideias`}</button> : <span />}
                 {on && <span className="bi-on"><Check aria-hidden /> Na mesa</span>}
+                {p.opp && !on && <button type="button" onClick={() => opp.discard(p.opp!)}>Descartar</button>}
                 {p.own && !on && <button type="button" onClick={() => onDrop(p)}>Retirar da lista</button>}
                 {href && (href.startsWith("/") ? <Link href={href} aria-label={`Abrir a origem: ${p.title}`} title="Abrir a origem"><ArrowUpRight /></Link> : <a href={href} target="_blank" rel="noreferrer" aria-label={`Abrir a origem: ${p.title}`} title="Abrir a origem"><ArrowUpRight /></a>)}
               </span>
@@ -355,6 +358,14 @@ function Library({ brand, list, uses, isOn, onToggle, onIdeas, onDrop, drag, now
       {!find && !all && view.length > LIST && <button type="button" className="btn ghost bi-more" onClick={() => setAll(true)}>Ver mais {view.length - LIST}</button>}
       {find && !view.length && <p className="small muted">Sem conclusões com “{q}”.</p>}
       {why && <p className="small muted bi-why">{why}</p>}
+      {!find && src === "Público" && (
+        <div className="bi-opp">
+          <span className="small muted" role="status">{opp.busy ? "Pesquisa semanal em curso." : opp.at ? `Pesquisa de mercado de ${new Date(opp.at).toLocaleDateString("pt-PT")}` : ""}</span>
+          <button type="button" className="btn ghost sm" onClick={() => csv.current?.click()} title="Search Console, Desempenho, Exportar, Transferir CSV: Consultas.csv e Páginas.csv">{opp.gscAt ? "Atualizar Search Console (CSV)" : "Importar Search Console (CSV)"}</button>
+          {opp.discarded > 0 && <button type="button" className="btn ghost sm" onClick={opp.restore}>Repor {opp.discarded} {opp.discarded === 1 ? "descartada" : "descartadas"}</button>}
+          <input ref={csv} type="file" accept=".csv,text/csv" multiple hidden onChange={(e) => { void opp.importGsc(e.target.files); e.target.value = ""; }} />
+        </div>
+      )}
     </aside>
   );
 }

@@ -4,13 +4,13 @@ import { useStore } from "@/lib/store";
 import { strategySignals, stratOf } from "@/lib/strategy";
 import type { Brand } from "@/lib/types";
 import { goalStatus, useMeasured } from "../goals";
-import { AREAS } from "./auditoria";
+import { AREAS } from "./mudancas";
 import { AXES } from "./voz";
 import { RING } from "./pilares";
 import type { StepId } from "./shared";
 
 export type Seg = { label: string; value: number; color: string };
-const GOOD = "#8fc0a0", MID = "#e8a27c", BAD = "#d98e9b", NONE = "rgba(118,118,128,.22)";
+const GOOD = "#1d1d1f", MID = "#8e8e93", BAD = "#c7c7cc", NONE = "rgba(118,118,128,.22)";
 const scoreColor = (n: number) => (n >= 4 ? GOOD : n <= 2 ? BAD : MID);
 const pt = (n: number, d = 1) => n.toFixed(d).replace(".", ",");
 

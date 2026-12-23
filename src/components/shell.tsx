@@ -140,7 +140,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           onPick={(id) => { setBrandId(id); setPicked(true); if (path !== "/" && !brand) router.push("/"); }}
           onNew={() => setCreatingBrand(true)}
         />
-        {creatingBrand && <NewBrand onClose={() => setCreatingBrand(false)} onCreated={() => { setPicked(true); router.push("/estrategia?passo=auditoria&auto=1"); }} />}
+        {creatingBrand && <NewBrand onClose={() => setCreatingBrand(false)} onCreated={() => { setPicked(true); router.push("/marca?auto=1"); }} />}
         <div className="toasts" aria-live="polite">{toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}</div>
       </>
     );

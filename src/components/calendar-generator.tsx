@@ -25,7 +25,7 @@ type Saved = Out & { slots: Slot[]; facts: Fact[]; from: string; to: string };
 type Row = Item & { s: Slot; facts: Fact[]; grounded: boolean; date: string };
 
 const SOURCES: FactSource[] = ["Estratégia", "Auditoria", "Analítica", "Concorrentes", "Tendências", "Público", "Produtos", "Datas", "Ideias"];
-const SOURCE_HREF: Partial<Record<FactSource, string>> = { Estratégia: "/estrategia", Auditoria: "/estrategia?passo=auditoria", Analítica: "/analitica", Concorrentes: "/concorrentes", Tendências: "/tendencias", Público: "/estrategia?passo=publico", Produtos: "/marca?tab=produtos" };
+const SOURCE_HREF: Partial<Record<FactSource, string>> = { Estratégia: "/estrategia", Auditoria: "/marca#diagnostico", Analítica: "/analitica", Concorrentes: "/concorrentes", Tendências: "/tendencias", Público: "/estrategia?passo=publico", Produtos: "/marca?tab=produtos" };
 const SOURCE_TONE: Record<FactSource, string> = { Estratégia: "ink", Auditoria: "rose", Analítica: "sage", Concorrentes: "peach", Tendências: "sky", Público: "rose", Produtos: "peach", Datas: "ink", Ideias: "sage" };
 
 /**

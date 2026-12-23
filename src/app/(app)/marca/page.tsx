@@ -1,37 +1,26 @@
 "use client";
-import { Fragment, useEffect, useRef, useState } from "react";
-import { BrandKeywords, SiteKnowledgeCard } from "@/components/brand-keywords";
+import { useEffect, useRef, useState } from "react";
+import { BrandAudit } from "@/components/brand-audit";
+import { BrandDossier } from "@/components/brand-dossier";
 import { Plus, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
 import type { TableName } from "@/lib/types";
-import { AutoText } from "@/components/brief";
 import { BrandAvatar, ConfirmButton, Seg } from "@/components/ui";
 import { IntegrationsPanel } from "@/components/integrations";
-import { BrandLinksCard } from "@/components/brand-links";
-import { BrandResearch } from "@/components/brand-research";
-import { BrandAssets } from "@/components/brand-assets";
 import { useRouter } from "next/navigation";
-import { BRAND_FIELDS } from "@/lib/constants";
 import { BrandReadiness } from "@/components/readiness";
 import { BrandProducts } from "@/components/brand-products";
 import { NewBrand } from "@/components/new-brand";
 import type { Brand } from "@/lib/types";
-import { fieldValue, setField } from "@/lib/brand";
 
 
 type Tab = "ficha" | "produtos" | "ligacoes";
 const TABS: { v: Tab; label: string }[] = [
-  { v: "ficha", label: "Ficha" }, { v: "produtos", label: "Produtos e serviços" }, { v: "ligacoes", label: "Ligações" },
+  { v: "ficha", label: "Informação" }, { v: "produtos", label: "Produtos e serviços" }, { v: "ligacoes", label: "Ligações" },
 ];
 /** Links antigos: a estratégia passou para a página Estratégia. */
-const TO_STRATEGY: Record<string, string> = { estrategia: "auditoria", publico: "publico", jornada: "publico", conteudo: "pilares" };
-/** Campos tratados noutras secções (voz, público, pilares, plano de comunicação, aprendizagens). */
-const ELSEWHERE = new Set(["audience", "pillars", "goals", "working", "notworking", "competitors"]);
-const SECTIONS = [
-  { id: "proposta", label: "Ficha proposta" }, { id: "imagens", label: "Logótipo e imagens" }, { id: "palavras", label: "Site e palavras-chave" }, { id: "dados", label: "Dados" }, { id: "notas", label: "Notas" },
-];
-
+const TO_STRATEGY: Record<string, string> = { estrategia: "pilares", publico: "publico", jornada: "publico", conteudo: "pilares" };
 export default function BrandPage() {
   const { brand, db, setBrandId, upsert, remove, upload, toast } = useStore();
 
@@ -67,7 +56,7 @@ export default function BrandPage() {
   const setTab = (t: Tab) => { setTabState(t); const u = new URL(location.href); u.searchParams.set("tab", t); history.replaceState(null, "", u); };
   useEffect(() => {
     const q = new URLSearchParams(location.search); const t = q.get("tab"); const h = location.hash.slice(1);
-    const to = (t && TO_STRATEGY[t]) || (t === "ficha" && TO_STRATEGY[h]) || (q.get("pesquisar") ? "auditoria" : "");
+    const to = (t && TO_STRATEGY[t]) || (t === "ficha" && TO_STRATEGY[h]);
     if (to) { router.replace(`/estrategia?passo=${to}`); return; }
     if (t === "campanhas") { router.replace("/campanhas"); return; }
     if (t === "identidade") setTabState("ficha");
@@ -90,17 +79,16 @@ export default function BrandPage() {
             </button>
           ))}
         </div>
-        {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => router.push("/estrategia?passo=auditoria&auto=1")} />}
+        {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => router.push("/marca?auto=1")} />}
       </>
     );
   }
 
   const save = (b: Brand) => upsert("brands", b);
-  const generalFields = BRAND_FIELDS.filter((f) => !ELSEWHERE.has(f.key));
 
   return (
     <>
-      <div className="card pad" style={{ background: `linear-gradient(120deg, ${brand.color}1f, rgba(255,255,255,0.9) 55%)` }}>
+      <div className="card pad bd-id">
         <div className="row" style={{ gap: 16, alignItems: "flex-start" }}>
           <button className="btn ghost" style={{ padding: 0, height: "auto" }} onClick={() => logoRef.current?.click()} title="Mudar logótipo">
             <BrandAvatar brand={brand} size="lg" />
@@ -121,47 +109,20 @@ export default function BrandPage() {
         )}
       </div>
 
-      <BrandReadiness brand={brand} onTab={setTab} />
-
       <div className="tabs-scroll"><Seg value={tab} onChange={setTab} options={TABS} /></div>
       {tab === "produtos" && <BrandProducts key={brand.id} brand={brand} />}
       {tab === "ligacoes" && <IntegrationsPanel />}
-      {tab === "ficha" && (
-        <>
-          <nav className="anchor-nav" aria-label="Secções da identidade">
-            {SECTIONS.map((x) => <a key={x.id} href={`#${x.id}`}>{x.label}</a>)}
-          </nav>
-
-          <BrandLinksCard brand={brand} save={save} />
-          <BrandResearch brand={brand} />
-          <BrandAssets brand={brand} save={save} />
-          <div id="palavras" className="col" style={{ gap: 14 }}><SiteKnowledgeCard brand={brand} /><BrandKeywords brand={brand} /></div>
-
-          <div className="card pad" id="dados">
-            <div className="section-title"><h2>Dados da marca</h2></div>
-            <div className="kv">
-              {generalFields.map((f) => (
-                <Fragment key={f.key}>
-                  <div className="k">{f.label.replace(/ \(.*\)$/, "")}</div>
-                  <div className="v"><AutoText value={fieldValue(brand, f.key)} editable placeholder={f.label} onCommit={(v) => save(setField(brand, f.key, v))} /></div>
-                </Fragment>
-              ))}
-            </div>
-          </div>
-
-          <div className="card pad" id="notas">
-            <div className="section-title"><h2>Notas do cliente</h2></div>
-            <AutoText value={brand.notes} editable placeholder="Contactos, orçamento, campanhas, ficheiros…" onCommit={(notes) => save({ ...brand, notes })} />
-          </div>
-        </>
-      )}
+      {/* Montada em todos os separadores: a auditoria continua a correr ao mudar de separador. */}
+      <BrandAudit key={`audit-${brand.id}`} brand={brand} save={save}>
+        {(audit) => tab === "ficha" && <><BrandReadiness brand={brand} onTab={setTab} /><BrandDossier brand={brand} save={save} audit={audit} /></>}
+      </BrandAudit>
 
       <div className="row">
         <span className="spacer" />
         <button className="btn" onClick={() => setCreating(true)}><Plus /> Nova marca</button>
         <ConfirmButton className="btn danger" confirmLabel="Apagar a marca e tudo o que tem?" onConfirm={deleteBrand}><Trash2 /> Apagar marca</ConfirmButton>
       </div>
-      {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => router.push("/estrategia?passo=auditoria&auto=1")} />}
+      {creating && <NewBrand onClose={() => setCreating(false)} onCreated={() => router.push("/marca?auto=1")} />}
     </>
   );
 }
