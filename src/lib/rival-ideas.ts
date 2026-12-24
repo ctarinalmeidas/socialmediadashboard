@@ -8,7 +8,8 @@ import "server-only";
 import { admin } from "./server";
 import { structured } from "./claude-run";
 import { brandContext } from "./brand-context";
-import { IDEA_METHOD } from "./idea-method";
+import { ideaMethod, voiceFaults, voiceText, type Voice } from "./voice-shared";
+import { inVoice, loadVoice } from "./voice";
 import { activeKw } from "./keywords-shared";
 import { TAGS_ID, type TagsData } from "./content-shared";
 import { RIVAL_IDEAS_ID, checkIdea, ideasKey, type IdeaAsk, type RivalIdea, type RivalIdeasData } from "./rival-ideas-shared";
@@ -30,7 +31,7 @@ const schema = {
 
 const n1 = (x: number) => x.toLocaleString("pt-PT", { maximumFractionDigits: 1 });
 
-function prompt(b: Brand, asks: IdeaAsk[], themes: string[]): string {
+function prompt(b: Brand, asks: IdeaAsk[], themes: string[], voice: Voice | null): string {
   const recs = asks.map((a) => [
     `### Recomendação ${a.key}: ${a.action} (${a.question}: ${a.value})`,
     `Dados: ${a.why}`,
@@ -41,11 +42,12 @@ function prompt(b: Brand, asks: IdeaAsk[], themes: string[]): string {
     `Contexto da marca:\n${brandContext(b)}`,
     `Temas da marca (o campo theme tem de ser exatamente um destes): ${themes.join(", ")}`,
     `Para cada recomendação abaixo, propõe UMA publicação concreta para a ${b.name}, pronta a briefar, que siga o padrão das publicações que a sustentam mas sobre um tema da marca.`,
-    IDEA_METHOD,
+    ideaMethod(voice),
+    ...(voice ? [voiceText(voice)] : []),
     `Regras:`,
     `- Específica: nomeia o produto, a receita, o momento ou o lugar concreto. Nada de "partilhar dicas" ou "mostrar o produto": diz qual dica e qual produto, em que cena.`,
-    `- title: a ideia numa frase (até 90 caracteres).`,
-    `- hook: a primeira frase da legenda ou do ecrã, já escrita, no tom da marca, sem o nome da marca, sem números que não estejam nos dados.`,
+    voice ? `- title: o texto que fica escrito na peça, tal como a marca o escreveria.` : `- title: a ideia numa frase (até 90 caracteres).`,
+    `- hook: a primeira frase da legenda, já escrita, no tom da marca, sem o nome da marca, sem números que não estejam nos dados.`,
     `- visual: o que se vê, em concreto (enquadramento, objetos, pessoas, luz), numa frase.`,
     `- structure: 3 a 5 partes por ordem, cada uma com a informação concreta (o passo, a quantidade, o erro e a solução) e começada pela parte (ex.: "Capa: …", "Slide 2: …", "Plano 1: …", "Legenda: …", "Fecho: …").`,
     `- basedOn: os ids das publicações em que te baseaste (só ids da lista).`,
@@ -70,12 +72,18 @@ export async function buildRivalIdeas(brandId: string, asks: IdeaAsk[]): Promise
   const at = new Date().toISOString();
   const data: RivalIdeasData = { key: ideasKey(asks), at, ideas: {} };
   if (list.length && themes.length) {
-    const res = await structured<{ ideas: (RivalIdea & { key: string })[] }>(prompt(b, list, themes), schema, { effort: "medium", maxTokens: 6000 });
+    const voice = await loadVoice(brandId);
+    data.voice = !!voice;
+    const res = await structured<{ ideas: (RivalIdea & { key: string })[] }>(prompt(b, list, themes, voice), schema, { effort: "medium", maxTokens: 6000 });
+    const factsOf = (a: IdeaAsk) => [a.why, ...a.sources.map((s) => `${s.caption} ${s.angle} ${s.visual} ${n1(s.ratio)}`)].join(" ");
+    const said = await inVoice(voice, (res.ideas ?? []).map((i) => ({ key: String(i.key).trim(), about: `${i.theme}. ${i.visual}`, texts: [{ label: "Texto da peça", text: i.title }, { label: "Primeira frase da legenda", text: i.hook }] })), list.map(factsOf).join("\n"));
     for (const a of list) {
       const x = (res.ideas ?? []).find((i) => String(i.key).trim() === a.key);
       if (!x) continue;
-      const facts = [a.why, ...a.sources.map((s) => `${s.caption} ${s.angle} ${s.visual} ${n1(s.ratio)}`)].join(" ");
-      const ok = checkIdea(x, { themes, brandName: b.name, sourceIds: a.sources.map((s) => s.id), facts });
+      const [title, hook] = said.get(a.key) ?? [x.title, x.hook];
+      if (voiceFaults(title, voice).length) continue;
+      const facts = factsOf(a);
+      const ok = checkIdea({ ...x, title, hook }, { themes, brandName: b.name, sourceIds: a.sources.map((s) => s.id), facts });
       if (ok) data.ideas[a.key] = ok;
     }
   }

@@ -2,6 +2,7 @@
 import { useCallback, useRef } from "react";
 import { useStore } from "./store";
 import { BRAINSTORM_ID, brainstormOf, MAX_POINTS, pointId, type BrainstormData, type Point, type PointSource } from "./brainstorm-shared";
+import { voiceData } from "./voice-shared";
 import type { IdeaDraft } from "./idea-bank";
 import type { Brand, IdeaPage } from "./types";
 
@@ -9,9 +10,10 @@ import type { Brand, IdeaPage } from "./types";
 export function useBrainstorm(brand: Brand) {
   const { db, upsert } = useStore();
   const row = db.insights.find((i) => i.id === BRAINSTORM_ID(brand.id));
-  const seen = useRef(row);
+  const voiced = !!voiceData(db.insights, brand.id)?.book;
+  const seen = useRef(row), had = useRef(voiced);
   const cur = useRef<BrainstormData>(brainstormOf(db.insights, brand.id));
-  if (seen.current !== row) { seen.current = row; cur.current = brainstormOf(db.insights, brand.id); }
+  if (seen.current !== row || had.current !== voiced) { seen.current = row; had.current = voiced; cur.current = brainstormOf(db.insights, brand.id); }
   const save = useCallback((fn: (d: BrainstormData) => BrainstormData) => {
     cur.current = fn(cur.current);
     upsert("insights", { id: BRAINSTORM_ID(brand.id), brand_id: brand.id, kind: "brainstorm", data: cur.current as unknown as never, sources: [], created_at: new Date().toISOString() });

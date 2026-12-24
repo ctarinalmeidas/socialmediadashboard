@@ -29,7 +29,7 @@ export interface RivalIdea {
   basedOn: string[];
 }
 
-export interface RivalIdeasData { key: string; at: string; ideas: Record<string, RivalIdea> }
+export interface RivalIdeasData { key: string; at: string; ideas: Record<string, RivalIdea>; /** Escritas com o tom real da marca. */ voice?: boolean }
 
 /** Chave que muda quando as recomendações mudam: as ideias só se refazem nesse caso ou passados 7 dias. */
 export const ideasKey = (asks: Pick<IdeaAsk, "id">[]) => asks.map((a) => a.id).join("|");

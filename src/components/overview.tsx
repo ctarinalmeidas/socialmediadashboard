@@ -19,6 +19,7 @@ import { stratOf } from "@/lib/strategy";
 import { fmt, pct } from "@/lib/metrics";
 import { BRAND_FORMAT, diagnosis, isLate, verified, sectorHeat, sectorStatus, situation, times } from "@/lib/overview";
 import { countryName } from "@/lib/country-check";
+import { useVoice } from "@/lib/use-voice";
 import type { Brand, Insight, Post } from "@/lib/types";
 import { recView, type PostRec } from "@/lib/post-recs";
 
@@ -40,16 +41,19 @@ export function useFirstMorning(brand: Brand | null, latest?: Insight) {
   const [busy, setBusy] = useState(false);
   const id = brand?.id ?? "";
   const hasData = !!id && db.competitor_posts.some((p) => p.brand_id === id);
+  const voice = useVoice(brand);
+  // As recomendações escritas antes de haver leitura do tom refazem-se uma vez.
+  const old = !!latest && voice.ready && !latest.data.postsVoice;
   useEffect(() => {
     // Volta a correr quando a leitura é anterior às publicações recomendadas (sem `posts`).
-    if (!isLive || !id || (latest && latest.data.recs && latest.data.posts) || !hasData || busy) return;
-    const k = `morning-${latest ? "posts-" : ""}${id}`;
+    if (!isLive || !id || voice.waiting || (latest && latest.data.recs && latest.data.posts && !old) || !hasData || busy) return;
+    const k = `morning-${old ? "voz-" : latest ? "posts-" : ""}${id}`;
     if (sessionStorage.getItem(k)) return;
     sessionStorage.setItem(k, "1");
     setBusy(true);
     postApi("/api/panorama", { brand_id: id }).catch(() => undefined).finally(() => setBusy(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, latest?.id, hasData]);
+  }, [id, latest?.id, hasData, old, voice.waiting]);
   return busy;
 }
 

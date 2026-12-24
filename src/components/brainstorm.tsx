@@ -20,6 +20,7 @@ import {
 import { LEAN_LABEL, MIN_PER_SOURCE, POINT_SOURCES, shortReason, SOURCE_LABEL, type Lean } from "@/lib/conclusions";
 import { useOpportunities } from "@/lib/use-opportunities";
 import { useBrainstorm } from "@/lib/use-brainstorm";
+import { useVoice } from "@/lib/use-voice";
 import { useDrag } from "@/lib/use-drag";
 import { norm } from "@/lib/keywords-shared";
 import { creativeKind, frameName } from "@/lib/posts";
@@ -72,6 +73,7 @@ function useIdeaActions(brand: Brand, save: ReturnType<typeof useBrainstorm>["sa
 export function BrainstormPage({ brand }: { brand: Brand }) {
   const { db, toast, upload, upsert } = useStore();
   const { data, save } = useBrainstorm(brand);
+  const voice = useVoice(brand);
   const router = useRouter();
   const params = useSearchParams();
   const now = today();
@@ -157,14 +159,14 @@ export function BrainstormPage({ brand }: { brand: Brand }) {
 
   // As ideias da manhã fazem-se no servidor, a seguir à leitura das 7h00. Se hoje ainda não chegaram (marca nova, leitura falhada), pedem-se
   // ao abrir a página, uma vez por sessão. Antes das 9h00 espera-se pelo servidor, exceto numa marca ainda sem ideias.
-  const due = !open && data.daily !== now && auto.length >= 3 && (new Date().getHours() >= 9 || !data.ideas.length) && (isLive || !!mockOf());
+  const due = !open && !voice.waiting && data.daily !== now && auto.length >= 3 && (new Date().getHours() >= 9 || !data.ideas.length) && (isLive || !!mockOf());
   useEffect(() => {
-    const flag = `smd-brainstorm-dia-${brand.id}-${now}`;
+    const flag = `smd-brainstorm-dia-${brand.id}-${now}${voice.ready ? "-voz" : ""}`;
     if (!due || running.has(brand.id) || sessionStorage.getItem(flag)) return;
     sessionStorage.setItem(flag, "1");
     void generate(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [due, brand.id, now]);
+  }, [due, brand.id, now, voice.ready]);
 
   // Depois de dispensar uma ideia da combinação que está na mesa, a secção completa-se sozinha (um pedido por situação e por sessão).
   const away = data.ideas.filter((i) => i.state === "dispensada").length;

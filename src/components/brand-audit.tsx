@@ -91,12 +91,13 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
   // Auditoria completa: corre sozinha quando a marca é criada (?auto=1) e reúne tudo de uma vez:
   // concorrentes, publicações (marca e concorrentes), imagens, comentários, diagnóstico, temas,
   // público, tom de voz, pilares, tendências e a ficha proposta. Cada etapa da Estratégia abre já com o resultado.
-  type AutoStep = "produtos" | "palavras" | "concorrentes" | "posts" | "imagens" | "comentarios" | "auditoria" | "ficha" | "temas" | "publico" | "voz" | "pilares" | "tendencias";
+  type AutoStep = "produtos" | "palavras" | "concorrentes" | "posts" | "tom" | "imagens" | "comentarios" | "auditoria" | "ficha" | "temas" | "publico" | "voz" | "pilares" | "tendencias";
   const AUTO_STEPS: [AutoStep, string][] = [
     ["produtos", "Produtos e serviços, com a página de cada um"],
     ["palavras", "Site completo (sobre, história, produtos) e palavras-chave do nicho"],
     ["concorrentes", "Concorrentes diretos no mesmo país, com as palavras-chave em comum"],
     ["posts", "Publicações públicas da marca e dos concorrentes (Instagram e Facebook)"],
+    ["tom", "Legendas completas e texto das peças, sem alterações, para o tom real da marca"],
     ["imagens", "Logótipo, ícone, favicon e imagens"],
     ["comentarios", "Comentários das últimas publicações"],
     ["auditoria", "Diagnóstico por área"],
@@ -148,9 +149,10 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
     // 2. Publicações em profundidade (até 50 por conta no Instagram, 30 no Facebook da marca).
     mark("posts", "on");
     try { await postApi("/api/competitors/sync", { brand_id: brand.id, deep: true }); mark("posts", "ok"); } catch { mark("posts", "erro"); }
-    // 3. Imagens e comentários em paralelo.
-    mark("imagens", "on"); mark("comentarios", "on");
+    // 3. Tom real (legendas completas e texto escrito nas peças), imagens e comentários em paralelo.
+    mark("tom", "on"); mark("imagens", "on"); mark("comentarios", "on");
     await Promise.all([
+      postApi("/api/voice", { brand_id: brand.id }).then(() => mark("tom", "ok"), () => mark("tom", "erro")),
       fetchBrandAssets(brand, upsert).then(() => mark("imagens", "ok"), () => mark("imagens", "erro")),
       postApi<{ comments: unknown[] }>("/api/comments", { brand_id: brand.id }).then((r) => {
         upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "comments", data: r as unknown as never, sources: [], created_at: new Date().toISOString() });

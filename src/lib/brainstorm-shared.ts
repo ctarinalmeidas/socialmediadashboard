@@ -19,7 +19,8 @@ import { addDays } from "./format";
 import { FORMATS, PLATFORMS, RATIOS, defaultRatio } from "./constants";
 import { CAPTION_RULES } from "./caption-check";
 import { captionRange, copyProfile, profileText, tagsIn, withoutTags, type CopyProfile } from "./copy-profile";
-import { IDEA_METHOD, noDashes, writingFaults } from "./idea-method";
+import { noDashes, writingFaults } from "./idea-method";
+import { ideaMethod, voiceData, voiceFaults, voiceOf, voiceText, type Voice } from "./voice-shared";
 import { creativeKind, patchSlide } from "./posts";
 import { emptyPost } from "./seed";
 import { rivalScored, type Point, type PointSource } from "./conclusions";
@@ -57,6 +58,8 @@ export interface BsIdea {
   confirm: string[];
   /** Só nas ideias antigas: as imagens de inspiração saíram a pedido da Cat (23/12), por não terem ligação às ideias. */
   images?: InspImage[];
+  /** Escrita com o tom real da marca (`voice-shared.ts`). */
+  voice?: boolean;
   at: string;
   state?: "guardada" | "usada" | "dispensada";
   post?: string;
@@ -75,7 +78,13 @@ export interface BrainstormData {
 }
 export const EMPTY: BrainstormData = { inputs: [], selected: null, ideas: [], past: [], at: "" };
 export const brainstormOf = (insights: Insight[], brandId: string): BrainstormData =>
-  ({ ...EMPTY, ...((insights.find((i) => i.id === BRAINSTORM_ID(brandId))?.data as unknown as Partial<BrainstormData>) ?? {}) });
+  retire({ ...EMPTY, ...((insights.find((i) => i.id === BRAINSTORM_ID(brandId))?.data as unknown as Partial<BrainstormData>) ?? {}) }, !!voiceData(insights, brandId)?.book);
+/** Com o tom real lido, as ideias escritas antes dele saem e pedem-se outras. As que a equipa guardou, usou ou dispensou ficam. */
+export function retire(d: BrainstormData, voiced: boolean): BrainstormData {
+  const old = voiced ? d.ideas.filter((i) => !i.voice && !i.state) : [];
+  if (!old.length) return d;
+  return { ...d, ideas: d.ideas.filter((i) => !old.includes(i)), past: [...new Set([...old.map((i) => i.title), ...d.past])].slice(0, 160), daily: undefined };
+}
 
 const clip = (s: string, n: number) => { const t = (s || "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1).replace(/\s+\S*$/, "").trim()}…` : t; };
 const quoted = (s: string) => `“${s}”`;
@@ -95,6 +104,8 @@ export interface BrainstormAsk {
   dropped: string[];
   /** Quantas ideias faltam em cada secção: need[k] = ideias que combinam exatamente k + 1 pontos. */
   need: number[];
+  /** As publicações reais da marca, para escrever como ela. null = ainda sem leitura. */
+  voice?: Voice | null;
 }
 
 /** Hashtags que a proposta pode usar: as da marca pelo desempenho, as do nicho e as que resultam nos concorrentes. */
@@ -125,7 +136,7 @@ export function buildAsk(brand: Brand, db: PlanDb, points: Point[], data: Brains
   const recent = db.posts.filter((p) => p.brand_id === brand.id && (p.date === "" || p.date >= addDays(today, -60))).map((p) => p.title);
   const bank = db.ideas.filter((i) => i.brand_id === brand.id && !points.some((p) => p.idea === i.id)).map((i) => i.title);
   return {
-    brand, facts, need, points: points.map((p, i) => ({ ...p, key: `P${i + 1}` })), profile: copyProfile(brand, db.posts, db.competitor_posts, today), tags: tagPool(brand, db, today),
+    brand, facts, need, voice: voiceOf(db, brand.id), points: points.map((p, i) => ({ ...p, key: `P${i + 1}` })), profile: copyProfile(brand, db.posts, db.competitor_posts, today), tags: tagPool(brand, db, today),
     avoid: [...new Set([...data.ideas.map((i) => i.title), ...recent, ...bank, ...data.past].filter(Boolean))].slice(0, 90),
     liked: data.ideas.filter((i) => i.state === "guardada" || i.state === "usada").slice(0, 8).map((i) => `${i.title} (${i.format})`),
     dropped: data.ideas.filter((i) => i.state === "dispensada").slice(0, 10).map((i) => `${i.title} (${i.format})`),
@@ -167,7 +178,7 @@ const dataText = (a: BrainstormAsk, context: string) =>
 const CROSS =
   "CRUZAMENTO E ESPECIFICIDADE\n" +
   "- Cada ponto decide uma coisa diferente da publicação: um dá o assunto ou o produto, outro o mecanismo (como é contado), outro o formato, a abertura, o áudio ou o momento. Se a ideia ficasse igual sem um dos pontos, não o cruzaste.\n" +
-  "- Só esta marca a podia publicar: assenta num produto, serviço, processo ou facto real da marca (dito pelo nome) e resolve algo que os dados mostram. Se servir para qualquer marca do setor trocando o nome, rejeita-a.\n" +
+  "- Só esta marca a podia publicar: assenta num produto, serviço, processo ou facto real da marca (dito pelo nome no brief; no texto da peça só se a marca o costuma fazer) e resolve algo que os dados mostram. Se servir para qualquer marca do setor trocando o nome, rejeita-a.\n" +
   "- Procura a ligação menos óbvia que os dados sustentam: uma pergunta do público respondida com o mecanismo que resultou num concorrente; um produto sem publicações no formato que mais rende; uma falha da auditoria resolvida com uma tendência do nicho.\n" +
   "- Dá-lhe uma estrutura própria e com progressão: cada slide ou plano acrescenta informação nova e o último dá uma razão para guardar, partilhar ou responder.";
 
@@ -175,13 +186,13 @@ const CROSS =
 export function optionsPrompt(a: BrainstormAsk, context: string): string {
   const n = a.points.length, plan = sectionsOf(a).map((s) => ({ ...s, ask: s.want + 2 }));
   return (
-    `És a social media manager sénior da marca ${a.brand.name}. Faz um brainstorm de ${plan.reduce((t, s) => t + s.ask, 0)} ideias de publicação a partir dos pontos escolhidos.\n\n${IDEA_METHOD}\n\n${CROSS}\n\n${dataText(a, context)}\n\n` +
+    `És a social media manager sénior da marca ${a.brand.name}. Faz um brainstorm de ${plan.reduce((t, s) => t + s.ask, 0)} ideias de publicação a partir dos pontos escolhidos.\n\n${ideaMethod(a.voice)}\n\n${CROSS}\n\n${dataText(a, context)}\n\n${a.voice ? `${voiceText(a.voice, false)}\n\n` : ""}` +
     "REGRAS\n" +
     `- ${n > 1 ? `Quantas ideias e quantos pontos cada uma usa: ${plan.map((s) => `${s.ask} usam ${sizeText(s.size, n)}`).join("; ")}. Varia os pontos escolhidos de ideia para ideia. Combinar é o produto ou tema de um ponto, dito com o mecanismo de outro, no formato ou áudio de outro.` : "Todas partem do ponto escolhido, com abordagens diferentes entre si."} insights = as chaves P usadas a sério na ideia.\n` +
     "- Cada ideia é sobre um produto, serviço ou tema desta marca e responde ao que a Analítica mostra. facts = os F que a sustentam (pelo menos um de Analítica, Concorrentes, Tendências, Público ou Auditoria). Nunca escolhas um formato que os dados mostram abaixo do habitual da marca.\n" +
-    "- question = a dúvida ou tarefa real da pessoa, nas palavras dela. learns = o que fica a saber no fim, já com a informação concreta (não a promessa). how = o que se mostra, passo a passo, numa frase.\n" +
+    (a.voice ? "- question = o que a pessoa sente, procura ou precisa nesse momento. learns = o que leva da publicação (uma receita, um facto, uma memória, uma vontade), já concreto. how" : "- question = a dúvida ou tarefa real da pessoa, nas palavras dela. learns = o que fica a saber no fim, já com a informação concreta (não a promessa). how") + " = o que se mostra, passo a passo, numa frase.\n" +
     `- format: um de ${FORMATS.join(", ")}.\n` +
-    "- Varia os mecanismos (receita, erros e solução, comparação, plano, resposta a uma pergunta, escolha, processo) e os formatos. title até 9 palavras e diz do que se trata.\n" +
+    (a.voice ? "- Reparte as ideias pelos tipos de publicação da marca, na proporção em que ela os faz, e varia os formatos. title = o texto que fica escrito na peça, tal como a marca o escreveria.\n" : "- Varia os mecanismos (receita, erros e solução, comparação, plano, resposta a uma pergunta, escolha, processo) e os formatos. title até 9 palavras e diz do que se trata.\n") +
     "- Sem passatempos, sorteios nem “marque um amigo”.\n" +
     (a.avoid.length ? `- Já existem, não repitas nem reformules: ${a.avoid.map((t) => quoted(clip(t, 80))).join("; ")}.\n` : "") +
     (a.liked.length ? `- A equipa aproveitou estas, sinal do que lhe serve: ${a.liked.map(quoted).join("; ")}.\n` : "") +
@@ -195,7 +206,8 @@ const FIELD_RULES = (a: BrainstormAsk) => {
   return (
     `- brief: a ideia para o designer numa ou duas frases: o que a publicação mostra e para que serve.\n` +
     "- slides: o conteúdo completo, pronto a desenhar. Carrossel: 4 a 7 slides (capa, um passo ou resposta por slide, fecho). Reel, Vídeo ou TikTok: 3 a 5 planos com time (“0 a 2 s”) e voice quando há voz off. Stories: 2 a 4 frames. Imagem única: 1. title = o texto grande que se lê na peça, até 9 palavras. text = a informação desse slide, escrita por inteiro, em 1 ou 2 frases (a quantidade, o erro e a solução, o critério); só a capa pode ficar sem text. visual = o que se vê, concreto e fácil de produzir (enquadramento, objeto, fundo, luz).\n" +
-    `- caption: a legenda completa, ${min} a ${max} caracteres, sem hashtags, na voz da marca. Abre como as legendas que mais renderam; a meio dá a informação útil, mesmo a quem não abre a imagem; fecha com uma só chamada à ação, do género das que a marca já usa. Nunca começa pelo nome da marca.\n` +
+    (a.voice ? "- Num tipo de publicação que não ensina nada, os slides e a legenda também não ensinam: trazem a cena, a frase e o produto, como nas publicações reais.\n" : "") +
+    `- caption: a legenda completa, ${min} a ${max} caracteres, sem hashtags, na voz da marca. ${a.voice ? "Segue a construção das legendas completas do mesmo tipo de publicação, da abertura ao fecho." : "Abre como as legendas que mais renderam; a meio dá a informação útil, mesmo a quem não abre a imagem; fecha com uma só chamada à ação, do género das que a marca já usa."} Nunca começa pelo nome da marca.\n` +
     `- hashtags: ${tagN} da lista permitida, as mais próximas do tema.\n` +
     "- objective: o que se quer (guardados, partilhas, comentários, visitas) e porque esta publicação o consegue, numa frase curta.\n" +
     "- audio: só quando um ponto traz um áudio e o formato é vídeo ou imagem com som; senão vazio.\n" +
@@ -203,25 +215,26 @@ const FIELD_RULES = (a: BrainstormAsk) => {
     "- insights e facts: as chaves P e F que sustentam a ideia. decided: por cada P usado, uma frase curta (até 18 palavras) com o que esse dado decidiu nesta publicação, concreta (ex.: “A capa abre com um número, a abertura que mais rende na conta”). Nunca escrevas as chaves P ou F dentro dos textos. confirm: o que falta confirmar com a marca antes de publicar (vazio quando não falta nada).\n"
   );
 };
+const writes = (a: BrainstormAsk) => (a.voice ? `${profileText(a.profile, false)}\n\n${voiceText(a.voice)}` : profileText(a.profile));
 const allowedTags = (a: BrainstormAsk) => a.tags.map((t) => t.tag).join(" ") || "(sem lista: deixa vazio)";
 
 /** Passo 2: escolher as melhores e desenvolvê-las por completo. */
 export function developPrompt(a: BrainstormAsk, options: Option[], context: string, section: { size: number; want: number }): string {
   const n = section.want + 1, uses = sizeText(section.size, a.points.length);
   return (
-    `És a social media manager sénior da marca ${a.brand.name}. Escolhe as ${n} melhores opções abaixo e desenvolve cada uma até ficar pronta a entregar ao designer.\n\n${IDEA_METHOD}\n\n${CROSS}\n\n${dataText(a, context)}\n\n` +
-    `COMO A MARCA ESCREVE\n${profileText(a.profile)}\n\nHASHTAGS PERMITIDAS\n${allowedTags(a)}\n\n` +
+    `És a social media manager sénior da marca ${a.brand.name}. Escolhe as ${n} melhores opções abaixo e desenvolve cada uma até ficar pronta a entregar ao designer.\n\n${ideaMethod(a.voice)}\n\n${CROSS}\n\n${dataText(a, context)}\n\n` +
+    `COMO A MARCA ESCREVE\n${writes(a)}\n\nHASHTAGS PERMITIDAS\n${allowedTags(a)}\n\n` +
     `OPÇÕES\n${options.map((o, i) => `O${i + 1} (${o.format}; ${(o.insights ?? []).join(", ")}; ${(o.facts ?? []).join(", ")}) ${o.title}. Dúvida: ${o.question} Fica a saber: ${o.learns} Mostra: ${o.how}`).join("\n")}\n\n` +
-    "ESCOLHA: fica com as que resolvem uma dúvida real com informação concreta, têm mais apoio nos dados e só esta marca (ou este tipo de produto) podia publicar. Rejeita as genéricas, as rebuscadas e as que se parecem entre si. Mantém variedade de formatos. Se as opções não chegarem, cria outras com o mesmo critério.\n" +
+    (a.voice ? "ESCOLHA: fica com as que mais parecem publicações desta marca, têm mais apoio nos dados" : "ESCOLHA: fica com as que resolvem uma dúvida real com informação concreta, têm mais apoio nos dados") + " e só esta marca (ou este tipo de produto) podia publicar. Rejeita as genéricas, as rebuscadas e as que se parecem entre si. Mantém variedade de formatos. Se as opções não chegarem, cria outras com o mesmo critério.\n" +
     `Devolve ${n} ideias e todas usam ${uses}: insights leva ${section.size === 1 ? "uma só chave P" : `${section.size} chaves P`}, e cada ponto indicado tem de se notar na publicação.\n\n` +
-    `CADA IDEIA\n- key: I1, I2…\n- title: até 9 palavras, diz do que se trata.\n${FIELD_RULES(a)}`
+    `CADA IDEIA\n- key: I1, I2…\n- title: ${a.voice ? "o texto que fica escrito na peça (na capa, se tiver vários slides), tal como a marca o escreveria; é também o title do primeiro slide, e a assinatura da marca, quando esse tipo de publicação a leva, vai no text desse slide" : "até 9 palavras, diz do que se trata"}.\n${FIELD_RULES(a)}`
   );
 }
 
 /** Uma só correção, com o motivo de cada recusa. */
 export function repairPrompt(a: BrainstormAsk, bad: { idea: RawIdea; faults: string[] }[], context: string): string {
   return (
-    `Corrige estas propostas de publicação da marca ${a.brand.name}. Mantém a ideia e a key de cada uma; muda o que falhou e devolve-as completas.\n\n${IDEA_METHOD}\n\n${dataText(a, context)}\n\nCOMO A MARCA ESCREVE\n${profileText(a.profile)}\n\nHASHTAGS PERMITIDAS\n${allowedTags(a)}\n\n` +
+    `Corrige estas propostas de publicação da marca ${a.brand.name}. Mantém a ideia e a key de cada uma; muda o que falhou e devolve-as completas.\n\n${ideaMethod(a.voice)}\n\n${dataText(a, context)}\n\nCOMO A MARCA ESCREVE\n${writes(a)}\n\nHASHTAGS PERMITIDAS\n${allowedTags(a)}\n\n` +
     bad.map(({ idea, faults }) => `PROPOSTA ${idea.key}\nA corrigir: ${faults.join("; ")}\n${JSON.stringify(idea)}`).join("\n\n") + `\n\nCAMPOS\n${FIELD_RULES(a)}`
   );
 }
@@ -282,6 +295,7 @@ export function faultsOf(i: RawIdea, a: BrainstormAsk, strict = true, size = 0):
   else if (strict && size && pts.length !== size) out.push(`usa ${pts.length} dos pontos escolhidos; tem de usar ${sizeText(size, a.points.length)} (insights)`);
   if (!pts.some((p) => DATA_SOURCES.includes(p.source)) && !fs.some((f) => EVIDENCE_SOURCES.includes(f.source))) out.push("falta um dado de Analítica, Concorrentes, Tendências, Público ou Auditoria que a sustente (facts)");
   if (!aboutBrand([i.title, i.brief, i.caption, ...i.slides.map((s) => `${s.title} ${s.text} ${s.visual}`)].join(" "), a.brand)) out.push("não fala de nenhum produto, serviço ou tema da marca: tem de assentar num deles, dito pelo nome");
+  out.push(...voiceFaults(i.title, a.voice, i.caption));
   if (a.avoid.some((t) => sameIdea(t, i.title))) out.push("repete uma ideia que já existe");
   if (GENERIC.test(`${i.title} ${i.caption}`)) out.push("usa uma mecânica genérica (passatempo, marcar amigos, data comemorativa)");
   const kind = creativeKind(i.format), n = i.slides.length;
@@ -318,7 +332,7 @@ export function finish(i: RawIdea, a: BrainstormAsk, id: string, at: string): Bs
   const ev = [...(fmt ? [fmt] : []), ...cited.filter((f) => f !== fmt)].slice(0, 4);
   return {
     id, title: i.title, format: i.format, platform: i.platform, pillar: i.pillar, brief: i.brief, objective: i.objective, audio: i.audio, slides: i.slides, caption: i.caption, tags: picked, points,
-    evidence: ev.map((f) => ({ source: f.source, label: f.label, href: f.href, url: f.url })), ...(Object.keys(decided).length ? { decided } : {}), confirm: i.confirm, at,
+    evidence: ev.map((f) => ({ source: f.source, label: f.label, href: f.href, url: f.url })), ...(Object.keys(decided).length ? { decided } : {}), confirm: i.confirm, at, ...(a.voice ? { voice: true } : {}),
   };
 }
 
