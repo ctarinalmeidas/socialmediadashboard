@@ -1,24 +1,16 @@
 /**
- * Só se propõe conteúdo para redes que a marca tem (Cat, 24/12: aparecia conteúdo para o TikTok numa marca sem TikTok).
- * Uma rede existe quando tem link na ficha, conta própria confirmada ou publicações já recolhidas. As marcadas "fora" na estratégia não contam.
+ * As redes para onde se propõe conteúdo no Brainstorm e no Refinar ideia. Que redes a marca tem decide-o só `brandNets`;
+ * aqui ficam a ordem (a principal primeiro), a marca acabada de criar e os formatos que cabem em cada rede.
  */
+import { brandNets } from "./brand-nets";
 import { FORMATS, PLATFORMS } from "./constants";
-import type { Brand, BrandLinks, Competitor, CompetitorPost } from "./types";
-
-const LINK: [keyof BrandLinks, string][] = [["instagram", "Instagram"], ["facebook", "Facebook"], ["tiktok", "TikTok"], ["linkedin", "LinkedIn"], ["x", "X"], ["youtube", "YouTube"]];
+import type { Brand, Competitor, CompetitorPost } from "./types";
 
 export function ownNetworks(brand: Brand, posts: CompetitorPost[] = [], accounts: Competitor[] = []): string[] {
-  const self = `self-${brand.id}`, me = accounts.find((c) => c.id === self), has = new Set<string>();
-  for (const [k, v] of LINK) if (brand.links?.[k]?.trim()) has.add(v);
-  if (me?.instagram) has.add("Instagram");
-  if (me?.facebook) has.add("Facebook");
-  if (me?.tiktok) has.add("TikTok");
-  for (const p of posts) if (p.competitor_id === self) { const n = PLATFORMS.find((x) => x.toLowerCase() === (p.platform || "").toLowerCase()); if (n) has.add(n); }
-  const plan = brand.channels ?? [];
+  const has = brandNets(brand, { competitors: accounts, competitor_posts: posts }), plan = (brand.channels ?? []).filter((c) => c.role !== "fora");
   // Uma marca acabada de criar, ainda sem links nem recolha: valem as redes da estratégia.
-  if (!has.size) for (const c of plan) has.add(c.platform);
-  const on = PLATFORMS.filter((p) => has.has(p) && plan.find((c) => c.platform === p)?.role !== "fora");
-  const main = plan.find((c) => c.role === "foco" && on.includes(c.platform))?.platform;
+  const from: string[] = has.length ? has : plan.map((c) => c.platform);
+  const on = PLATFORMS.filter((p) => from.includes(p)), main = plan.find((c) => c.role === "foco")?.platform;
   return on.length ? [...on].sort((a, b) => Number(b === main) - Number(a === main)) : ["Instagram"];
 }
 
