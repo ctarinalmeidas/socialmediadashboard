@@ -1,4 +1,5 @@
 import { ideaMethod, voiceText, type Voice } from "./voice-shared";
+import { PIECE_RULE } from "./piece-text";
 import { brandContext } from "./brand-context";
 import { CAPTION_RULES } from "./caption-check";
 import { FORMATS } from "./constants";
@@ -49,7 +50,7 @@ export const TOOLS: Record<string, Tool> = {
     prompt: (b) =>
       "Encontra o público desta marca nas redes e diz como chegar a ele (método audience-research e customer-research). Segue estes passos para cada segmento (2 a 4):\n" +
       "1. Quem é: name (concreto, não demográfico: 'Quem compra para a casa ao fim de semana', não 'Mulheres 25-45'), age, role (decide = compra; segue = segue e partilha), job (o que tenta conseguir).\n" +
-      "2. O que quer e o que o trava: needs, pains, objections.\n" +
+      "2. O que procura e o que o faz hesitar: needs, pains, objections.\n" +
       "3. Prova: quotes = frases copiadas tal e qual da evidência (comentários, avaliações, site) com source (de onde vêm). Se não houver, lista vazia, confirmed false e basis explica que é hipótese e porquê a pões.\n" +
       "4. Prioridade: priority (primario = o que mais pesa para o negócio e onde há prova; fora = não vale o esforço agora) e priorityWhy numa frase com a razão.\n" +
       "5. Onde está e como o encontrar: where = 4 a 7 entradas concretas, cada uma de um tipo: pesquisa (o que escreve na pesquisa do Instagram, TikTok ou Google), hashtag (só nichos que existem, nada genérico), conta (tipo de contas ou criadores que já segue; nomes só se aparecem na evidência), comunidade (grupos, fóruns, subreddits), local (sítios físicos ou eventos em Portugal), formato (o formato que este segmento consome). why: porquê, numa frase.\n" +
@@ -131,7 +132,7 @@ export const TOOLS: Record<string, Tool> = {
     maxTokens: 20000,
     schema: obj({
       direction: obj({ theme: S, basis: arr(S), weeks: arr(obj({ week: I, focus: S, basis: arr(S) })), avoid: arr(obj({ text: S, basis: arr(S) })) }),
-      items: arr(obj({ slot: S, format: S, title: S, hook: S, concept: S, cta: S, intent: en(INTENTS), basis: arr(S), why: S })),
+      items: arr(obj({ slot: S, format: S, title: S, sub: S, hook: S, concept: S, cta: S, intent: en(INTENTS), basis: arr(S), why: S })),
     }),
     prompt: (b) =>
       `Preenche o calendário de ${str(b.from, 10)} a ${str(b.to, 10)} desta marca. Os lugares já estão decididos pela estratégia (dia, rede, pilar; formato quando o ritmo o fixa). Devolve exatamente um item por lugar, com slot = id do lugar.\n\n${ideaMethod(voice(b))}\n\n` +
@@ -140,6 +141,7 @@ export const TOOLS: Record<string, Tool> = {
       "- basis: 2 a 4 ids de factos. Pelo menos um tem de ser de Analítica, Concorrentes, Tendências, Público, Auditoria ou Ideias (a estratégia sozinha não chega). Se não houver facto que sustente uma ideia para aquele lugar, usa o facto mais próximo do pilar e diz isso em why; nunca inventes. Quando a publicação mostra um produto ou serviço, cita também o facto [Produtos] dele e usa só as características, o preço e a promoção que lá estão; uma promoção nunca passa da data de fim. Distribui os produtos pelas gamas.\n" +
       "- format: se o lugar traz formato, usa esse. Senão escolhe com base nos factos (formato que rende acima da mediana na marca ou no setor; evita o que fica abaixo) e cita o facto. Exatamente um de: " + FORMATS.join(", ") + ". Stories só no Instagram e no Facebook; Texto / LinkedIn só no LinkedIn, Facebook e X.\n" +
       (voice(b) ? "- title: o texto que fica escrito na peça, tal como a marca o escreveria.\n" : "- title: curto e concreto (o tema da publicação, não o pilar).\n") +
+      `- ${PIECE_RULE}\n` +
       "- hook: a primeira linha, nativa da rede do lugar. Nunca começa pelo nome da marca, por 'Nós' nem por saudação. Quando um facto traz um gancho que resultou (da marca ou de um concorrente), usa o mesmo padrão com outras palavras, nunca copiado. Usa palavras-chave do nicho quando os factos as trazem.\n" +
       "- concept: 2 a 4 frases com o conteúdo já resolvido, por ordem (o que diz cada slide, cena ou imagem: os passos, as quantidades, o erro e a solução, a resposta). Quem lê fica com a informação, não com a promessa. Uma só ideia por publicação.\n" +
       "- cta: uma só ação, coerente com o objetivo da estratégia.\n" +
@@ -363,7 +365,7 @@ export const TOOLS: Record<string, Tool> = {
       (b.site ? `O que foi lido no site e nos links:\n${str(b.site, 12000)}\n\n` : `Links da marca (abre-os para ler o site e a bio):\n${str(b.links, 2000)}\n\n`) +
       `Contas públicas (marca e concorrentes, com números):\n${str(b.accounts, 4000) || "(nenhuma recolhida)"}\n\n` +
       `Publicações da marca (id · data · rede e tipo · interações · vezes a mediana da conta · legenda):\n${str(b.posts, 24000) || "(nenhuma recolhida)"}\n\n` +
-      `Sinais do público (comentários guardados):\n${str(b.signals, 4000) || "(nenhum)"}\n\nFicha da marca:\n${brandContext(b.brand ?? {})}`,
+      `Sinais do público (comentários e avaliações reais):\n${str(b.signals, 14000) || "(nenhum)"}\n\nFicha da marca:\n${brandContext(b.brand ?? {})}`,
     needs: (b) => (str(b.links).trim().length > 8 ? null : "Indica pelo menos o link do site ou de uma rede."),
   },
 };

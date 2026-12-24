@@ -2,6 +2,7 @@
  * Marca: tudo o que o painel sabe sobre a marca, numa só página pesquisável (Cat, 23/12). Só junta o que a auditoria e as recolhas já
  * guardaram, com a origem e a data de cada secção; não propõe nada (as propostas estão na Estratégia e no Brainstorm de Ideias).
  */
+import { commentsOf } from "./feedback-shared";
 import type { AuditAreaId, Brand, CompetitorPost, Insight, Post } from "./types";
 import { copyProfile, captionRange, tagsIn, withoutTags } from "./copy-profile";
 import { toneWord } from "./builder";
@@ -51,11 +52,14 @@ export function brandDossier(brand: Brand, db: DossierDb, today: string): Dossie
       : (catalog?.items ?? []).map((p) => ({ label: p.name, text: join([p.group, priceLine(p, catalog!.at, today), p.description, p.composition, p.use, p.features]) || "Não indicado no site" })),
   });
 
+  const said = commentsOf(db.insights, brand.id);
   add({
     id: "publico", title: "Público", source: "Comentários, site e auditoria", href: "/estrategia?passo=publico", hrefLabel: "Abrir segmentos", lines: [
-      ...(brand.personas ?? []).filter((p) => p.name).map((p) => ({ label: p.name, text: join([p.age, p.description, p.job && `Quer conseguir: ${p.job}`, p.needs && `Deseja: ${p.needs}`, p.pains && `Impede: ${p.pains}`, p.objections && `Hesita: ${p.objections}`, p.channels && `Onde está: ${p.channels}`]) })),
+      ...(brand.personas ?? []).filter((p) => p.name).map((p) => ({ label: p.name, text: join([p.age, p.description, p.job && `Quer conseguir: ${p.job}`, p.needs && `Deseja: ${p.needs}`, p.pains && `Dificuldades: ${p.pains}`, p.objections && `Hesitações: ${p.objections}`, p.channels && `Onde está: ${p.channels}`]) })),
       ...(a?.audience ?? []).map((q) => ({ label: q.confirmed ? "Segmento confirmado" : "Segmento por confirmar", text: join([q.segment, q.evidence && `${q.evidence} (${q.source})`], ". ") })),
       ...[...(brand.signals ?? [])].sort((x, y) => y.count - x.count).map((s) => ({ label: KIND[s.kind] ?? "Comentário", text: join([`“${s.text}”`, s.source, s.count > 1 && `${s.count} vezes`]) })),
+      ...(said?.places ?? []).map((p) => ({ label: "Google", url: p.url, text: join([p.name, !!p.rating && `${p.rating.toLocaleString("pt-PT")} de 5`, !!p.count && `${p.count} avaliações`]) })),
+      ...(said?.comments ?? []).slice(0, 200).map((c) => ({ label: join([c.platform === "Google" ? "Avaliação do Google" : `Comentário no ${c.platform}`, !!c.stars && `${c.stars} de 5`, c.date && day(c.date)]), url: c.post_url || undefined, text: `“${c.text}”` })),
     ],
   });
 

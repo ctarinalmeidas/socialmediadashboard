@@ -26,6 +26,7 @@ import { norm } from "@/lib/keywords-shared";
 import { creativeKind, frameName } from "@/lib/posts";
 import type { Brand, Post } from "@/lib/types";
 import { ToolStatus } from "./tool-ui";
+import { usePiece } from "./piece-copy";
 import { useIdeaBank } from "./save-idea";
 
 const GROUP = ["", "A partir de um dado", "Cruzam dois dados", "Cruzam três dados", "Cruzam quatro dados"];
@@ -223,7 +224,7 @@ export function BrainstormPage({ brand }: { brand: Brand }) {
   if (open) return <Detail key={open.id} brand={brand} i={open} save={save} />;
 
   const card = (i: BsIdea) => (
-    <IdeaCard key={i.id} i={i} on={!!focus && i.points.some((p) => p.id === focus)} dim={!!focus && !i.points.some((p) => p.id === focus)} saved={act.saved(i)} post={act.postOf(i)} drag={drag.bind({ t: "ideia", i }, i.title)}
+    <IdeaCard key={i.id} brand={brand} i={i} on={!!focus && i.points.some((p) => p.id === focus)} dim={!!focus && !i.points.some((p) => p.id === focus)} saved={act.saved(i)} post={act.postOf(i)} drag={drag.bind({ t: "ideia", i }, i.title)}
       onKeep={() => act.keep(i)} onCreate={async () => { const p = await act.create(i); toast("A ideia passou a publicação. Falta escolher a data."); router.push(`/publicacao/${p.id}?editar=1`); }} />
   );
   const focused = library.find((p) => p.id === focus) ?? ideas.flatMap((i) => i.points).find((p) => p.id === focus);
@@ -377,8 +378,8 @@ function Library({ brand, list, uses, isOn, onToggle, onIdeas, onDrop, drag, now
 /** O que se lê primeiro na publicação: o texto da capa e a frase que o acompanha. */
 const cover = (i: BsIdea) => { const s = i.slides[0]; const h = s?.title || i.title; return { h, t: s?.text || (norm(h) !== norm(i.title) ? i.title : i.slides[1]?.title ?? "") }; };
 
-function IdeaCard({ i, saved, post, on, dim, drag, onKeep, onCreate }: { i: BsIdea; saved: boolean; post?: Post; on: boolean; dim: boolean; drag: DragProps; onKeep: () => void; onCreate: () => void }) {
-  const c = cover(i), sources = [...new Set(i.points.map((p) => SOURCE_LABEL[p.source]))];
+function IdeaCard({ brand, i, saved, post, on, dim, drag, onKeep, onCreate }: { brand: Brand; i: BsIdea; saved: boolean; post?: Post; on: boolean; dim: boolean; drag: DragProps; onKeep: () => void; onCreate: () => void }) {
+  const raw = cover(i), piece = usePiece(brand)(raw.h, raw.t), c = { h: piece.head, t: piece.sub }, sources = [...new Set(i.points.map((p) => SOURCE_LABEL[p.source]))];
   return (
     <article className={`bi-card${on ? " on" : ""}${dim ? " dim" : ""}`} {...drag}>
       <Link href={`/brainstorm?ideia=${i.id}`} className="bi-copy" draggable={false} aria-label={`Abrir a ideia: ${i.title}`}><b className={[...c.h].length > 48 ? "long" : ""}>{c.h}</b>{c.t && <span>{c.t}</span>}</Link>

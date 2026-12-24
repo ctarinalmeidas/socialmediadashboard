@@ -11,6 +11,7 @@ import "server-only";
 import { OutOfTime, secondsLeft } from "./apify";
 import { admin } from "./server";
 import type { CompetitorPost } from "./types";
+import { FB_POST, IG_POST, saysSomething, type PlaceHit, type PublicComment } from "./feedback-shared";
 import type { Profile } from "./apify";
 
 export const brightdataReady = Boolean(process.env.BRIGHTDATA_API_KEY);
@@ -20,6 +21,10 @@ const DS = {
   igPosts: process.env.BRIGHTDATA_IG_POSTS || "gd_lk5ns7kz21pck8jpis",
   fbPosts: process.env.BRIGHTDATA_FB_POSTS || "gd_lkaxegm826bjpoo9m5",
   liPosts: process.env.BRIGHTDATA_LI_POSTS || "gd_lyy3tktm25m4avu764",
+  igComments: process.env.BRIGHTDATA_IG_COMMENTS || "gd_ltppn085pokosxh13",
+  fbComments: process.env.BRIGHTDATA_FB_COMMENTS || "gd_lkay758p1eanlolqw8",
+  gmaps: process.env.BRIGHTDATA_GMAPS || "gd_m8ebnr0q2qlklc02fz",
+  gmapsReviews: process.env.BRIGHTDATA_GMAPS_REVIEWS || "gd_luzfs1dn2oa0teb81",
   xProfiles: process.env.BRIGHTDATA_X_PROFILES || "gd_lwxmeb2u1cniijd7t4",
 };
 
@@ -64,18 +69,18 @@ let spentNow = 0;
 export const bdTake = () => { const n = spentNow; spentNow = 0; return n; };
 /** Para recolhas do Bright Data feitas fora deste ficheiro (Tendências, `trends-alt.ts`): somam ao mesmo contador. */
 export const bdCount = (n: number) => { spentNow += n; };
-async function scrape(dataset: string, input: Item[], extra = ""): Promise<Item[]> {
-  const rows = await scrapeRaw(dataset, input, extra);
+async function scrape(dataset: string, input: Item[], extra = "", limit = 0): Promise<Item[]> {
+  const rows = await scrapeRaw(dataset, input, extra, limit);
   spentNow += rows.length;
   return rows;
 }
-async function scrapeRaw(dataset: string, input: Item[], extra = ""): Promise<Item[]> {
+async function scrapeRaw(dataset: string, input: Item[], extra = "", limit = 0): Promise<Item[]> {
   if (!brightdataReady || !input.length) return [];
   const left = secondsLeft() - 15;
   if (left < 30) throw new OutOfTime();
   const deadline = Date.now() + Math.min(left, 200) * 1000;
   const r = await fetch(`${API}/scrape?dataset_id=${dataset}&format=json&include_errors=true${extra}`, {
-    method: "POST", headers: headers(), body: JSON.stringify({ input }), cache: "no-store",
+    method: "POST", headers: headers(), body: JSON.stringify({ input, ...(limit ? { limit_per_input: limit } : {}) }), cache: "no-store",
     signal: AbortSignal.timeout(Math.max(5, deadline - Date.now())),
   }).catch(() => { throw new Error("Bright Data sem resposta."); });
   if (r.status === 202) {
@@ -207,4 +212,36 @@ export async function bdX(handles: string[]): Promise<{ profiles: { handle: stri
     }
   }
   return { profiles, posts };
+}
+
+const dayOf = (v: unknown) => { const t = Date.parse(s(v)); return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : ""; };
+
+/** Comentários públicos de publicações do Instagram ou do Facebook. `own` reconhece as respostas da própria marca. */
+export async function bdComments(net: "Instagram" | "Facebook", urls: string[], perPost: number, own: (author: string) => boolean): Promise<PublicComment[]> {
+  const list = urls.filter((u) => (net === "Instagram" ? IG_POST : FB_POST).test(u)).map((url) => ({ url }));
+  const rows = await scrape(net === "Instagram" ? DS.igComments : DS.fbComments, list, "", perPost);
+  return rows.flatMap((r): PublicComment[] => {
+    const text = s(r.comment ?? r.comment_text);
+    if (!saysSomething(text) || own(s(r.comment_user ?? r.user_name))) return [];
+    return [{ text, platform: net, post_url: s(r.post_url) || s((r.input as Item | undefined)?.url) || s(r.url), date: dayOf(r.comment_date ?? r.date_created), likes: n(r.likes_number ?? r.num_likes) }];
+  });
+}
+
+/** Fichas do Google Maps com este nome no país. */
+export async function bdPlaces(name: string, country: string): Promise<PlaceHit[]> {
+  const rows = await scrape(DS.gmaps, [{ country: country.toUpperCase(), keyword: name }], "&type=discover_new&discover_by=location", 6);
+  return rows.filter((r) => r.permanently_closed !== true).map((r) => ({ id: s(r.place_id), name: s(r.name), url: s(r.url), website: s(r.open_website), rating: Number(r.rating) || null, count: n(r.reviews_count), address: s(r.address) })).filter((p) => p.name && p.url);
+}
+
+/** Avaliações do Google das fichas dadas, das mais recentes para as mais antigas. */
+export async function bdReviews(urls: string[], perPlace = 60): Promise<{ reviews: PublicComment[]; places: PlaceHit[] }> {
+  const rows = await scrape(DS.gmapsReviews, urls.map((url) => ({ url, sort_by: "Newest" })), "", perPlace);
+  const reviews: PublicComment[] = [], places = new Map<string, PlaceHit>();
+  for (const r of rows) {
+    const id = s(r.place_id), url = s((r.input as Item | undefined)?.url) || s(r.url);
+    if (id && !places.has(id)) places.set(id, { id, name: s(r.place_name), url, website: "", rating: Number(r.place_general_rating) || null, count: n(r.overall_place_riviews), address: s(r.address) });
+    const text = s(r.review);
+    if (saysSomething(text)) reviews.push({ text, platform: "Google", post_url: url, date: dayOf(r.review_date), likes: n(r.number_of_likes), stars: n(r.review_rating), place: s(r.place_name) });
+  }
+  return { reviews, places: [...places.values()] };
 }

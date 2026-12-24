@@ -6,6 +6,7 @@ import { isLive, LIVE_HINT, postApi } from "@/lib/api-client";
 import { BRAND_FIELDS } from "@/lib/constants";
 import { fieldValue, setField } from "@/lib/brand";
 import { uid } from "@/lib/format";
+import { LINKS } from "./brand-links";
 import type { Brand, BrandField, BrandIntel } from "@/lib/types";
 
 /** O Claude lê os links da marca e propõe a ficha. A pessoa escolhe campo a campo o que entra. */
@@ -15,12 +16,12 @@ export function BrandResearch({ brand, auto }: { brand: Brand; auto?: boolean })
   const [busy, setBusy] = useState(false);
   const [sel, setSel] = useState<Record<string, boolean>>({});
   const [dismissed, setDismissed] = useState("");
-  const urls = Object.values(brand.links).filter(Boolean) as string[];
+  const urls = LINKS.map((l) => brand.links[l.key]).filter(Boolean) as string[];
 
   useEffect(() => {
     if (!latest) return;
     const s: Record<string, boolean> = {};
-    for (const [k, v] of Object.entries(latest.proposal)) if (v && v.trim()) s[k] = !fieldValue(brand, k).trim();
+    for (const [k, v] of Object.entries(latest.proposal)) if (k !== "audience" && v && v.trim()) s[k] = !fieldValue(brand, k).trim();
     setSel(s);
   }, [latest?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -38,7 +39,7 @@ export function BrandResearch({ brand, auto }: { brand: Brand; auto?: boolean })
 
   useEffect(() => { if (auto && isLive && !latest && urls.length) run(); }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const keys = latest ? BRAND_FIELDS.filter((f) => latest.proposal[f.key]?.trim()) : [];
+  const keys = latest ? BRAND_FIELDS.filter((f) => f.key !== "audience" && latest.proposal[f.key]?.trim()) : [];
   const apply = () => {
     let b = brand, n = 0;
     for (const [k, on] of Object.entries(sel)) { const v = latest?.proposal[k as BrandField]; if (on && v) { b = setField(b, k, v); n++; } }

@@ -10,6 +10,7 @@ import { cutCaption, voiceData, voicePosts, VOICE_ID, type VoiceData } from "@/l
 import { FORMAT_PT } from "@/lib/competitive";
 import type { Brand, CompetitorPost } from "@/lib/types";
 import { NetLogo } from "./platform-icon";
+import { PieceCopy } from "./piece-copy";
 import { Media, Modal, useCopy } from "./ui";
 
 const PAGE = 24;
@@ -70,7 +71,7 @@ export function BrandPosts({ brand, busy }: { brand: Brand; /** Auditoria em cur
             <button key={p.id} className="mk-post" onClick={() => setOpen(p.id)} aria-label={`Abrir a publicação de ${day(p.posted_at)} no ${p.platform}`}>
               <Media url={p.media_url} seed={p.id} className="mk-post-im" />
               <span className="mk-post-m"><NetLogo name={p.platform} size={14} /> {day(p.posted_at)}{c.doubt && <i>Por confirmar</i>}</span>
-              {c.text && <b>{c.text.replace(/\s*\n\s*/g, " ")}</b>}
+              {c.text && <PieceCopy brand={brand} text={c.text} />}
               {p.caption.trim() && <span className="mk-post-c">{p.caption}</span>}
             </button>
           );

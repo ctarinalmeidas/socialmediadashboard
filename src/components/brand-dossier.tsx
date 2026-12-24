@@ -16,12 +16,15 @@ import { stratOf } from "@/lib/strategy";
 import { today } from "@/lib/format";
 import type { Brand } from "@/lib/types";
 import { AutoText } from "./brief";
+import { AudienceProfile } from "./audience-profile";
+import { BrandComments } from "./brand-comments";
 import { BrandAssets } from "./brand-assets";
 import { ReadLogList } from "./brand-audit";
 import { BrandKeywords } from "./brand-keywords";
 import { BrandLinksCard } from "./brand-links";
 import { BrandResearch } from "./brand-research";
 import { IntegrationsPanel } from "./integrations";
+import { PieceCopy } from "./piece-copy";
 import { Media } from "./ui";
 
 type Save = (b: Brand) => void;
@@ -70,7 +73,7 @@ export function BrandSummary({ brand, save }: { brand: Brand; save: Save }) {
   const fields = BRAND_FIELDS.filter((f) => !ELSEWHERE.has(f.key));
   const filled = fields.filter((f) => fieldValue(brand, f.key).trim()), blank = fields.filter((f) => !fieldValue(brand, f.key).trim());
   const intel = db.brand_intel.filter((i) => i.brand_id === brand.id).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-  const proposed = intel ? BRAND_FIELDS.filter((f) => { const v = intel.proposal[f.key]?.trim(); return v && v !== fieldValue(brand, f.key).trim(); }).length : 0;
+  const proposed = intel ? BRAND_FIELDS.filter((f) => f.key !== "audience").filter((f) => { const v = intel.proposal[f.key]?.trim(); return v && v !== fieldValue(brand, f.key).trim(); }).length : 0;
   const one = brand.profile?.oneLiner || st.audit?.oneLiner || "";
   const areas = [...new Set((know?.facts ?? []).map((f) => f.area))].map((a) => ({ area: a, facts: know!.facts.filter((f) => f.area === a) }));
   return (
@@ -137,7 +140,7 @@ export function BrandTone({ brand, save, onPosts }: { brand: Brand; save: Save; 
                   <div className="mk-fam-t"><h3>{f.name}</h3><span>{Math.round((f.posts.length / total) * 100)}%</span></div>
                   <p>{f.when}</p>
                   <div className="mk-fam-x">
-                    {f.posts.filter((id) => pieces.has(id)).slice(0, 3).map((id) => { const p = pieces.get(id)!; return <figure key={id}><Media url={media.get(id)} seed={id} /><figcaption>{(p.cover || p.caption).replace(/\s*\n\s*/g, " ")}</figcaption></figure>; })}
+                    {f.posts.filter((id) => pieces.has(id)).slice(0, 3).map((id) => { const p = pieces.get(id)!; return <figure key={id}><Media url={media.get(id)} seed={id} /><figcaption>{p.cover ? <PieceCopy brand={brand} text={p.cover} /> : p.caption}</figcaption></figure>; })}
                   </div>
                   <dl><dt>Texto da peça</dt><dd>{f.cover}</dd><dt>Legenda</dt><dd>{f.caption}</dd></dl>
                 </article>
@@ -161,19 +164,17 @@ export function BrandAudience({ brand, save }: { brand: Brand; save: Save }) {
   const seen = st.audit?.audience ?? [];
   const signals = [...(brand.signals ?? [])].sort((a, b) => b.count - a.count);
   const kinds = [...new Set(signals.map((s) => s.kind))];
+  const [reading, setReading] = useState(true);
   return (
     <div className="mk-stack">
-      <section className="mk-card">
-        <header><h2>Público</h2><Link href="/estrategia?passo=publico">Editar segmentos na Estratégia</Link></header>
-        <AutoText value={fieldValue(brand, "audience")} editable placeholder="Descrição do público" label="Público" onCommit={(v) => save(setField(brand, "audience", v))} />
-      </section>
+      <AudienceProfile brand={brand} save={save} waiting={reading} />
       {personas.length > 0 && (
         <div className="mk-grid">
           {personas.map((p) => (
             <section key={p.id} className="mk-card">
               <header><h2>{p.name}</h2><span>{p.age}</span></header>
               {p.description && <p>{p.description}</p>}
-              <dl className="mk-pairs">{([["Quer conseguir", p.job], ["Deseja", p.needs], ["Impede", p.pains], ["Hesita", p.objections], ["Onde está", p.channels]] as const).filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+              <dl className="mk-pairs">{([["Objetivo", p.job], ["O que deseja", p.needs], ["Dificuldades", p.pains], ["Hesitações", p.objections], ["Onde está", p.channels]] as const).filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
             </section>
           ))}
         </div>
@@ -183,11 +184,11 @@ export function BrandAudience({ brand, save }: { brand: Brand; save: Save }) {
       )}
       {kinds.length > 0 && (
         <section className="mk-card">
-          <header><h2>O que dizem nos comentários</h2></header>
+          <header><h2>Dúvidas e opiniões</h2></header>
           <div className="mk-facts">{kinds.map((k) => <div key={k}><h3>{SIGNAL[k] ?? "Comentários"}</h3><ul>{signals.filter((s) => s.kind === k).slice(0, 5).map((s) => <li key={s.text}>“{s.text}”</li>)}</ul></div>)}</div>
         </section>
       )}
-      {!personas.length && !seen.length && !kinds.length && <None title="Sem segmentos" text="A auditoria identifica o público a partir do site e dos comentários." />}
+      <BrandComments brand={brand} onReading={setReading} />
     </div>
   );
 }

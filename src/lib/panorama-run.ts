@@ -149,8 +149,8 @@ async function recommendPosts(
   const res = await structured<{ posts: PostRec[] }>(recPrompt(b, m, facts, brandContext(b), voice), recSchema, { effort: "medium", maxTokens: 16000 });
   // Antes da validação, cada proposta é posta ao lado das publicações reais e reescrita se não soar à marca.
   const all = res.posts ?? [];
-  const said = await inVoice(voice, all.map((r, i) => ({ key: `R${i + 1}`, about: `${r.concept} Formato: ${r.format}.`, texts: [{ label: "Texto da peça", text: r.title }, { label: "Primeira frase da legenda", text: r.hook }] })), [...m, ...facts].map((f) => f.text).join("\n"));
-  const written = all.map((r, i) => { const [title, hook] = said.get(`R${i + 1}`) ?? [r.title, r.hook]; return { ...r, title, hook }; });
+  const said = await inVoice(voice, all.map((r, i) => ({ key: `R${i + 1}`, about: `${r.concept} Formato: ${r.format}.`, texts: [{ label: "Texto da peça", text: r.title }, { label: "Primeira frase da legenda", text: r.hook }, { label: "Frase que acompanha o título na peça", text: r.sub ?? "" }] })), [...m, ...facts].map((f) => f.text).join("\n"));
+  const written = all.map((r, i) => { const [title, hook, sub] = said.get(`R${i + 1}`) ?? [r.title, r.hook, r.sub ?? ""]; return { ...r, title, hook, sub }; });
   const { ok, rejected } = checkRecs(written, b, m, facts, 3, voice);
   if (rejected.length) console.log(`[panorama] ${b.id} recomendações recusadas:`, rejected);
   return ok.length ? { posts: ok, voiced: !!voice } : { posts: [], voiced: !!voice, note: "Nenhuma proposta desta leitura estava apoiada nos dados e no que a marca vende; a próxima leitura tenta outra vez." };
