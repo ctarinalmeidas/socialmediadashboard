@@ -21,6 +21,14 @@ import { refreshProducts } from "@/lib/use-products";
 import Link from "next/link";
 import { NeedData, n1, saveStrat } from "./estrategia/shared";
 
+/** Lê e confirma todas as peças da amostra; o que não cabe num pedido segue no seguinte. */
+async function readAll(brandId: string) {
+  for (let i = 0; i < 4; i++) {
+    const r = await postApi<{ left: number; added: number }>("/api/voice", { brand_id: brandId });
+    if (!r.left || !r.added) return;
+  }
+}
+
 const clip = (s: string, n: number) => (s || "").replace(/\s+/g, " ").trim().slice(0, n);
 
 type Out = Omit<Audit, "changes"> & { changes: Omit<AuditChange, "id">[]; _site?: string; _sources?: NonNullable<StrategyState["readLog"]> };
@@ -29,7 +37,7 @@ type Out = Omit<Audit, "changes"> & { changes: Omit<AuditChange, "id">[]; _site?
  * Auditoria da marca (na Marca desde 23/12): a partir dos links, recolhe as publicações públicas e lê o site. Este componente corre a
  * auditoria e mostra o andamento; o que ela apura lê-se na página (`brand-dossier.ts`) e as mudanças propostas tratam-se na Estratégia.
  */
-export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: Brand) => void; children: (a: { redo: () => void; busy: boolean; ready: boolean }) => React.ReactNode }) {
+export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: Brand) => void; children: (a: { redo: () => void; busy: boolean; ready: boolean; /** Andamento e avisos da auditoria. */ panel: React.ReactNode }) => React.ReactNode }) {
   const { db, upsert, toast } = useStore();
   const st = stratOf(brand);
   const audit = st.audit;
@@ -96,8 +104,8 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
     ["produtos", "Produtos e serviços, com a página de cada um"],
     ["palavras", "Site completo (sobre, história, produtos) e palavras-chave do nicho"],
     ["concorrentes", "Concorrentes diretos no mesmo país, com as palavras-chave em comum"],
-    ["posts", "Publicações públicas da marca e dos concorrentes (Instagram e Facebook)"],
-    ["tom", "Legendas completas e texto das peças, sem alterações, para o tom real da marca"],
+    ["posts", "Publicações da marca e dos concorrentes"],
+    ["tom", "Texto das publicações da marca, com cada peça lida duas vezes"],
     ["imagens", "Logótipo, ícone, favicon e imagens"],
     ["comentarios", "Comentários das últimas publicações"],
     ["auditoria", "Diagnóstico por área"],
@@ -152,7 +160,7 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
     // 3. Tom real (legendas completas e texto escrito nas peças), imagens e comentários em paralelo.
     mark("tom", "on"); mark("imagens", "on"); mark("comentarios", "on");
     await Promise.all([
-      postApi("/api/voice", { brand_id: brand.id }).then(() => mark("tom", "ok"), () => mark("tom", "erro")),
+      readAll(brand.id).then(() => mark("tom", "ok"), () => mark("tom", "erro")),
       fetchBrandAssets(brand, upsert).then(() => mark("imagens", "ok"), () => mark("imagens", "erro")),
       postApi<{ comments: unknown[] }>("/api/comments", { brand_id: brand.id }).then((r) => {
         upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "comments", data: r as unknown as never, sources: [], created_at: new Date().toISOString() });
@@ -213,15 +221,19 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
   const doneN = AUTO_STEPS.filter(([k]) => prog[k] === "ok" || prog[k] === "erro").length;
 
   const first = !audit && !st.auditSkip && existing.length > 0;
-  return (
+  const current = AUTO_STEPS.find(([k]) => prog[k] === "on")?.[1];
+  const failed = AUTO_STEPS.filter(([k]) => prog[k] === "erro");
+  const panel = (
     <>
       {Object.keys(prog).length > 0 && (
-        <section className="card pad auto-audit" role="status" aria-live="polite">
-          <div className="strat-block-h"><h3>{autoOn ? "Auditoria completa em curso" : "Auditoria completa concluída"}</h3><span className="tiny muted">{doneN} de {AUTO_STEPS.length}{autoOn ? ". Demora alguns minutos; pode continuar noutra página desde que este separador fique aberto." : ""}</span><span className="spacer" />{prog.ficha === "ok" && <Link className="btn sm" href="#identidade">Rever a ficha proposta</Link>}</div>
-          <div className="deep-bar" aria-hidden><i style={{ width: `${(doneN / AUTO_STEPS.length) * 100}%` }} /></div>
-          <ol className="auto-steps">
-            {AUTO_STEPS.map(([k, label]) => <li key={k} className={prog[k] === "ok" ? "ok" : prog[k] === "on" ? "on" : prog[k] === "erro" ? "err" : ""}>{label}{prog[k] === "erro" ? ": não foi possível concluir" : ""}</li>)}
-          </ol>
+        <section className="mk-run" role="status" aria-live="polite">
+          <div className="mk-run-h">
+            <b>{autoOn ? "Auditoria em curso" : failed.length ? "Auditoria concluída, com etapas por repetir" : "Auditoria concluída"}</b>
+            <span>{autoOn ? current ?? "A preparar" : failed.length ? failed.map(([, l]) => l).join("; ") : "Toda a informação está atualizada."}</span>
+            <span className="mk-run-n">{doneN} de {AUTO_STEPS.length}</span>
+          </div>
+          <div className="mk-bar" aria-hidden><i style={{ width: `${(doneN / AUTO_STEPS.length) * 100}%` }} /></div>
+          {autoOn && <p>Demora alguns minutos. É possível continuar noutra página da Marca, com este separador do navegador aberto.</p>}
           {deep && TOOL_PHASES.includes(deep.phase as AutoStep) && (
             <div hidden>
               {deep.phase === "temas" && <OpportunityMap brand={brand} save={save} points={[]} after={deep.start} />}
@@ -240,14 +252,14 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
             <button className="btn primary" onClick={() => void startDeep()} disabled={!links.length}>Auditar a marca</button>
             <button className="btn" onClick={() => saveStrat(brand, save, { auditSkip: true })}>Dispensar a auditoria</button>
           </div>
-          {!links.length && <span className="tiny muted">Para auditar, faltam os links da marca, em Fontes.</span>}
+          {!links.length && <span className="tiny muted">Para auditar, faltam os links da marca, em Ligações.</span>}
         </section>
       )}
       <ToolStatus t={t} busyText="A ler o site e as publicações. Demora um a dois minutos." />
-      {!audit && !t.busy && !autoOn && !first && <NeedData text={links.length ? "A auditoria desta marca ainda não foi concluída." : "Sem links da marca não há auditoria. O site e as redes indicam-se em Fontes."} />}
-      {children({ redo: () => void startDeep(), busy: autoOn || t.busy, ready: links.length > 0 })}
+      {!audit && !t.busy && !autoOn && !first && <NeedData text={links.length ? "A auditoria desta marca ainda não foi concluída." : "Sem links da marca não há auditoria. O site e as redes indicam-se em Ligações."} />}
     </>
   );
+  return <>{children({ redo: () => void startDeep(), busy: autoOn || t.busy, ready: links.length > 0, panel })}</>;
 }
 
 /* Páginas e pesquisas que a auditoria leu de facto (método do Agent Reach: um bloqueio ou uma página vazia não contam como fonte). */

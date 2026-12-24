@@ -14,16 +14,28 @@ import { scorePosts } from "./outliers";
 
 export const VOICE_ID = (brandId: string) => `voice-${brandId}`;
 /** Muda quando a leitura muda de método: os textos transcritos ficam, a leitura refaz-se. */
-export const VOICE_VERSION = 1;
+export const VOICE_VERSION = 2;
 /** Abaixo disto não há hábito para seguir. */
 export const MIN_PIECES = 6;
 export const MAX_PIECES = 120;
+/** Amostra mínima pedida pela Cat (24/12): com menos do que isto no último ano, entram as publicações anteriores. */
+export const SAMPLE_MIN = 30;
+/** Uma imagem que não abriu volta a ser tentada passado este tempo. */
+const RETRY_MS = 3 * 86400000;
 
 export interface VoiceFamily { name: string; when: string; cover: string; caption: string; posts: string[] }
 export interface VoiceBook { families: VoiceFamily[]; signatures: string[]; habits: string[]; avoid: string[] }
 export interface VoiceData {
   /** Texto escrito em cada peça, tal e qual ("" = lida e sem texto). Chave = id da publicação. */
   covers: Record<string, string>;
+  /**
+   * Confirmação de cada texto: cada imagem é lida duas vezes em separado. "ok" = as duas leituras coincidem (ou uma terceira desempatou);
+   * "duvida" = não coincidem, por isso o texto não serve de referência ao tom.
+   * "equipa" = corrigido à mão em Marca > Publicações.
+   */
+  checks?: Record<string, "ok" | "duvida" | "equipa">;
+  /** Imagens que não abriram, com a data da tentativa: não contam como lidas nem como peças sem texto. */
+  closed?: Record<string, string>;
   book?: VoiceBook;
   /** Publicações que a leitura já teve em conta. */
   read?: number;
@@ -36,30 +48,36 @@ export interface Voice { pieces: VoicePiece[]; book: VoiceBook }
 /** Publicações da marca do último ano, das mais recentes para as mais antigas, sem a mesma legenda repetida noutra rede. */
 export function voicePosts(posts: CompetitorPost[], brandId: string, now = Date.now()): CompetitorPost[] {
   const since = new Date(now - 365 * 86400000).toISOString(), seen = new Set<string>();
-  return posts
-    .filter((p) => p.competitor_id === `self-${brandId}` && p.posted_at >= since && (p.caption || p.media_url))
+  const all = posts
+    .filter((p) => p.competitor_id === `self-${brandId}` && p.posted_at && (p.caption || p.media_url))
     .sort((a, b) => b.posted_at.localeCompare(a.posted_at))
-    .filter((p) => { const k = plain(withoutTags(p.caption)); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; })
-    .slice(0, MAX_PIECES);
+    .filter((p) => { const k = plain(withoutTags(p.caption)); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; });
+  return all.slice(0, Math.min(MAX_PIECES, Math.max(SAMPLE_MIN, all.filter((p) => p.posted_at >= since).length)));
 }
 
 export const voiceData = (insights: Pick<Insight, "id" | "data">[], brandId: string): VoiceData | undefined => insights.find((i) => i.id === VOICE_ID(brandId))?.data as unknown as VoiceData | undefined;
 
-/** O texto da imagem ainda por ler. */
-export const unread = (posts: CompetitorPost[], d: VoiceData | undefined) => posts.filter((p) => p.media_url && d?.covers[p.id] === undefined);
-/** A leitura faz-se com 6 ou mais publicações e refaz-se com 10 novas ou quando o método muda. */
-export const bookDue = (n: number, d: VoiceData | undefined) => n >= MIN_PIECES && (!d?.book || d.v !== VOICE_VERSION || n >= (d.read ?? 0) + 10);
+/** O texto da imagem ainda por ler e confirmar. */
+export const unread = (posts: CompetitorPost[], d: VoiceData | undefined, now = Date.now()) => posts.filter((p) => p.media_url && !d?.checks?.[p.id] && !(now - Date.parse(d?.closed?.[p.id] ?? "") < RETRY_MS));
+/** Os textos de peças que servem de referência: fora os que duas leituras não confirmaram. */
+export const sureCovers = (d: VoiceData | undefined): Record<string, string> => Object.fromEntries(Object.entries(d?.covers ?? {}).filter(([id]) => d?.checks?.[id] !== "duvida"));
+/** Duas transcrições dizem o mesmo: as mesmas palavras, acentos e pontuação que muda o sentido; maiúsculas e quebras de linha não contam. */
+export const sameText = (a: string, b: string) => { const k = (s: string) => (s || "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}?!%€]+/gu, " ").replace(/\s*([?!%€])\s*/g, "$1").trim(); return k(a) === k(b); };
+/** Legenda que a rede entregou cortada ("… ver mais"): não serve de referência. */
+export const cutCaption = (s: string) => /(…|\.{3})\s*(ver mais|mais|see more|more)\s*$/i.test(s.trim());
+/** A leitura faz-se com 6 ou mais publicações e refaz-se, na auditoria, quando a amostra ou o método mudaram. */
+export const bookDue = (n: number, d: VoiceData | undefined) => n >= MIN_PIECES && (!d?.book || d.v !== VOICE_VERSION || n !== d.read);
 
 export function piecesOf(posts: CompetitorPost[], covers: Record<string, string>): VoicePiece[] {
   const ratio = new Map(scorePosts(posts).map((s) => [s.post.id, s.ratio]));
-  return posts.map((p) => ({ id: p.id, cover: covers[p.id] ?? "", caption: p.caption, platform: p.platform, type: p.media_type, date: p.posted_at.slice(0, 10), ratio: ratio.get(p.id) ?? 0 })).filter((p) => p.cover || p.caption.trim());
+  return posts.map((p) => ({ id: p.id, cover: covers[p.id] ?? "", caption: cutCaption(p.caption) ? "" : p.caption, platform: p.platform, type: p.media_type, date: p.posted_at.slice(0, 10), ratio: ratio.get(p.id) ?? 0 })).filter((p) => p.cover || p.caption.trim());
 }
 
 /** A voz pronta a usar; null enquanto a marca não tiver leitura. */
 export function voiceOf(db: { insights: Pick<Insight, "id" | "data">[]; competitor_posts: CompetitorPost[] }, brandId: string): Voice | null {
   const d = voiceData(db.insights, brandId);
   if (!d?.book) return null;
-  const pieces = piecesOf(voicePosts(db.competitor_posts, brandId), d.covers);
+  const pieces = piecesOf(voicePosts(db.competitor_posts, brandId), sureCovers(d));
   return pieces.length >= MIN_PIECES ? { pieces, book: d.book } : null;
 }
 

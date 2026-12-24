@@ -69,7 +69,7 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
     const { data: recent } = await sb.from("competitor_posts").select("competitor_id").eq("brand_id", brandId).gte("fetched_at", since).limit(2000);
     const count = new Map<string, number>();
     for (const r of recent ?? []) count.set(r.competitor_id, (count.get(r.competitor_id) ?? 0) + 1);
-    for (const [id, k] of count) if (k >= 15) fresh.add(id);
+    for (const [id, k] of count) if (k >= (id === `self-${brandId}` ? 30 : 15)) fresh.add(id);
   }
 
   const byIg = new Map(list.filter((c) => c.instagram).map((c) => [igHandle(c.instagram), c]));
@@ -146,6 +146,11 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
       if (bi.status === "rejected") { bdErr.push(bi.reason instanceof Error ? bi.reason.message : "Bright Data (Instagram) falhou"); continue; }
       for (const pr of bi.value.profiles) { const c = byIg.get(pr.handle); if (c) up(c.id, { followers: pr.followers, media_count: pr.posts }); }
       for (const p of bi.value.posts) { const c = byIg.get(p.handle); if (c) { rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now }); covered.ig.add(c.id); } }
+    }
+    // Auditoria: a amostra da marca tem pelo menos 30 publicações (Cat, 24/12). Se o Bright Data trouxe menos do que a conta tem, o Apify completa.
+    if (opts.deep) for (const c of igB) {
+      const got = rows.filter((r) => r.competitor_id === c.id && r.platform === "Instagram").length;
+      if (got < Math.min(30, updates.get(c.id)?.media_count ?? c.media_count ?? 30)) covered.ig.delete(c.id);
     }
     for (const [bf, sent] of [[bf1, fbB], [bf2, fbR]] as const) {
       if (bf.status === "rejected") { bdErr.push(bf.reason instanceof Error ? bf.reason.message : "Bright Data (Facebook) falhou"); continue; }

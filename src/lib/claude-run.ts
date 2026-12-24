@@ -47,13 +47,16 @@ export async function structured<T>(prompt: string, schema: Record<string, unkno
 }
 
 /** Descarrega uma imagem pública (até 1,5 MB) para a mandar ao modelo. */
+/** Nenhuma imagem do pedido abriu: não vale a pena perguntar nada ao modelo. */
+export class NoImages extends Error { constructor() { super("As imagens não abriram."); } }
+
 async function imageData(url: string): Promise<{ mimeType: string; data: string } | null> {
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(10000), cache: "no-store" });
     const type = r.headers.get("content-type") ?? "";
     if (!r.ok || !/^image\/(jpeg|png|webp|gif)/.test(type)) return null;
     const buf = Buffer.from(await r.arrayBuffer());
-    if (buf.length > 1_500_000) return null;
+    if (buf.length > 4_000_000) return null;
     return { mimeType: type.split(";")[0], data: buf.toString("base64") };
   } catch { return null; }
 }
@@ -62,8 +65,10 @@ async function imageData(url: string): Promise<{ mimeType: string; data: string 
  * Análise com imagens: cada item é um texto (por exemplo os dados de uma publicação) seguido da imagem dela.
  * Imagens que não abrem ficam de fora e o texto diz isso, para o modelo não descrever o que não viu.
  */
-export async function see<T>(intro: string, items: { label: string; image?: string }[], schema: Record<string, unknown>, opts: { system?: string; maxTokens?: number; light?: boolean } = {}): Promise<T> {
+export async function see<T>(intro: string, items: { label: string; image?: string }[], schema: Record<string, unknown>, opts: { system?: string; maxTokens?: number; light?: boolean; /** Recebe a posição das imagens que abriram mesmo. */ opened?: Set<number> } = {}): Promise<T> {
   const imgs = await Promise.all(items.map((it) => (it.image ? imageData(it.image) : Promise.resolve(null))));
+  imgs.forEach((x, i) => { if (x) opts.opened?.add(i); });
+  if (opts.opened && !opts.opened.size) throw new NoImages();
   if (!useClaude()) {
     const parts: Part[] = [{ text: intro }];
     items.forEach((it, i) => { parts.push({ text: `\n${it.label}${imgs[i] ? "" : "\n(sem imagem disponível)"}` }); if (imgs[i]) parts.push({ inlineData: imgs[i]! }); });

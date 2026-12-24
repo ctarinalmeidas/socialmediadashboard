@@ -3,7 +3,6 @@
   "framework": "nextjs",
   "crons": [
     { "path": "/api/refresh", "schedule": "0 6 * * *" },
-    { "path": "/api/voice", "schedule": "30 6 * * *" },
     { "path": "/api/panorama", "schedule": "0 7 * * *" },
     { "path": "/api/brainstorm/daily", "schedule": "0 8 * * *" }
   ]
