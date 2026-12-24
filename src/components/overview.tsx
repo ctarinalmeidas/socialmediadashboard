@@ -4,9 +4,9 @@ import { keywordsOf } from "@/lib/keywords-shared";
 import { refreshKeywords } from "@/lib/use-keywords";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2 } from "lucide-react";
+import { ArrowRight, Plus, Trash2, TrendingUp, TriangleAlert } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { overviewInsights } from "@/lib/overview-insights";
+import { overviewReading, type OverviewInsight } from "@/lib/overview-insights";
 import { useRadar } from "@/lib/use-radar";
 import { isLive, postApi } from "@/lib/api-client";
 import { findAndTrackRivals, RIVALS_EVERY, RIVALS_RULE, RIVALS_TARGET } from "@/lib/rivals-client";
@@ -182,27 +182,53 @@ export function Diagnosis({ brand }: { brand: Brand }) {
   );
 }
 
-/* ---------------- Insights: uma frase por área, calculada no momento com os dados das outras páginas ---------------- */
+/* ---------------- Insights: o que está a resultar e o que precisa de atenção (contas em `overview-insights.ts`) ---------------- */
+
+/** O que está entre ** fica destacado. */
+const strong = (text: string) => text.split("**").map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
+
+/** O primeiro de cada lado leva a comparação desenhada; os outros ficam só com o texto. */
+function InsightCard({ x, first }: { x: OverviewInsight; first: boolean }) {
+  const max = Math.max(...(x.bars ?? []).map((b) => b.value), 0);
+  return (
+    <li>
+      <Link href={x.href} className={`ov-in-i ${first ? "first" : ""}`}>
+        <span className="ov-in-h"><b>{x.title}</b><small>{x.source}</small></span>
+        <span className="ov-in-t">{strong(x.text)}</span>
+        {first && x.bars && max > 0 && (
+          <span className="ov-in-bars" aria-hidden>
+            {x.bars.map((b, i) => (
+              <span key={i}><small>{b.label}</small><i><i style={{ width: `${Math.max(2, (b.value / max) * 100)}%` }} /></i><em>{b.show}</em></span>
+            ))}
+          </span>
+        )}
+        {x.next && <span className="ov-in-go"><ArrowRight size={13} aria-hidden />{x.next}</span>}
+      </Link>
+    </li>
+  );
+}
 
 export function Insights({ brand }: { brand: Brand }) {
   const { db } = useStore();
   const t = today();
   // Mantém a recolha diária das Tendências a partir da Visão geral.
   useRadar(brand);
-  const list = useMemo(() => overviewInsights(brand, db, t), [brand, db.posts, db.competitor_posts, db.competitors, db.insights, db.ideas, db.stats, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  const r = useMemo(() => overviewReading(brand, db, t), [brand, db.posts, db.competitor_posts, db.competitors, db.insights, db.stats, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cols = [
+    { id: "ov-in-good", title: "A resultar", icon: <TrendingUp size={15} aria-hidden />, list: r.good, none: "Ainda sem um padrão claro nas publicações recolhidas." },
+    { id: "ov-in-watch", title: "A precisar de atenção", icon: <TriangleAlert size={15} aria-hidden />, list: r.watch, none: "Nada a assinalar com os dados recolhidos." },
+  ];
   return (
     <section className="ov-panel" aria-labelledby="ov-ins">
-      <div className="ov-h"><h2 id="ov-ins">Insights</h2></div>
-      <ul className="ov-in">
-        {list.map((x) => (
-          <li key={x.area}>
-            <Link href={x.href} className="ov-in-i">
-              <span className="ov-in-b"><span className="ov-in-a">{x.area}</span><span className="ov-in-t">{x.text}</span></span>
-              {x.figure && <b className="ov-in-n">{x.figure}{x.unit && <small> {x.unit}</small>}</b>}
-            </Link>
-          </li>
+      <div className="ov-h"><h2 id="ov-ins">Insights</h2>{r.read.own > 0 && <span className="ov-meta">{`${fmt(r.read.own)} publicações da marca${r.read.rivals ? ` e ${fmt(r.read.rivals)} dos concorrentes` : ""} analisadas`}</span>}</div>
+      <div className="ov-in">
+        {cols.map((c) => (
+          <div key={c.id} className="ov-in-c" role="group" aria-labelledby={c.id}>
+            <h3 id={c.id}><span>{c.icon}</span>{c.title}</h3>
+            {c.list.length ? <ul>{c.list.map((x, i) => <InsightCard key={x.id} x={x} first={!i} />)}</ul> : <p className="ov-note">{r.read.own ? c.none : "Aparece quando houver publicações da marca recolhidas."}</p>}
+          </div>
         ))}
-      </ul>
+      </div>
     </section>
   );
 }

@@ -207,7 +207,7 @@ const signalTitle = (s: Signal) => {
   if (s.source === "Imprensa") return `Notícia: ${clip(s.label, 80)}`;
   return `${s.stage === "emergente" ? "Novo" : "Em crescimento"} no ${s.source}: ${quoted(s.label)}`;
 };
-interface TrendsRow { trends?: { term: string; timeline: { date: string; value: number }[]; rising?: { query: string; value: string }[]; top?: { query: string; value: string }[] }[]; asked?: { question: string; answer: string; url: string }[]; wheels?: { term: string; groups: { prefix: string; items: string[] }[] }[]; ideas?: { title: string; hook: string; format: string; pillar: string; when: string; source: string; why: string }[] }
+export interface TrendsRow { trends?: { term: string; timeline: { date: string; value: number }[]; rising?: { query: string; value: string }[]; top?: { query: string; value: string }[] }[]; asked?: { question: string; answer: string; url: string }[]; wheels?: { term: string; groups: { prefix: string; items: string[] }[] }[]; ideas?: { title: string; hook: string; format: string; pillar: string; when: string; source: string; why: string }[] }
 
 function trendPoints(brand: Brand, db: PlanDb, radar: RadarData | undefined, today: string): Point[] {
   const rows = db.insights.filter((i) => i.brand_id === brand.id && i.kind === "radar");

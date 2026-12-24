@@ -15,7 +15,7 @@ function greeting() {
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }).replace(":", "h");
 
 /**
- * Visão geral, sucinta (Cat, 24/12): ponto de situação, notas, a semana, desempenho com insights ao lado,
+ * Visão geral, sucinta (Cat, 24/12): ponto de situação, notas, a semana, insights, desempenho,
  * sugestões de publicações e o benchmark. As explicações ficam nas páginas de origem.
  */
 export default function Overview() {
@@ -56,10 +56,8 @@ export default function Overview() {
 
       {brand && (
         <>
-          <div className="ov-two">
-            <Diagnosis brand={brand} />
-            <Insights brand={brand} />
-          </div>
+          <Insights brand={brand} />
+          <Diagnosis brand={brand} />
           <NextIdeas brand={brand} latest={latest} busy={busy} />
           <SectorHot brand={brand} latest={latest} />
         </>
