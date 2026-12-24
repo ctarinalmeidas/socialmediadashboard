@@ -2,15 +2,10 @@
 import { useRouter } from "next/navigation";
 import { NotesBrief } from "@/components/notes";
 import { useStore } from "@/lib/store";
-import { longDate, today, uid } from "@/lib/format";
+import { uid } from "@/lib/format";
 import { emptyPost } from "@/lib/seed";
 import { useLastRefresh } from "@/components/freshness";
-import { Diagnosis, Insights, NextIdeas, SectorHot, Situation, WeekStrip, useFirstMorning, useMorning } from "@/components/overview";
-
-function greeting() {
-  const h = new Date().getHours();
-  return h < 13 ? "Bom dia" : h < 20 ? "Boa tarde" : "Boa noite";
-}
+import { Diagnosis, Hello, Insights, NextIdeas, SectorHot, Situation, WeekStrip, useFirstMorning, useMorning } from "@/components/overview";
 
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }).replace(":", "h");
 
@@ -38,13 +33,11 @@ export default function Overview() {
   return (
     <div className="ov">
       <div className="ov-top">
-        <div className="col" style={{ gap: 4, flex: 1, minWidth: 0 }}>
-          <span className="small muted">{greeting()} · {longDate(today())}</span>
-          <h1>{brand?.name ?? "Todas as marcas"}</h1>
-        </div>
+        <Hello />
         {brand && (
           <span className={`ov-chip ${isToday ? "" : "old"}`} role="status">
             <i aria-hidden />
+            <b>{brand.name}</b>
             {audit ? (isToday ? `Dados atualizados hoje às ${hhmm(audit)}` : `Dados atualizados a ${new Date(audit).toLocaleDateString("pt-PT")}`) : "Primeira auditoria amanhã às 7h00"}
           </span>
         )}

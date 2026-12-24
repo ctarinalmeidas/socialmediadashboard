@@ -20,6 +20,9 @@ interface Store {
   ready: boolean;
   mode: "demo" | "live";
   userEmail: string;
+  /** Nome da pessoa: o que escreveu no painel, senão o da equipa (`team_members.name`). Vazio quando não se sabe. */
+  userName: string;
+  setUserName: (name: string) => Promise<boolean>;
   brandId: string; // "all" ou id da marca
   setBrandId: (id: string) => void;
   brand: Brand | null;
@@ -50,6 +53,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [db, setDb] = useState<DB>(START);
   const [ready, setReady] = useState(false);
   const [userEmail, setUserEmail] = useState("");
+  const [userName, setName] = useState("");
   const [brandId, setBrandIdState] = useState("all");
   const [toasts, setToasts] = useState<Toast[]>([]);
 
@@ -84,11 +88,16 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           router.replace("/entrar");
           return;
         }
-        setUserEmail(data.session.user.email ?? "");
+        const user = data.session.user, email = user.email ?? "";
+        setUserEmail(email);
+        const own = String(user.user_metadata?.name ?? "").trim();
+        if (own) setName(own);
+        else void sb.from("team_members").select("name").ilike("email", email.replace(/[\\%_]/g, "\\$&")).maybeSingle().then(({ data: row }) => { if (!cancelled && row?.name) setName(String(row.name).trim()); });
         backend.current = liveBackend();
       } else {
         backend.current = localBackend();
         setUserEmail("modo demonstração");
+        setName(localStorage.getItem("smd-name") ?? "");
       }
       try {
         const loaded = await backend.current.load();
@@ -197,6 +206,17 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }
   }, [toast]);
 
+  /** Guarda o nome na conta da pessoa (Supabase Auth), para aparecer em qualquer computador. */
+  const setUserName = useCallback(async (name: string) => {
+    const v = name.trim().slice(0, 40);
+    if (isLive) {
+      const { error } = await supabase()!.auth.updateUser({ data: { name: v } });
+      if (error) { toast("Não foi possível guardar o nome. Tente outra vez."); return false; }
+    } else localStorage.setItem("smd-name", v);
+    setName(v);
+    return true;
+  }, [toast]);
+
   const signOut = useCallback(async () => {
     await supabase()?.auth.signOut();
     router.replace("/entrar");
@@ -209,10 +229,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       .filter((p) => brandId === "all" || p.brand_id === brandId)
       .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
     return {
-      db, ready, mode: isLive ? "live" : "demo", userEmail, brandId, setBrandId, brand, brandOf,
+      db, ready, mode: isLive ? "live" : "demo", userEmail, userName, setUserName, brandId, setBrandId, brand, brandOf,
       visiblePosts, upsert, remove, upload, toast, toasts, signOut,
     };
-  }, [db, ready, userEmail, brandId, setBrandId, upsert, remove, upload, toast, toasts, signOut]);
+  }, [db, ready, userEmail, userName, setUserName, brandId, setBrandId, upsert, remove, upload, toast, toasts, signOut]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
