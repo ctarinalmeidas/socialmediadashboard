@@ -13,6 +13,8 @@ import { AUDIT_AREA, brandDossier, dossierText, type DossierLine } from "@/lib/b
 import { captionRange, copyProfile } from "@/lib/copy-profile";
 import { piecesOf, sureCovers, voiceData, voicePosts } from "@/lib/voice-shared";
 import { stratOf } from "@/lib/strategy";
+import { audienceClaims } from "@/lib/audience-shared";
+import { fitData, fitKey } from "@/lib/feedback-fit-shared";
 import { today } from "@/lib/format";
 import type { Brand } from "@/lib/types";
 import { AutoText } from "./brief";
@@ -161,7 +163,10 @@ const SIGNAL: Record<string, string> = { duvida: "Dúvidas", objecao: "Objeçõe
 
 export function BrandAudience({ brand, save }: { brand: Brand; save: Save }) {
   const st = stratOf(brand), personas = (brand.personas ?? []).filter((p) => p.name);
-  const seen = st.audit?.audience ?? [];
+  const { db } = useStore();
+  // Um segmento tirado de um comentário sem relação com a marca não se mostra.
+  const claims = new Set(audienceClaims(brand, { insights: [], competitor_posts: [], brand_intel: [] }).filter((x) => fitData(db.insights, brand.id)?.marks[fitKey(x.source, x.text)]?.fit === "fora").map((x) => x.text));
+  const seen = (st.audit?.audience ?? []).filter((s) => !claims.has([s.segment, s.evidence].filter(Boolean).join(". ")));
   const signals = [...(brand.signals ?? [])].sort((a, b) => b.count - a.count);
   const kinds = [...new Set(signals.map((s) => s.kind))];
   const [reading, setReading] = useState(true);

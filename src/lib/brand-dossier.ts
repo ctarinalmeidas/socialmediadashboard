@@ -3,6 +3,7 @@
  * guardaram, com a origem e a data de cada secção; não propõe nada (as propostas estão na Estratégia e no Brainstorm de Ideias).
  */
 import { commentsOf } from "./feedback-shared";
+import { aboutBrand } from "./feedback-fit-shared";
 import type { AuditAreaId, Brand, CompetitorPost, Insight, Post } from "./types";
 import { copyProfile, captionRange, tagsIn, withoutTags } from "./copy-profile";
 import { toneWord } from "./builder";
@@ -59,7 +60,7 @@ export function brandDossier(brand: Brand, db: DossierDb, today: string): Dossie
       ...(a?.audience ?? []).map((q) => ({ label: q.confirmed ? "Segmento confirmado" : "Segmento por confirmar", text: join([q.segment, q.evidence && `${q.evidence} (${q.source})`], ". ") })),
       ...[...(brand.signals ?? [])].sort((x, y) => y.count - x.count).map((s) => ({ label: KIND[s.kind] ?? "Comentário", text: join([`“${s.text}”`, s.source, s.count > 1 && `${s.count} vezes`]) })),
       ...(said?.places ?? []).map((p) => ({ label: "Google", url: p.url, text: join([p.name, !!p.rating && `${p.rating.toLocaleString("pt-PT")} de 5`, !!p.count && `${p.count} avaliações`]) })),
-      ...(said?.comments ?? []).slice(0, 200).map((c) => ({ label: join([c.platform === "Google" ? "Avaliação do Google" : `Comentário no ${c.platform}`, !!c.stars && `${c.stars} de 5`, c.date && day(c.date)]), url: c.post_url || undefined, text: `“${c.text}”` })),
+      ...aboutBrand(db.insights, brand).slice(0, 200).map((c) => ({ label: join([c.platform === "Google" ? "Avaliação do Google" : `Comentário no ${c.platform}`, !!c.stars && `${c.stars} de 5`, c.date && day(c.date)]), url: c.post_url || undefined, text: `“${c.text}”` })),
     ],
   });
 

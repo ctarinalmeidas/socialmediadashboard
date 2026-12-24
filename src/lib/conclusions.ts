@@ -14,6 +14,7 @@ import { contentAnalysis, firstLine, tagLookup, tagValue, TAGS_ID, type ContentA
 import { scorePosts, type Scored } from "./outliers";
 import { hashtagStats, tagPlan } from "./competitive";
 import { analysePosts } from "./post-analysis";
+import { aboutBrand } from "./feedback-fit-shared";
 import { isRival } from "./handles";
 import { activeKw, norm } from "./keywords-shared";
 import { newAds, nicheStems, isNicheTag, radarWindow, tagInteractions, type RadarData } from "./radar-shared";
@@ -350,7 +351,7 @@ function audiencePoints(brand: Brand, db: PlanDb, radar: RadarData | undefined):
   (trends?.asked ?? []).forEach((a, i) => ask("perguntas", 6 - i * 0.2, a.question, "Outras perguntas do Google", `Pergunta mostrada pelo Google no país da marca: ${a.question}${a.answer ? ` Resposta atual: ${clip(a.answer, 200)}` : ""}`, a.url));
   (radar?.networks ?? []).forEach((n, k) => (n.google?.questions ?? []).slice(0, 4).forEach((q, i) => ask("pesquisa", 5 - i - k * 0.1, q, `Pesquisa no Google com ${quoted(n.k)}`, `Pergunta que as pessoas escrevem no Google sobre ${n.k}: ${q}`)));
   (trends?.wheels ?? []).forEach((w, k) => w.groups.filter((g) => g.prefix !== "vs" && g.prefix !== "melhor").forEach((g, i) => g.items.slice(0, 2).forEach((q, j) => ask("sugestoes", 3 - j - i * 0.1 - k * 0.1, q, `Sugestão do Google com ${quoted(w.term)}`, `Pesquisa sugerida pelo Google (${g.prefix}): ${q}`))));
-  const comments = dataOf<{ comments?: { text: string; post_url: string; platform?: string }[] }>(db, brand.id, "comments")?.comments ?? [];
+  const comments = aboutBrand(db.insights, brand);
   for (const c of comments.filter((x) => /\?/.test(x.text) && x.text.length > 12 && x.text.length < 220 && !/https?:|@\w+\s*$/.test(x.text)).slice(0, 12)) ask("comentarios", 4, c.text.replace(/@[\w.]+/g, "").trim(), "Pergunta num comentário", `Pergunta real num comentário a uma publicação da marca: ${quoted(clip(c.text, 220))}`, c.post_url);
   return spreadKinds(out);
 }

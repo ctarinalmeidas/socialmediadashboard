@@ -7,15 +7,16 @@ import { findAndTrackRivals, RIVALS_RULE } from "@/lib/rivals-client";
 import { uid } from "@/lib/format";
 import { scorePosts } from "@/lib/outliers";
 import { accountStats, stratOf } from "@/lib/strategy";
-import type { Audit, AuditChange, Brand, BrandLinks, StrategyState } from "@/lib/types";
+import type { Audit, AuditChange, Brand, StrategyState } from "@/lib/types";
 import { ToolStatus } from "./tool-ui";
 import { OpportunityMap } from "./estrategia/diagnostico";
 import { Publico } from "./estrategia/publico";
 import { Voz } from "./estrategia/voz";
 import { Pilares } from "./estrategia/pilares";
 import { LINKS } from "./brand-links";
-import { COMMENTS_ID, commentsOf, type CommentsData } from "@/lib/feedback-shared";
-import { proposedAudience, readAudience } from "./audience-profile";
+import { FEEDBACK_KEY } from "@/lib/feedback-shared";
+import { feedbackRows, type FeedbackReply } from "@/lib/feedback-rows";
+import { AUDIENCE_KEY, auditing, proposedAudience, readAudience } from "./audience-profile";
 import { isRival } from "@/lib/handles";
 import { fetchBrandAssets } from "./brand-assets";
 import { refreshKeywords } from "@/lib/use-keywords";
@@ -72,10 +73,8 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
       accounts: stats.map((s) => `${s.kind === "marca" ? "MARCA" : "concorrente"} ${s.name}: ${s.followers ?? "?"} seguidores · ${n1(s.perWeek)} por semana · ${Math.round((s.video ?? 0) * 100)}% vídeo · mediana ${n1(s.medianInter)} interações · ${n1(s.perThousand)} por mil seguidores`).join("\n"),
       posts: mine.slice().sort((a, b) => b.post.posted_at.localeCompare(a.post.posted_at)).slice(0, 60)
         .map((s) => `${s.post.id} · ${s.post.posted_at.slice(0, 10)} · ${s.post.platform} ${s.post.media_type} · ${s.total} · ${s.ratio ? s.ratio.toFixed(1) + "×" : "?"} · ${clip(s.post.caption, 260)}`).join("\n"),
-      signals: [
-        ...(brand.signals ?? []).slice(0, 40).map((s) => `- ${s.kind}: "${clip(s.text, 160)}" (${s.source})`),
-        ...(["Google", "Instagram", "Facebook"] as const).flatMap((n) => (commentsOf(db.insights, brand.id)?.comments ?? []).filter((c) => c.platform === n).slice(0, 20)).map((c) => `- ${c.platform === "Google" ? `avaliação do Google${c.stars ? `, ${c.stars} de 5` : ""}` : `comentário no ${c.platform}`}: "${clip(c.text, 160)}"`),
-      ].join("\n"),
+      // Os comentários e as avaliações só se leem depois do diagnóstico, já com a marca percebida.
+      signals: (brand.signals ?? []).slice(0, 40).map((s) => `- ${s.kind}: "${clip(s.text, 160)}" (${s.source})`).join("\n"),
     });
   };
 
@@ -112,10 +111,10 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
     ["posts", "Publicações da marca e dos concorrentes"],
     ["tom", "Texto das publicações da marca, com cada peça lida duas vezes"],
     ["imagens", "Logótipo, ícone, favicon e imagens"],
-    ["comentarios", "Comentários das redes, ficha do Google Maps e avaliações"],
     ["auditoria", "Diagnóstico por área"],
     ["ficha", "Ficha da marca proposta"],
     ["temas", "Temas e espaço livre face aos concorrentes"],
+    ["comentarios", "Comentários e avaliações do Google, escolhidos com o contexto da marca"],
     ["publico", "Público-alvo"],
     ["voz", "Tom de voz"],
     ["pilares", "Pilares de conteúdo"],
@@ -133,6 +132,10 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
     if (!isLive) { toast(LIVE_HINT); return; }
     const start = new Date().toISOString();
     setProg({});
+    // A página Público não recolhe nem descreve por sua conta enquanto a auditoria decorre.
+    sessionStorage.setItem(FEEDBACK_KEY(brand.id), "1");
+    sessionStorage.setItem(AUDIENCE_KEY(brand.id), "1");
+    auditing.add(brand.id);
     setDeep({ start, phase: "produtos" });
     // 0. Produtos e serviços: a base das palavras-chave e de tudo o que se propõe a seguir.
     mark("produtos", "on");
@@ -163,16 +166,11 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
     // 2. Publicações em profundidade (até 50 por conta no Instagram, 30 no Facebook da marca).
     mark("posts", "on");
     try { await postApi("/api/competitors/sync", { brand_id: brand.id, deep: true }); mark("posts", "ok"); } catch { mark("posts", "erro"); }
-    // 3. Tom real (legendas completas e texto escrito nas peças), imagens e comentários em paralelo.
-    mark("tom", "on"); mark("imagens", "on"); mark("comentarios", "on");
+    // 3. Tom real (legendas completas e texto escrito nas peças) e imagens em paralelo.
+    mark("tom", "on"); mark("imagens", "on");
     await Promise.all([
       readAll(brand.id).then(() => mark("tom", "ok"), () => mark("tom", "erro")),
       fetchBrandAssets(brand, upsert).then(() => mark("imagens", "ok"), () => mark("imagens", "erro")),
-      postApi<CommentsData & { links?: BrandLinks }>("/api/comments", { brand_id: brand.id }).then(({ links: maps, ...r }) => {
-        if (maps) save({ ...latest.current, links: { ...latest.current.links, ...maps } });
-        void upsert("insights", { id: COMMENTS_ID(brand.id), brand_id: brand.id, kind: "comments", data: r as unknown as never, sources: [], created_at: r.fetched_at });
-        mark("comentarios", "ok");
-      }, () => mark("comentarios", "erro")),
     ]);
     setDeep({ start, phase: "auditoria" });
   };
@@ -215,6 +213,21 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deep?.phase, phaseDone]);
+  // Só agora, com o site, os produtos, as redes e o diagnóstico lidos, se recolhem os comentários e as avaliações e se escolhem os que são de clientes.
+  const readFeedback = async (body: { only?: boolean; redo?: boolean }) => {
+    const r = await postApi<FeedbackReply>("/api/comments", { brand_id: brand.id, ...body });
+    if (r.links) save({ ...latest.current, links: { ...latest.current.links, ...r.links } });
+    for (const x of feedbackRows(brand.id, r)) void upsert("insights", x);
+    return r;
+  };
+  const pending = useRef(false);
+  useEffect(() => {
+    if (deep?.phase !== "comentarios") return;
+    mark("comentarios", "on");
+    readFeedback({ redo: true }).then((r) => { pending.current = !!r.pending?.length; mark("comentarios", "ok"); }, () => mark("comentarios", "erro"))
+      .finally(() => setDeep((x) => (x ? { ...x, phase: "publico" } : x)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deep?.phase]);
   // 7. Tendências do Google e perguntas do público.
   useEffect(() => {
     if (deep?.phase !== "tendencias") return;
@@ -228,7 +241,8 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
   useEffect(() => {
     if (deep?.phase !== "descricao") return;
     mark("descricao", "on");
-    readAudience(() => latest.current, save, upsert, proposedAudience(db.brand_intel, brand.id)).then(() => mark("descricao", "ok"), () => mark("descricao", "erro")).finally(() => setDeep((x) => (x ? { ...x, phase: "" } : x)));
+    // O que ficou a recolher em segundo plano já costuma estar pronto.
+    (pending.current ? readFeedback({ only: true }).catch(() => undefined) : Promise.resolve()).then(() => readAudience(() => latest.current, save, upsert, proposedAudience(db.brand_intel, brand.id))).then(() => mark("descricao", "ok"), () => mark("descricao", "erro")).finally(() => { auditing.delete(brand.id); setDeep((x) => (x ? { ...x, phase: "" } : x)); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deep?.phase]);
   const autoOn = Object.keys(prog).length > 0 && AUTO_STEPS.some(([k]) => prog[k] !== "ok" && prog[k] !== "erro");

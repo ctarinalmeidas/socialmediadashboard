@@ -7,6 +7,7 @@ import "server-only";
 import { admin } from "./server";
 import { metaAds, secondsLeft, type MetaAd } from "./apify";
 import { collectFeedback } from "./feedback";
+import { judgeFeedback } from "./feedback-fit";
 import { COMMENTS_ID, type CommentsData } from "./feedback-shared";
 import { syncBrand } from "./social-sync";
 import { persistAdMedia } from "./persist-media";
@@ -63,6 +64,7 @@ export async function refreshBrand(brandId: string, opts: { adsPerAccount?: numb
       const r = await collectFeedback(brandId, { sinceDays: failed.some((e) => !e.startsWith("Google:")) ? 0 : 3, reviews: failed.some((e) => e.startsWith("Google:")) || (weekly && !(Date.now() - read < 13 * 86400000)) });
       errors.push(...r.errors);
       comments = r.added;
+      if (secondsLeft() > 60) await judgeFeedback(brandId);
     } catch (e) { errors.push(`Comentários: ${e instanceof Error ? e.message : "erro"}`); }
   }
 

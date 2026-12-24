@@ -4,15 +4,21 @@
  * Escreve-se na auditoria; numa marca já auditada, uma vez ao abrir o separador. O texto da equipa nunca é substituído.
  */
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
-import { AUDIENCE_ID, AUDIENCE_SOURCES, audienceData, audienceText, FEW_SAID, mayFill, saidCount, sourceLabel, type AudienceData } from "@/lib/audience-shared";
+import { AUDIENCE_ID, AUDIENCE_RULE, AUDIENCE_SOURCES, audienceData, audienceText, FEW_SAID, mayFill, saidCount, sourceLabel, type AudienceData } from "@/lib/audience-shared";
+import { audienceComments } from "@/lib/feedback-fit-shared";
 import type { Brand, BrandIntel, Insight } from "@/lib/types";
 import { AutoText } from "./brief";
 
 type Save = (b: Brand) => void;
+/** Marca, no separador do navegador, que a descrição desta marca já foi pedida. */
+export const AUDIENCE_KEY = (brandId: string) => `smd-publico-${AUDIENCE_RULE}-${brandId}`;
+
+/** Marcas com a auditoria a decorrer: a descrição fica para a última etapa. */
+export const auditing = new Set<string>();
 
 /** Pede a descrição, guarda-a e preenche a ficha quando ninguém a escreveu. `latest` dá a marca no momento da resposta. */
 export async function readAudience(latest: () => Brand, save: Save, upsert: (t: "insights", row: Insight) => unknown, proposed: string[] = []): Promise<AudienceData> {
@@ -29,24 +35,29 @@ export const proposedAudience = (intel: Pick<BrandIntel, "brand_id" | "proposal"
 
 export function AudienceProfile({ brand, save, waiting }: { brand: Brand; save: Save; /** Os comentários ainda estão a ser recolhidos. */ waiting: boolean }) {
   const { db, ready, upsert } = useStore();
-  const d = audienceData(db.insights, brand.id);
+  const kept = audienceData(db.insights, brand.id);
+  // Uma descrição anterior à escolha dos comentários refaz-se sozinha, tal como uma feita antes de chegar a maior parte deles.
+  const said0 = useMemo(() => audienceComments(db.insights, brand).length, [db.insights, brand]);
+  const late = !!kept && said0 >= 5 && said0 >= 2 * saidCount(kept.read);
+  const d = kept?.rule === AUDIENCE_RULE ? kept : undefined, old = kept && !d ? audienceText(kept) : "";
   const [state, setState] = useState<"" | "busy" | "error">("");
   const latest = useRef(brand);
   useEffect(() => { latest.current = brand; });
   const audited = !!brand.strat?.auditAt || !!brand.strat?.auditSkip || db.competitor_posts.filter((p) => p.competitor_id === `self-${brand.id}`).length >= 6;
   const proposed = proposedAudience(db.brand_intel, brand.id);
   useEffect(() => {
-    const k = `smd-publico-${brand.id}`;
-    if (!isLive || !ready || d || waiting || !audited || sessionStorage.getItem(k)) return;
+    const k = AUDIENCE_KEY(brand.id) + (late ? `-${said0}` : "");
+    if (!isLive || !ready || (d && !late) || waiting || !audited || auditing.has(brand.id) || sessionStorage.getItem(k)) return;
     sessionStorage.setItem(k, "1");
     setState("busy");
     const run = () => readAudience(() => latest.current, save, upsert, proposed);
     // O limite gratuito do modelo é por minuto: se falhar, tenta outra vez sozinho.
     run().catch(() => new Promise((r) => setTimeout(r, 70000)).then(run)).then(() => setState(""), () => setState("error"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, d, waiting, audited, brand.id]);
+  }, [ready, d, late, waiting, audited, brand.id]);
 
-  const text = audienceText(d), own = (brand.audience ?? "").trim(), other = !!text && !!own && own !== text;
+  // O texto da leitura anterior não se mostra enquanto a nova não chega.
+  const text = audienceText(d), own = (brand.audience ?? "").trim() === old.trim() ? "" : (brand.audience ?? "").trim(), other = !!text && !!own && own !== text;
   const said = d ? saidCount(d.read) : 0;
   const list = d ? AUDIENCE_SOURCES.filter(([k]) => d.read[k]).map(([k, l]) => `${l} (${d.read[k]})`).join(", ") : "";
   return (

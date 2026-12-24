@@ -36,6 +36,8 @@ export interface FeedbackJob {
 /** Muda quando a recolha muda de método: cada marca volta a ler-se uma vez, ao abrir o separador. */
 export const FEEDBACK_RULE = 2;
 
+/** Marca, no separador do navegador, que a recolha desta marca já correu ou está a correr. */
+export const FEEDBACK_KEY = (brandId: string) => `smd-comentarios-${FEEDBACK_RULE}-${brandId}`;
 export const COMMENTS_ID = (brandId: string) => `comments-${brandId}`;
 export const FEEDBACK_SOURCES: FeedbackSource[] = ["Google", "Instagram", "Facebook"];
 export const IG_POST = /instagram\.com\/(?:[^/?#]+\/)?(?:p|reel|reels)\/[^/?#]+/i;
