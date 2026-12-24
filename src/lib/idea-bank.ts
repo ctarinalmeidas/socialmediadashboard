@@ -28,7 +28,7 @@ export interface IdeaDraft {
 
 const SOURCE_OF: Record<IdeaPage, IdeaSource> = {
   "Visão geral": "Publicações recomendadas", "Estratégia": "Estratégia", "Analítica": "Analítica", "Concorrentes": "Concorrência",
-  "Tendências": "Tendência", "Blogs": "Blogs", "Reuniões": "Reuniões", "Brainstorm": "Brainstorm", "Equipa": "Equipa", "Cliente": "Cliente",
+  "Tendências": "Tendência", "Reuniões": "Reuniões", "Brainstorm": "Brainstorm", "Equipa": "Equipa", "Cliente": "Cliente",
 };
 export const sourceOf = (page: IdeaPage): IdeaSource => SOURCE_OF[page];
 
@@ -45,7 +45,8 @@ const LEGACY: Partial<Record<IdeaSource, { page: IdeaPage; href: string }>> = {
 };
 
 export function originsOf(i: Idea): IdeaOrigin[] {
-  if (i.score?.from?.length) return i.score.from;
+  // Páginas que já não existem (Blogs, retirada a 23/12): a ideia fica, sem ligação de volta.
+  if (i.score?.from?.length) return i.score.from.map((o) => (o.page in SOURCE_OF ? o : { ...o, page: "Equipa" as const, section: "", href: "" }));
   const l = LEGACY[i.source] ?? { page: "Equipa" as const, href: "" };
   return [{ page: l.page, section: "", href: l.href, why: i.notes, url: i.link, at: i.created_at }];
 }

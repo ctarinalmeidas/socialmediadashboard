@@ -9,7 +9,7 @@ App web para planear conteúdo de várias marcas, entregar briefs a designers e 
 - **Estratégia**: auditoria, público, tom de voz, pilares, objetivos e revisão de resultados.
 - **Calendário**: lista e mês, gerar calendário, banco de ideias, datas-chave e envio ao cliente. Cada publicação tem Briefing e Aprovação do cliente, com pré-visualização por rede e exportação em PDF ou PNG.
 - **Criação**: quadro de produção. **Campanhas**: brief, peças e resultados.
-- **Analítica**, **Relatórios mensais** guardados por marca (só para a equipa) e em PDF, **Concorrentes** (orgânico e Paid Media), **Tendências** e **Blogs** do setor, com dados públicos e sem entrar nas contas.
+- **Analítica**, **Relatórios mensais** guardados por marca (só para a equipa) e em PDF, **Concorrentes** (orgânico e Paid Media) e **Tendências**, com dados públicos e sem entrar nas contas.
 - **Marca**: ficha e ligações.
 - **Partilhar**: links para o cliente (aprova, pede alterações, comenta) ou para design e vídeo (vê o briefing, carrega ficheiros). Ninguém precisa de conta.
 - **Sem dados inventados.** Sem dados reais, cada bloco mostra o que falta.

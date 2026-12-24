@@ -7,7 +7,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BarChart3, BookOpen, Compass, ExternalLink, Home, Lightbulb, MessageCircle, MessagesSquare, Package, Plus, Trash2, TrendingUp, User, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, Compass, ExternalLink, Home, Lightbulb, MessageCircle, MessagesSquare, Package, Plus, Trash2, TrendingUp, User, Users, type LucideIcon } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { FORMATS } from "@/lib/constants";
 import { dayMonth, today, uid } from "@/lib/format";
@@ -22,7 +22,7 @@ import { ConfirmButton, Seg } from "./ui";
 /** O mesmo ícone que cada página tem no menu. */
 const PAGE_ICON: Record<IdeaPage, LucideIcon> = {
   "Visão geral": Home, "Estratégia": Compass, "Analítica": BarChart3, "Concorrentes": Users, "Tendências": TrendingUp,
-  "Blogs": BookOpen, "Reuniões": MessagesSquare, "Brainstorm": Lightbulb, "Equipa": User, "Cliente": MessageCircle,
+  "Reuniões": MessagesSquare, "Brainstorm": Lightbulb, "Equipa": User, "Cliente": MessageCircle,
 };
 const PAGES = Object.keys(PAGE_ICON) as IdeaPage[];
 const FACT_ICON: Partial<Record<FactSource, LucideIcon>> = { "Estratégia": Compass, "Auditoria": Compass, "Público": Compass, "Analítica": BarChart3, "Concorrentes": Users, "Tendências": TrendingUp, "Produtos": Package };
