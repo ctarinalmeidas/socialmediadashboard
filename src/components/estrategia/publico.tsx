@@ -29,7 +29,7 @@ const INTENSITY: Record<string, number> = { queixa: 3, objecao: 3, duvida: 2, pe
 /**
  * 2 Público: encontrar o público e saber como chegar a ele.
  * Parte do que a auditoria viu; o Claude propõe segmentos com prova, a pessoa ordena-os
- * (primário, secundário, fora) e para cada um segue o caminho: quem é, o que o trava,
+ * (primário, secundário, fora) e para cada um segue o caminho: quem é, o que o faz hesitar,
  * onde está, o que o faz parar e como se sabe que chegámos.
  */
 export function Publico({ brand, save, after }: StepProps) {
@@ -168,18 +168,18 @@ export function Publico({ brand, save, after }: StepProps) {
             <li>
               <span className="rp-n">1</span>
               <div className="col" style={{ gap: 4 }}>
-                <b className="small">Quem é e o que tenta conseguir</b>
+                <b className="small">Quem é e o que pretende</b>
                 <span className="small">{cur.job || cur.description || "–"}{cur.age ? ` · ${cur.age}` : ""}</span>
               </div>
             </li>
             <li>
               <span className="rp-n">2</span>
               <div className="col" style={{ gap: 6 }}>
-                <b className="small">O que quer e o que o trava</b>
+                <b className="small">O que procura e o que o faz hesitar</b>
                 <div className="reach-3">
-                  <span className="small"><span className="tiny muted">Quer</span><br />{cur.needs || "–"}</span>
-                  <span className="small"><span className="tiny muted">Dói</span><br />{cur.pains || "–"}</span>
-                  <span className="small"><span className="tiny muted">Hesita porque</span><br />{cur.objections || "–"}</span>
+                  <span className="small"><span className="tiny muted">O que deseja</span><br />{cur.needs || "–"}</span>
+                  <span className="small"><span className="tiny muted">Dificuldades</span><br />{cur.pains || "–"}</span>
+                  <span className="small"><span className="tiny muted">Hesitações</span><br />{cur.objections || "–"}</span>
                 </div>
                 {cur.language && <div className="col" style={{ gap: 4 }}>{cur.language.split("\n").filter(Boolean).slice(0, 3).map((q) => <Quote key={q} text={q} source={cur.source || "evidência"} ok={found(q, hay)} />)}</div>}
               </div>
@@ -215,7 +215,7 @@ export function Publico({ brand, save, after }: StepProps) {
             <li>
               <span className="rp-n">4</span>
               <div className="col" style={{ gap: 6 }}>
-                <b className="small">O que o faz parar</b>
+                <b className="small">O que lhe capta a atenção</b>
                 {curReach?.hooks.length ? curReach.hooks.map((h) => {
                   const kept = (st.hooks ?? []).some((x) => x.text === h);
                   return (
@@ -230,7 +230,7 @@ export function Publico({ brand, save, after }: StepProps) {
             <li>
               <span className="rp-n">5</span>
               <div className="col" style={{ gap: 4 }}>
-                <b className="small">Como sabemos que chegámos</b>
+                <b className="small">Como confirmar que resulta</b>
                 <span className="small">{curReach?.proof || "–"}</span>
               </div>
             </li>

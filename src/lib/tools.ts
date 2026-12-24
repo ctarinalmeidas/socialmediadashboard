@@ -50,7 +50,7 @@ export const TOOLS: Record<string, Tool> = {
     prompt: (b) =>
       "Encontra o público desta marca nas redes e diz como chegar a ele (método audience-research e customer-research). Segue estes passos para cada segmento (2 a 4):\n" +
       "1. Quem é: name (concreto, não demográfico: 'Quem compra para a casa ao fim de semana', não 'Mulheres 25-45'), age, role (decide = compra; segue = segue e partilha), job (o que tenta conseguir).\n" +
-      "2. O que quer e o que o trava: needs, pains, objections.\n" +
+      "2. O que procura e o que o faz hesitar: needs, pains, objections.\n" +
       "3. Prova: quotes = frases copiadas tal e qual da evidência (comentários, avaliações, site) com source (de onde vêm). Se não houver, lista vazia, confirmed false e basis explica que é hipótese e porquê a pões.\n" +
       "4. Prioridade: priority (primario = o que mais pesa para o negócio e onde há prova; fora = não vale o esforço agora) e priorityWhy numa frase com a razão.\n" +
       "5. Onde está e como o encontrar: where = 4 a 7 entradas concretas, cada uma de um tipo: pesquisa (o que escreve na pesquisa do Instagram, TikTok ou Google), hashtag (só nichos que existem, nada genérico), conta (tipo de contas ou criadores que já segue; nomes só se aparecem na evidência), comunidade (grupos, fóruns, subreddits), local (sítios físicos ou eventos em Portugal), formato (o formato que este segmento consome). why: porquê, numa frase.\n" +

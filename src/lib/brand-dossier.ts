@@ -55,7 +55,7 @@ export function brandDossier(brand: Brand, db: DossierDb, today: string): Dossie
   const said = commentsOf(db.insights, brand.id);
   add({
     id: "publico", title: "Público", source: "Comentários, site e auditoria", href: "/estrategia?passo=publico", hrefLabel: "Abrir segmentos", lines: [
-      ...(brand.personas ?? []).filter((p) => p.name).map((p) => ({ label: p.name, text: join([p.age, p.description, p.job && `Quer conseguir: ${p.job}`, p.needs && `Deseja: ${p.needs}`, p.pains && `Impede: ${p.pains}`, p.objections && `Hesita: ${p.objections}`, p.channels && `Onde está: ${p.channels}`]) })),
+      ...(brand.personas ?? []).filter((p) => p.name).map((p) => ({ label: p.name, text: join([p.age, p.description, p.job && `Quer conseguir: ${p.job}`, p.needs && `Deseja: ${p.needs}`, p.pains && `Dificuldades: ${p.pains}`, p.objections && `Hesitações: ${p.objections}`, p.channels && `Onde está: ${p.channels}`]) })),
       ...(a?.audience ?? []).map((q) => ({ label: q.confirmed ? "Segmento confirmado" : "Segmento por confirmar", text: join([q.segment, q.evidence && `${q.evidence} (${q.source})`], ". ") })),
       ...[...(brand.signals ?? [])].sort((x, y) => y.count - x.count).map((s) => ({ label: KIND[s.kind] ?? "Comentário", text: join([`“${s.text}”`, s.source, s.count > 1 && `${s.count} vezes`]) })),
       ...(said?.places ?? []).map((p) => ({ label: "Google", url: p.url, text: join([p.name, !!p.rating && `${p.rating.toLocaleString("pt-PT")} de 5`, !!p.count && `${p.count} avaliações`]) })),

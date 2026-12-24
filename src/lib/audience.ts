@@ -42,7 +42,7 @@ export async function describeAudience(brandId: string): Promise<AudienceData> {
     "- O que procura: o que quer resolver ou conseguir com os produtos ou serviços.\n" +
     "- O que valoriza: o que elogia nos comentários e nas avaliações e o que faz as publicações ficarem acima do habitual.\n" +
     "- O que pergunta: as dúvidas que se repetem nos comentários e nas pesquisas.\n" +
-    "- O que trava: queixas, objeções e hesitações. Com queixas nos factos, este aspeto é obrigatório.\n" +
+    "- O que o faz hesitar: queixas, objeções e hesitações. Com queixas nos factos, este aspeto é obrigatório.\n" +
     "text: uma ou duas frases concretas, que só sirvam a esta marca. Sem generalidades (“pessoas que valorizam a qualidade”), sem frases feitas, sem travessões e sem escrever os códigos.\n" +
     "facts: os códigos de todos os factos que sustentam a frase, 2 a 8, de origens diferentes sempre que existam.\n" +
     "REGRAS\n" +

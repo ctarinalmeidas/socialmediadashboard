@@ -22,7 +22,7 @@ const SAID: AudienceSource[] = ["google", "instagram", "facebook"];
 
 export interface AudienceFact { id: string; source: AudienceSource; text: string; /** Copiado tal e qual: mostra-se entre aspas. */ quote?: boolean; url?: string; /** Só para o pedido (rendimento, estrelas). */ note?: string }
 
-export const ASPECTS = ["Quem é", "O que procura", "O que valoriza", "O que pergunta", "O que trava"] as const;
+export const ASPECTS = ["Quem é", "O que procura", "O que valoriza", "O que pergunta", "O que o faz hesitar"] as const;
 export type Aspect = (typeof ASPECTS)[number];
 export interface AudiencePart { aspect: Aspect; text: string; proofs: Omit<AudienceFact, "id" | "note">[] }
 export interface AudienceData {

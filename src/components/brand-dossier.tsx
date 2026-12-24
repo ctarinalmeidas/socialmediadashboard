@@ -174,7 +174,7 @@ export function BrandAudience({ brand, save }: { brand: Brand; save: Save }) {
             <section key={p.id} className="mk-card">
               <header><h2>{p.name}</h2><span>{p.age}</span></header>
               {p.description && <p>{p.description}</p>}
-              <dl className="mk-pairs">{([["Quer conseguir", p.job], ["Deseja", p.needs], ["Impede", p.pains], ["Hesita", p.objections], ["Onde está", p.channels]] as const).filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+              <dl className="mk-pairs">{([["Objetivo", p.job], ["O que deseja", p.needs], ["Dificuldades", p.pains], ["Hesitações", p.objections], ["Onde está", p.channels]] as const).filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
             </section>
           ))}
         </div>
