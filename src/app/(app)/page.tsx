@@ -1,12 +1,11 @@
 "use client";
-import { RadarBrief } from "@/components/trends-radar";
 import { useRouter } from "next/navigation";
 import { NotesBrief } from "@/components/notes";
 import { useStore } from "@/lib/store";
 import { longDate, today, uid } from "@/lib/format";
 import { emptyPost } from "@/lib/seed";
 import { useLastRefresh } from "@/components/freshness";
-import { Diagnosis, NextIdeas, SectorHot, Situation, WeekStrip, useFirstMorning, useMorning } from "@/components/overview";
+import { Diagnosis, Insights, NextIdeas, SectorHot, Situation, WeekStrip, useFirstMorning, useMorning } from "@/components/overview";
 
 function greeting() {
   const h = new Date().getHours();
@@ -16,8 +15,8 @@ function greeting() {
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }).replace(":", "h");
 
 /**
- * Visão geral: ponto de situação, a semana do calendário e a leitura da auditoria da manhã
- * (setor só com outras marcas, ideias, o que funciona e o que não funciona na marca, proposta).
+ * Visão geral, sucinta (Cat, 24/12): ponto de situação, notas, a semana, desempenho com insights ao lado,
+ * sugestões de publicações e o benchmark. As explicações ficam nas páginas de origem.
  */
 export default function Overview() {
   const { visiblePosts, brand, brandId, upsert } = useStore();
@@ -58,13 +57,11 @@ export default function Overview() {
       {brand && (
         <>
           <div className="ov-two">
-            <Diagnosis brand={brand} latest={latest} />
-            <div className="ov-side">
-              <NextIdeas brand={brand} latest={latest} busy={busy} />
-            </div>
+            <Diagnosis brand={brand} />
+            <Insights brand={brand} />
           </div>
+          <NextIdeas brand={brand} latest={latest} busy={busy} />
           <SectorHot brand={brand} latest={latest} />
-          <RadarBrief brand={brand} />
         </>
       )}
     </div>
