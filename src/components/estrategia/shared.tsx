@@ -4,7 +4,7 @@ import { ArrowRight, Check } from "lucide-react";
 import type { Brand, StrategyState } from "@/lib/types";
 import { stratOf } from "@/lib/strategy";
 
-export type StepId = "auditoria" | "publico" | "voz" | "pilares" | "redes" | "objetivos" | "adaptar";
+export type StepId = "auditoria" | "publico" | "voz" | "pilares" | "tipo" | "visual" | "redes" | "objetivos" | "adaptar";
 export type StepProps = { brand: Brand; save: (b: Brand) => void; go?: (s: StepId) => void; after?: string };
 
 /** Guarda uma parte do estado da Estratégia (brands.strat) sem tocar no resto. */

@@ -1,30 +1,27 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { stratOf } from "@/lib/strategy";
-import { usePathname, useRouter } from "next/navigation";
-import { FileText, Plus, TrendingUp, X } from "lucide-react";
+import { Plus, TrendingUp, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
-import { addDays, today, uid } from "@/lib/format";
-import { emptyPost } from "@/lib/seed";
+import { uid } from "@/lib/format";
 import { Lines } from "../charts";
 import { SaveIdea } from "../save-idea";
 import type { IdeaDraft } from "@/lib/idea-bank";
 import type { StepProps } from "./shared";
-import type { TrendsData, TrendIdea } from "@/app/api/trends/route";
+import type { TrendsData } from "@/app/api/trends/route";
 
 const COLORS = ["#e8a27c", "#6fa58a", "#d98e9b", "#7aa7d6", "#c8a46a"];
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
 /**
  * Tendências e perguntas do público, dentro do painel: Google Trends (12 meses, regiões, pesquisas a subir),
- * sugestões do Google agrupadas por pergunta (como o AlsoAsked) e um relatório de ideias a partir disso.
+ * sugestões do Google agrupadas por pergunta (como o AlsoAsked). As ideias a partir disto estão no Brainstorm de Ideias.
  * Dados guardados em insights (kind = 'trends'); refeitos todos os dias quando sobra mais de metade do crédito do Apify,
  * senão todas as semanas, e na auditoria completa.
  */
 export function Trends({ brand }: StepProps) {
   const { db, upsert, toast } = useStore();
-  const router = useRouter();
   const saved = db.insights.filter((i) => i.brand_id === brand.id && i.kind === "trends").sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   const data = saved?.data as unknown as TrendsData | undefined;
   const [busy, setBusy] = useState(false);
@@ -86,14 +83,7 @@ export function Trends({ brand }: StepProps) {
   const wheel = data?.wheels.find((w) => w.term === wheelTerm) ?? data?.wheels[0];
   const group = wheel?.groups.find((g) => g.prefix === prefix) ?? wheel?.groups[0];
 
-  // O mesmo bloco aparece na Estratégia e nas Tendências: a origem é a página onde se guarda.
-  const inTrends = usePathname().startsWith("/tendencias");
-  const ideaOf = (title: string, why: string, section: string, format = "", pillar = ""): IdeaDraft => ({ title, page: inTrends ? "Tendências" : "Estratégia", section, href: inTrends ? "/tendencias" : "/estrategia?passo=auditoria", why, format, pillar });
-  const toBrief = async (i: TrendIdea) => {
-    const p = emptyPost(uid("p_"), brand.id, addDays(today(), 7));
-    await upsert("posts", { ...p, title: i.title, pillar: brand.pillars.includes(i.pillar) ? i.pillar : p.pillar, format: i.format || p.format, status: "Briefing", concept: `${i.hook}\n\nPorquê: ${i.why}\nPesquisa: ${i.source}\nQuando: ${i.when}` });
-    router.push(`/publicacao/${p.id}?editar=1`);
-  };
+  const ideaOf = (title: string, why: string, section: string, format = ""): IdeaDraft => ({ title, page: "Tendências", section, href: "/tendencias", why, format });
 
   return (
     <section className="strat-block trends" aria-labelledby="tr-h">
@@ -197,27 +187,7 @@ export function Trends({ brand }: StepProps) {
               <ul>{data.asked.map((q) => <li key={q.question}><b className="small">{q.question}</b>{q.answer && <span className="tiny muted">{q.answer}</span>}</li>)}</ul>
             </details>
           )}
-
-          {data.ideas.length > 0 && (
-            <div className="col" style={{ gap: 10 }}>
-              <span className="cmp-h">Propostas de conteúdo</span>
-              <div className="tr-ideas">
-                {data.ideas.map((i) => (
-                  <article key={i.title} className="tr-idea">
-                    <div className="row wrap" style={{ gap: 6 }}><span className="chip t-peach">{i.format}</span>{i.pillar && <span className="chip">{i.pillar}</span>}<span className="tiny muted">{i.when}</span></div>
-                    <b>{i.title}</b>
-                    <p className="small" style={{ margin: 0 }}>&ldquo;{i.hook}&rdquo;</p>
-                    <span className="tiny muted">Fundamento: {i.source}</span>
-                    <div className="row" style={{ gap: 6, marginTop: "auto" }}>
-                      <button className="btn primary sm" onClick={() => toBrief(i)}><FileText /> Criar briefing</button>
-                      <SaveIdea brand={brand} draft={ideaOf(i.title, `${i.hook}\n${i.why}\nPesquisa: ${i.source}\nQuando: ${i.when}`, "Propostas de conteúdo", i.format, i.pillar)} />
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </div>
-          )}
-                  </>
+        </>
       )}
     </section>
   );

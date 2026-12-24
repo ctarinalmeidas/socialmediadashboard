@@ -30,7 +30,7 @@ export async function ensureSelf(brand: Brand): Promise<Competitor | null> {
 
 /** Atualiza as publicações públicas da marca e dos concorrentes. Uma chamada ao Apify por rede. */
 export interface SyncOpts {
-  /** Auditoria inicial: mais publicações por conta (Instagram até 50 da marca e 20 dos concorrentes, Facebook 30 e 10). */
+  /** Auditoria inicial: mais publicações por conta (Instagram até 80 da marca e 20 dos concorrentes, Facebook 40 e 10), para o tom da marca ter uma amostra grande. */
   deep?: boolean;
   /** Facebook dos concorrentes (no dia a dia só às segundas-feiras, para caber no crédito gratuito do Apify). */
   fbRivals?: boolean;
@@ -69,7 +69,7 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
     const { data: recent } = await sb.from("competitor_posts").select("competitor_id").eq("brand_id", brandId).gte("fetched_at", since).limit(2000);
     const count = new Map<string, number>();
     for (const r of recent ?? []) count.set(r.competitor_id, (count.get(r.competitor_id) ?? 0) + 1);
-    for (const [id, k] of count) if (k >= 15) fresh.add(id);
+    for (const [id, k] of count) if (k >= (id === `self-${brandId}` ? 30 : 15)) fresh.add(id);
   }
 
   const byIg = new Map(list.filter((c) => c.instagram).map((c) => [igHandle(c.instagram), c]));
@@ -109,8 +109,8 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
   const bdBudget = brightdataReady && secondsLeft() > 90 ? await bdLeft().catch(() => 0) : 0;
   const wd = new Date().getUTCDay();
   const rivalsToday = !!opts.deep || wd === 1 || (wd === 4 && bdBudget >= BD_MONTHLY / 2);
-  const igPer = (c: Competitor) => (opts.deep ? (c.kind === "marca" ? 30 : 20) : c.kind === "marca" ? 8 : 6);
-  const fbPer = (c: Competitor) => (opts.deep ? (c.kind === "marca" ? 20 : 10) : c.kind === "marca" ? 6 : 5);
+  const igPer = (c: Competitor) => (opts.deep ? (c.kind === "marca" ? 80 : 20) : c.kind === "marca" ? 8 : 6);
+  const fbPer = (c: Competitor) => (opts.deep ? (c.kind === "marca" ? 40 : 10) : c.kind === "marca" ? 6 : 5);
   const liDays = (c: Competitor) => (opts.deep ? 90 : c.kind === "marca" ? 4 : 10);
   type Job = { net: "ig" | "fb" | "li" | "x"; c: Competitor; cost: number };
   const jobs: Job[] = [];
@@ -147,6 +147,11 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
       for (const pr of bi.value.profiles) { const c = byIg.get(pr.handle); if (c) up(c.id, { followers: pr.followers, media_count: pr.posts }); }
       for (const p of bi.value.posts) { const c = byIg.get(p.handle); if (c) { rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now }); covered.ig.add(c.id); } }
     }
+    // Auditoria: a amostra da marca tem pelo menos 30 publicações (Cat, 24/12). Se o Bright Data trouxe menos do que a conta tem, o Apify completa.
+    if (opts.deep) for (const c of igB) {
+      const got = rows.filter((r) => r.competitor_id === c.id && r.platform === "Instagram").length;
+      if (got < Math.min(30, updates.get(c.id)?.media_count ?? c.media_count ?? 30)) covered.ig.delete(c.id);
+    }
     for (const [bf, sent] of [[bf1, fbB], [bf2, fbR]] as const) {
       if (bf.status === "rejected") { bdErr.push(bf.reason instanceof Error ? bf.reason.message : "Bright Data (Facebook) falhou"); continue; }
       for (const p of bf.value.posts) {
@@ -178,7 +183,7 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
     tiktok(ttKeys),
     facebook(fbSelfLeft.map(fbSend), opts.deep ? 30 : 6),
     facebook(fbOthersLeft.map(fbSend), opts.deep ? 10 : 5),
-    opts.deep ? Promise.all([instagramDeep(igLeft.filter((h) => byIg.get(h)?.kind === "marca" && !fresh.has(byIg.get(h)!.id)), 50), instagramDeep(igLeft.filter((h) => byIg.get(h)?.kind !== "marca" && !fresh.has(byIg.get(h)!.id)), 20).catch(() => [])]).then(([a, b]) => [...a, ...b]) : Promise.resolve([]),
+    opts.deep ? Promise.all([instagramDeep(igLeft.filter((h) => byIg.get(h)?.kind === "marca" && !fresh.has(byIg.get(h)!.id)), 80), instagramDeep(igLeft.filter((h) => byIg.get(h)?.kind !== "marca" && !fresh.has(byIg.get(h)!.id)), 20).catch(() => [])]).then(([a, b]) => [...a, ...b]) : Promise.resolve([]),
     facebookPages((opts.deep ? fbList : fbSelf).filter((c) => !fbFollowers.has(c.id)).map(fbSend)),
   ]);
   const fb: PromiseSettledResult<{ posts: Awaited<ReturnType<typeof facebook>>["posts"] }> =

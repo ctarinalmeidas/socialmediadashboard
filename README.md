@@ -1,4 +1,4 @@
-# Painel de social media · Digital Connection
+# Social Media Dashboard
 
 App web para planear conteúdo de várias marcas, entregar briefs a designers e videógrafos e obter a aprovação dos clientes. Feita em Next.js + Supabase, pronta para a Vercel.
 

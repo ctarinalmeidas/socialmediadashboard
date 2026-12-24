@@ -105,7 +105,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     [
       { href: "/", icon: Home, text: "Visão geral", also: ["/registo"] },
       { href: "/estrategia", icon: Compass, text: "Estratégia" },
-      { href: "/brainstorm", icon: Lightbulb, text: "Brainstorm" },
+      { href: "/brainstorm", icon: Lightbulb, text: "Brainstorm de Ideias" },
       { href: "/calendario", icon: CalendarDays, text: "Calendário", also: ["/publicacao"], count: waiting },
       { href: "/notas", icon: StickyNote, text: "Notas", count: openNotes },
       { href: "/criacao", icon: Columns3, text: "Criação", count: inProd },
@@ -139,7 +139,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           onPick={(id) => { setBrandId(id); setPicked(true); if (path !== "/" && !brand) router.push("/"); }}
           onNew={() => setCreatingBrand(true)}
         />
-        {creatingBrand && <NewBrand onClose={() => setCreatingBrand(false)} onCreated={() => { setPicked(true); router.push("/estrategia?passo=auditoria&auto=1"); }} />}
+        {creatingBrand && <NewBrand onClose={() => setCreatingBrand(false)} onCreated={() => { setPicked(true); router.push("/marca?auto=1"); }} />}
         <div className="toasts" aria-live="polite">{toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}</div>
       </>
     );
@@ -150,7 +150,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <a className="skip-link" href="#conteudo">Saltar para o conteúdo</a>
       <aside className={`sidebar ${open ? "open" : ""}`}>
         <div className="logo">
-          <span className="logo-mark" /> Digital Connection
+          <span className="logo-mark" /> Social Media Dashboard
         </div>
         <BrandSwitcher onAll={() => setPicked(false)} />
         {nav.map((g, gi) => (
@@ -189,9 +189,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </button>
           <GlobalSearch />
           <span className="spacer" />
-          <span className={`live-pill ${mode === "demo" ? "demo" : ""}`} title={mode === "demo" ? "Sem servidor: dados locais" : "Sincronizado em tempo real"}>
-            <span className="dot" /> <span className="hide-sm">{mode === "demo" ? "Local" : "Live"}</span>
-          </span>
           <button className="btn primary" onClick={newPost}>
             <Plus /> <span className="hide-sm">Nova publicação</span>
           </button>

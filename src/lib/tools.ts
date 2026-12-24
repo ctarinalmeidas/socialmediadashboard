@@ -1,4 +1,5 @@
-import { IDEA_METHOD } from "./idea-method";
+import { ideaMethod, voiceText, type Voice } from "./voice-shared";
+import { PIECE_RULE } from "./piece-text";
 import { brandContext } from "./brand-context";
 import { CAPTION_RULES } from "./caption-check";
 import { FORMATS } from "./constants";
@@ -20,6 +21,11 @@ const I = { type: "integer" };
 const B = { type: "boolean" };
 const en = (values: string[]) => ({ type: "string", enum: values });
 
+/** A voz real da marca, junta pelo servidor (`VOICE_TOOLS` na rota); nunca vem do navegador. */
+const voice = (b: Body) => (b.voice as Voice | null | undefined) ?? null;
+const voiceBlock = (b: Body, full = true) => (voice(b) ? `\n\n${voiceText(voice(b), full)}` : "");
+/** Ferramentas que escrevem publicações e por isso levam a voz real. */
+export const VOICE_TOOLS = new Set(["calendario", "copy-variacoes", "reaproveitar"]);
 const ctx = (b: Body) => `Ficha da marca:\n${brandContext(b.brand ?? {})}\n\nEvidência guardada no painel:\n${String(b.evidence ?? "").slice(0, 40000)}`;
 const str = (v: unknown, n = 4000) => String(v ?? "").slice(0, n);
 const HONEST = "Usa só a evidência dada. Quando uma afirmação não tem apoio na evidência, marca-a como hipótese. Nunca inventes números, resultados, citações nem provas.";
@@ -44,7 +50,7 @@ export const TOOLS: Record<string, Tool> = {
     prompt: (b) =>
       "Encontra o público desta marca nas redes e diz como chegar a ele (método audience-research e customer-research). Segue estes passos para cada segmento (2 a 4):\n" +
       "1. Quem é: name (concreto, não demográfico: 'Quem compra para a casa ao fim de semana', não 'Mulheres 25-45'), age, role (decide = compra; segue = segue e partilha), job (o que tenta conseguir).\n" +
-      "2. O que quer e o que o trava: needs, pains, objections.\n" +
+      "2. O que procura e o que o faz hesitar: needs, pains, objections.\n" +
       "3. Prova: quotes = frases copiadas tal e qual da evidência (comentários, avaliações, site) com source (de onde vêm). Se não houver, lista vazia, confirmed false e basis explica que é hipótese e porquê a pões.\n" +
       "4. Prioridade: priority (primario = o que mais pesa para o negócio e onde há prova; fora = não vale o esforço agora) e priorityWhy numa frase com a razão.\n" +
       "5. Onde está e como o encontrar: where = 4 a 7 entradas concretas, cada uma de um tipo: pesquisa (o que escreve na pesquisa do Instagram, TikTok ou Google), hashtag (só nichos que existem, nada genérico), conta (tipo de contas ou criadores que já segue; nomes só se aparecem na evidência), comunidade (grupos, fóruns, subreddits), local (sítios físicos ou eventos em Portugal), formato (o formato que este segmento consome). why: porquê, numa frase.\n" +
@@ -126,15 +132,16 @@ export const TOOLS: Record<string, Tool> = {
     maxTokens: 20000,
     schema: obj({
       direction: obj({ theme: S, basis: arr(S), weeks: arr(obj({ week: I, focus: S, basis: arr(S) })), avoid: arr(obj({ text: S, basis: arr(S) })) }),
-      items: arr(obj({ slot: S, format: S, title: S, hook: S, concept: S, cta: S, intent: en(INTENTS), basis: arr(S), why: S })),
+      items: arr(obj({ slot: S, format: S, title: S, sub: S, hook: S, concept: S, cta: S, intent: en(INTENTS), basis: arr(S), why: S })),
     }),
     prompt: (b) =>
-      `Preenche o calendário de ${str(b.from, 10)} a ${str(b.to, 10)} desta marca. Os lugares já estão decididos pela estratégia (dia, rede, pilar; formato quando o ritmo o fixa). Devolve exatamente um item por lugar, com slot = id do lugar.\n\n${IDEA_METHOD}\n\n` +
+      `Preenche o calendário de ${str(b.from, 10)} a ${str(b.to, 10)} desta marca. Os lugares já estão decididos pela estratégia (dia, rede, pilar; formato quando o ritmo o fixa). Devolve exatamente um item por lugar, com slot = id do lugar.\n\n${ideaMethod(voice(b))}\n\n` +
       "1. direction (a direção do mês): theme = a linha que atravessa o mês numa frase, tirada do que os factos mostram (o que resulta na marca, o que resulta nos concorrentes e ainda não fazemos, o que o público pergunta, a mudança aceite na auditoria). weeks = uma entrada por semana do período com o foco dessa semana. avoid = o que os factos dizem para reduzir ou não repetir (formatos ou pilares abaixo da mediana, falhas da auditoria). Cada uma com basis = ids dos factos.\n" +
       "2. Cada item:\n" +
       "- basis: 2 a 4 ids de factos. Pelo menos um tem de ser de Analítica, Concorrentes, Tendências, Público, Auditoria ou Ideias (a estratégia sozinha não chega). Se não houver facto que sustente uma ideia para aquele lugar, usa o facto mais próximo do pilar e diz isso em why; nunca inventes. Quando a publicação mostra um produto ou serviço, cita também o facto [Produtos] dele e usa só as características, o preço e a promoção que lá estão; uma promoção nunca passa da data de fim. Distribui os produtos pelas gamas.\n" +
       "- format: se o lugar traz formato, usa esse. Senão escolhe com base nos factos (formato que rende acima da mediana na marca ou no setor; evita o que fica abaixo) e cita o facto. Exatamente um de: " + FORMATS.join(", ") + ". Stories só no Instagram e no Facebook; Texto / LinkedIn só no LinkedIn, Facebook e X.\n" +
-      "- title: curto e concreto (o tema da publicação, não o pilar).\n" +
+      (voice(b) ? "- title: o texto que fica escrito na peça, tal como a marca o escreveria.\n" : "- title: curto e concreto (o tema da publicação, não o pilar).\n") +
+      `- ${PIECE_RULE}\n` +
       "- hook: a primeira linha, nativa da rede do lugar. Nunca começa pelo nome da marca, por 'Nós' nem por saudação. Quando um facto traz um gancho que resultou (da marca ou de um concorrente), usa o mesmo padrão com outras palavras, nunca copiado. Usa palavras-chave do nicho quando os factos as trazem.\n" +
       "- concept: 2 a 4 frases com o conteúdo já resolvido, por ordem (o que diz cada slide, cena ou imagem: os passos, as quantidades, o erro e a solução, a resposta). Quem lê fica com a informação, não com a promessa. Uma só ideia por publicação.\n" +
       "- cta: uma só ação, coerente com o objetivo da estratégia.\n" +
@@ -146,7 +153,7 @@ export const TOOLS: Record<string, Tool> = {
       `Lugares (id · data · dia · rede · pilar · formato fixado · notas):\n${str(b.slots, 12000)}\n\n` +
       `Factos (só estes contam):\n${str(b.facts, 42000)}\n\n` +
       (b.notes ? `Notas da social media manager para este período: ${str(b.notes, 1500)}\n\n` : "") +
-      `Ficha da marca:\n${brandContext(b.brand ?? {})}`,
+      `Ficha da marca:\n${brandContext(b.brand ?? {})}${voiceBlock(b)}`,
   },
 
   /** skills caption-writer, copywriting, ad-creative (ângulos) */
@@ -160,7 +167,7 @@ export const TOOLS: Record<string, Tool> = {
       const platform = str(b.platform, 20) || "Instagram";
       const rule = CAPTION_RULES[platform] ?? CAPTION_RULES.Instagram;
       return `Escreve 3 variações desta legenda para o ${platform}. A mensagem, os factos e a chamada à ação são os mesmos; muda só a forma: uma mais curta, uma com outra primeira linha (que prenda e caiba em ${rule.fold} caracteres) e uma com outro ritmo.\n` +
-        `Sem hashtags no texto.\n\nLegenda:\n${str(b.caption, 3000)}\n\nFicha da marca:\n${brandContext(b.brand ?? {})}\n\n` +
+        `Sem hashtags no texto.\n\nLegenda:\n${str(b.caption, 3000)}\n\nFicha da marca:\n${brandContext(b.brand ?? {})}${voiceBlock(b)}\n\n` +
         "label = 2 ou 3 palavras sobre o que muda (ex.: Mais curta); caption = a legenda completa.";
     },
   },
@@ -201,7 +208,7 @@ export const TOOLS: Record<string, Tool> = {
       `Só redes da marca: ${(b.brand?.channels ?? []).filter((c) => c.role !== "fora").map((c) => c.platform).join(", ") || "Instagram, Facebook, TikTok, LinkedIn"}.\n` +
       "title, hook (primeira linha), concept (o que mostrar), changes (o que muda face à original e porquê), daysAfter (quantos dias depois da original publicar).\n\n" +
       `Publicação original: ${str(b.title, 200)} · ${str(b.format, 40)} · ${str(b.platforms, 100)} · pilar ${str(b.pillar, 60)}\nIdeia: ${str(b.concept, 1000)}\nTexto das imagens: ${str(b.slides, 1500)}\nLegenda:\n${str(b.caption, 3000)}\n\n` +
-      `Ficha da marca:\n${brandContext(b.brand ?? {})}`,
+      `Ficha da marca:\n${brandContext(b.brand ?? {})}${voiceBlock(b)}`,
   },
 
   /** skills customer-research, audience-research */
@@ -358,7 +365,7 @@ export const TOOLS: Record<string, Tool> = {
       (b.site ? `O que foi lido no site e nos links:\n${str(b.site, 12000)}\n\n` : `Links da marca (abre-os para ler o site e a bio):\n${str(b.links, 2000)}\n\n`) +
       `Contas públicas (marca e concorrentes, com números):\n${str(b.accounts, 4000) || "(nenhuma recolhida)"}\n\n` +
       `Publicações da marca (id · data · rede e tipo · interações · vezes a mediana da conta · legenda):\n${str(b.posts, 24000) || "(nenhuma recolhida)"}\n\n` +
-      `Sinais do público (comentários guardados):\n${str(b.signals, 4000) || "(nenhum)"}\n\nFicha da marca:\n${brandContext(b.brand ?? {})}`,
+      `Sinais do público (comentários e avaliações reais):\n${str(b.signals, 14000) || "(nenhum)"}\n\nFicha da marca:\n${brandContext(b.brand ?? {})}`,
     needs: (b) => (str(b.links).trim().length > 8 ? null : "Indica pelo menos o link do site ou de uma rede."),
   },
 };

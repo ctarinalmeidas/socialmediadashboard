@@ -79,7 +79,7 @@ export function captionRange(p: CopyProfile | null): [number, number] {
 }
 
 /** O perfil em texto, para o pedido ao modelo. */
-export function profileText(p: CopyProfile | null): string {
+export function profileText(p: CopyProfile | null, examples = true): string {
   if (!p) return "Ainda há poucas legendas publicadas para medir o hábito da marca: segue o tom de voz da ficha.";
   const [min, max] = captionRange(p);
   return [
@@ -89,6 +89,6 @@ export function profileText(p: CopyProfile | null): string {
     `- emojis: ${p.emoji >= 0.5 ? "usa, com moderação" : p.emoji >= 0.15 ? "usa poucas vezes (no máximo um)" : "não usa"};`,
     p.address ? `- tratamento: trata o público por ${p.address === "tu" ? "tu" : "você (sem escrever a palavra você)"};` : "- tratamento: o que estiver no tom de voz da ficha;",
     p.ctas.length ? `- chamadas à ação já usadas: ${p.ctas.map((c) => `“${c}”`).join(" ")}` : "",
-    `Legendas da marca que mais renderam (a voz a seguir; nunca copiar frases):\n${p.best.map((b) => `«${b.caption}»`).join("\n---\n")}`,
+    examples && `Legendas da marca que mais renderam (a voz a seguir; nunca copiar frases):\n${p.best.map((b) => `«${b.caption}»`).join("\n---\n")}`,
   ].filter(Boolean).join("\n");
 }

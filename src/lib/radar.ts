@@ -7,6 +7,8 @@ import "server-only";
  */
 import { apifyCanSpend, apifyOut, apifyReady, instagramHashtagPosts, secondsLeft, tiktokRadar, tiktokTagVideos, type IgTagPost } from "./apify";
 import { brandContext } from "./brand-context";
+import { loadVoice } from "./voice";
+import { voiceText } from "./voice-shared";
 import { keywordNets } from "./keyword-nets";
 import { bdTrendsReady } from "./trends-alt";
 import { harvest, keepThumbs, mergeIg, mergeTt, startBatch, type NicheRule } from "./radar-batch";
@@ -198,7 +200,7 @@ export async function buildRadar({ brand, tags, kwTags = [], keywords = [], ads 
   if (aiReady() && lines.length && secondsLeft() > 25) {
     const schema = { type: "object", additionalProperties: false, required: ["ideas"], properties: { ideas: { type: "array", items: { type: "object", additionalProperties: false, required: ["source", "trend", "why", "idea", "format"], properties: { source: { type: "string", enum: ["TikTok", "Google", "Instagram", "Anúncios"] }, trend: { type: "string" }, why: { type: "string" }, idea: { type: "string" }, format: { type: "string" } } } } } };
     const out = await timed(structured<{ ideas: RadarIdea[] }>(
-      `${brandContext(brand)}\n\nTENDÊNCIAS RECOLHIDAS (${country})\n${lines.join("\n")}\n\n` +
+      `${brandContext(brand)}\n\n${voiceText(await loadVoice(brand.id).catch(() => null), false)}\n\nTENDÊNCIAS RECOLHIDAS (${country})\n${lines.join("\n")}\n\n` +
       "Escolhe no máximo 6 tendências desta lista que são do nicho desta marca (os produtos e o processo dela, não o setor alimentar em geral nem temas gerais). " +
       "Cada tendência tem de passar três verificações, por esta ordem: adequação (a marca tem um ângulo próprio e verdadeiro, não é só colar o logótipo), segurança (nunca tragédias, acidentes, mortes, crimes, doenças, recolhas de produtos, contaminações, política, greves ou conflitos) e momento (prefere o que está a crescer face à recolha anterior; deixa de fora o que está a cair). " +
       "Para cada uma: source e trend exatamente como na lista (o nome tal e qual), why numa frase que cita o dado da lista (visualizações, publicações, anúncios ou a pesquisa) e a ligação à marca, sem números que não estejam na lista, idea com a publicação concreta numa frase, na voz da marca e sem travessões, format (Reel, Carrossel, Imagem ou Stories). Cobre produtos diferentes da marca: no máximo 2 tendências sobre o mesmo produto. Se nenhuma fizer sentido, devolve a lista vazia.",

@@ -19,6 +19,8 @@ export interface RivalIdea {
   theme: string;
   /** A ideia da publicação numa frase concreta. */
   title: string;
+  /** A frase mais pequena que acompanha o título na peça. */
+  sub?: string;
   /** Primeira frase da legenda ou do ecrã. */
   hook: string;
   /** O que se vê na imagem ou no vídeo. */
@@ -29,7 +31,7 @@ export interface RivalIdea {
   basedOn: string[];
 }
 
-export interface RivalIdeasData { key: string; at: string; ideas: Record<string, RivalIdea> }
+export interface RivalIdeasData { key: string; at: string; ideas: Record<string, RivalIdea>; /** Escritas com o tom real da marca. */ voice?: boolean }
 
 /** Chave que muda quando as recomendações mudam: as ideias só se refazem nesse caso ou passados 7 dias. */
 export const ideasKey = (asks: Pick<IdeaAsk, "id">[]) => asks.map((a) => a.id).join("|");
@@ -52,8 +54,8 @@ export function checkIdea(x: RivalIdea, o: { themes: string[]; brandName: string
   // Números pequenos de estrutura ("3 passos", "slide 2") são permitidos até 10.
   const clean = (s: string) => nums(s).every((n) => ok.has(n) || Number(n.replace(",", ".")) <= 10);
   const structure = (x.structure ?? []).map((s) => s.trim()).filter((s) => s && clean(s)).slice(0, 6);
-  if (![x.title, x.hook, x.visual].every(clean) || structure.length < 2) return null;
+  if (![x.title, x.sub ?? "", x.hook, x.visual].every(clean) || structure.length < 2) return null;
   const basedOn = (x.basedOn ?? []).filter((id) => o.sourceIds.includes(id));
   if (!basedOn.length) return null;
-  return { theme, title: x.title.trim(), hook: x.hook.trim(), visual: x.visual.trim(), structure, basedOn };
+  return { theme, title: x.title.trim(), ...(x.sub?.trim() ? { sub: x.sub.trim() } : {}), hook: x.hook.trim(), visual: x.visual.trim(), structure, basedOn };
 }

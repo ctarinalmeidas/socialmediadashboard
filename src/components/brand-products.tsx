@@ -87,7 +87,7 @@ export function BrandProducts({ brand }: { brand: Brand }) {
         </div>
         <span className="spacer" />
         <button className="btn" aria-expanded={adding} onClick={() => setAdding(!adding)}><Plus /> Acrescentar</button>
-        <button className="btn primary" disabled={busy || !hasSite} onClick={() => void update()}><RefreshCw className={busy ? "spin" : ""} /> {busy ? "A atualizar" : "Atualizar produtos"}</button>
+        <button className="btn" disabled={busy || !hasSite} onClick={() => void update()}><RefreshCw className={busy ? "spin" : ""} /> {busy ? "A atualizar" : "Atualizar produtos"}</button>
       </div>
       {adding && (
         <form className="pd-add" onSubmit={(e) => void add(e)}>

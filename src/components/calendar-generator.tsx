@@ -9,6 +9,7 @@ import { addDays, dayMonth, monthName, parseDate, toISODate, today, uid, weekSta
 import { emptyPost } from "@/lib/seed";
 import { FORMATS, PLATFORMS } from "@/lib/constants";
 import { INTENT_LABEL } from "@/lib/content-mix";
+import { pieceNote } from "@/lib/piece-text";
 import { verified } from "@/lib/overview";
 import { cadenceOf, defaultPeriod, EVIDENCE_SOURCES, factsText, planFacts, planSlots, type Fact, type FactSource, type Slot } from "@/lib/plan-facts";
 import type { Brand, Post } from "@/lib/types";
@@ -17,7 +18,7 @@ import { FormatIcon, PlatformIcon } from "./platform-icon";
 import { Media } from "./ui";
 import { usedBy } from "@/lib/idea-bank";
 
-type Item = { slot: string; format: string; title: string; hook: string; concept: string; cta: string; intent: string; basis: string[]; why: string };
+type Item = { slot: string; format: string; title: string; sub?: string; hook: string; concept: string; cta: string; intent: string; basis: string[]; why: string };
 type Direction = { theme: string; basis: string[]; weeks: { week: number; focus: string; basis: string[] }[]; avoid: { text: string; basis: string[] }[] };
 type Out = { direction: Direction; items: Item[] };
 /** O que fica guardado: a resposta e a fotografia dos lugares e factos usados (para voltar a abrir igual). */
@@ -25,7 +26,7 @@ type Saved = Out & { slots: Slot[]; facts: Fact[]; from: string; to: string };
 type Row = Item & { s: Slot; facts: Fact[]; grounded: boolean; date: string };
 
 const SOURCES: FactSource[] = ["Estratégia", "Auditoria", "Analítica", "Concorrentes", "Tendências", "Público", "Produtos", "Datas", "Ideias"];
-const SOURCE_HREF: Partial<Record<FactSource, string>> = { Estratégia: "/estrategia", Auditoria: "/estrategia?passo=auditoria", Analítica: "/analitica", Concorrentes: "/concorrentes", Tendências: "/tendencias", Público: "/estrategia?passo=publico", Produtos: "/marca?tab=produtos" };
+const SOURCE_HREF: Partial<Record<FactSource, string>> = { Estratégia: "/estrategia", Auditoria: "/marca#diagnostico", Analítica: "/analitica", Concorrentes: "/concorrentes", Tendências: "/tendencias", Público: "/estrategia?passo=publico", Produtos: "/marca?tab=produtos" };
 const SOURCE_TONE: Record<FactSource, string> = { Estratégia: "ink", Auditoria: "rose", Analítica: "sage", Concorrentes: "peach", Tendências: "sky", Público: "rose", Produtos: "peach", Datas: "ink", Ideias: "sage" };
 
 /**
@@ -206,7 +207,7 @@ function Proposals({ brand, r, onRedo, onDone }: { brand: Brand; r: Saved; onRed
       const facts = factsOf([...(pillarFact ? [pillarFact.id] : []), ...i.basis]);
       const grounded = facts.some((f) => EVIDENCE_SOURCES.includes(f.source));
       const fmt = s.format || (FORMATS.includes(i.format) ? i.format : "Carrossel");
-      return [{ ...i, s, facts, grounded, date: s.date, format: fmt, why: verified(i.why, allText), concept: verified(i.concept, small), hook: verified(i.hook, small) }];
+      return [{ ...i, s, facts, grounded, date: s.date, format: fmt, why: verified(i.why, allText), concept: verified(i.concept, small), hook: verified(i.hook, small), sub: verified(i.sub ?? "", small) }];
     }).sort((a, b) => (a.date + a.s.platform).localeCompare(b.date + b.s.platform));
   }, [r]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -232,7 +233,7 @@ function Proposals({ brand, r, onRedo, onDone }: { brand: Brand; r: Saved; onRed
       pillar: brand.pillars.includes(x.s.pillar) ? x.s.pillar : "",
       intent: x.intent, reactive: x.s.reactive,
       objective: x.why,
-      concept: [x.concept, x.cta && `Chamada à ação: ${x.cta}`, basis && `Com base em:\n${basis}`].filter(Boolean).join("\n\n"),
+      concept: [pieceNote(x.title, x.sub), x.concept, x.cta && `Chamada à ação: ${x.cta}`, basis && `Com base em:\n${basis}`].filter(Boolean).join("\n\n"),
       caption: x.hook,
     };
   });
@@ -298,6 +299,7 @@ function ProposalCard({ x, on, toggle, edit, min, max }: { x: Row; on: boolean; 
           {x.s.reactive && <span className="chip t-peach">Reativo</span>}
         </div>
         <input className="gc-title" value={x.title} onChange={(e) => edit({ title: e.target.value })} aria-label="Título" />
+        <input className="gc-sub" value={x.sub ?? ""} onChange={(e) => edit({ sub: e.target.value })} placeholder="Frase que acompanha o título" aria-label="Frase que acompanha o título na peça" />
         <textarea className="gc-hook" rows={1} value={x.hook} onChange={(e) => edit({ hook: e.target.value })} aria-label="Primeira linha da legenda" />
         {x.concept && <p className="small muted" style={{ margin: 0 }}>{x.concept}{x.cta ? ` Chamada à ação: ${x.cta}` : ""}</p>}
         {x.grounded ? (

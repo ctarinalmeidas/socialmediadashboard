@@ -23,7 +23,7 @@ type Out = { accounts: { id: string; axes: number[]; note: string }[]; pairs: Pa
  * 2) Isto ou aquilo: oito pares com a mesma legenda real reescrita para cada lado de uma régua; as escolhas dão o alvo.
  * 3) Traços: escolhem-se três entre as opções propostas ("é X, mas não Y"), cada uma com exemplo.
  */
-export function Voz({ brand, save, after }: StepProps) {
+export function Voz({ brand, save, after, tone, onTone }: StepProps & { /** No construtor, o alvo é o do rascunho e guarda-se com a versão. */ tone?: number[] | null; onTone?: (t: number[]) => void }) {
   const { db, toast } = useStore();
   const st = stratOf(brand);
   const v: VoiceAxes = st.voice ?? { target: [], measured: [] };
@@ -57,8 +57,9 @@ export function Voz({ brand, save, after }: StepProps) {
 
   // Alvo: arrasta-se em cada régua. Enquanto não há alvo guardado, parte de onde a marca está hoje.
   const base = v.target.length === 4 ? v.target : mine ?? [50, 50, 50, 50];
-  const [goal, setGoal] = useState<number[]>(base);
-  useEffect(() => setGoal(base), [base.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [own4, setOwn4] = useState<number[]>(base);
+  const goal = onTone ? tone ?? base : own4, setGoal = onTone ?? setOwn4;
+  useEffect(() => setOwn4(base), [base.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const dirtyGoal = goal.join(",") !== (v.target.length === 4 ? v.target.join(",") : "");
   const saveGoal = () => { saveStrat(brand, save, { voice: { ...v, target: goal } }); toast("Tom de voz alvo guardado. Entra nas propostas de legendas e nos briefings."); };
   const pairs = (t.data?.pairs ?? []).filter((p) => p.axis >= 0 && p.axis <= 3 && p.a && p.b);
@@ -139,7 +140,7 @@ export function Voz({ brand, save, after }: StepProps) {
             );
           })}
         </div>
-        {dirtyGoal && <div className="row"><span className="spacer" /><button className="btn primary sm" onClick={saveGoal}><Check /> Guardar o tom alvo</button></div>}
+        {!onTone && dirtyGoal && <div className="row"><span className="spacer" /><button className="btn primary sm" onClick={saveGoal}><Check /> Guardar o tom alvo</button></div>}
         {audit?.voiceTraits?.length ? (
           <div className="trait-now">
             {audit.voiceTraits.map((x) => (

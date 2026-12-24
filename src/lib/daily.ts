@@ -5,7 +5,9 @@ import "server-only";
  * gratuito do Apify: poucos anúncios por conta e comentários só das publicações dos últimos 3 dias.
  */
 import { admin } from "./server";
-import { metaAds, publicComments, secondsLeft, type MetaAd, type PublicComment } from "./apify";
+import { metaAds, secondsLeft, type MetaAd } from "./apify";
+import { collectFeedback } from "./feedback";
+import { COMMENTS_ID, type CommentsData } from "./feedback-shared";
 import { syncBrand } from "./social-sync";
 import { persistAdMedia } from "./persist-media";
 
@@ -50,20 +52,15 @@ export async function refreshBrand(brandId: string, opts: { adsPerAccount?: numb
     await sb.from("insights").insert({ id: id("in_"), brand_id: brandId, kind: "ads", data: { ads, errors: adErrors, fetched_at: at, auto: true }, sources: ads.map((a) => a.libraryUrl), created_at: at });
   } else if (adErrors.length) errors.push(`Anúncios: ${adErrors[0].message}`);
 
-  // 3. Comentários das publicações da marca dos últimos 3 dias, juntos aos já guardados.
+  // 3. Comentários das publicações da marca dos últimos 3 dias e, de duas em duas semanas, as avaliações do Google; juntam-se aos já guardados.
   let comments = 0;
-  const since = new Date(Date.now() - 3 * 86400000).toISOString();
-  const { data: recent } = await sb.from("competitor_posts").select("url, platform").eq("competitor_id", `self-${brandId}`).gte("posted_at", since).limit(8);
-  if (recent?.length && secondsLeft() > 60) {
+  if (secondsLeft() > 60) {
     try {
-      const r = await publicComments(recent.filter((p) => p.url), 20);
+      const { data: prev } = await sb.from("insights").select("data").eq("id", COMMENTS_ID(brandId)).maybeSingle();
+      const read = Date.parse((prev?.data as CommentsData | undefined)?.googleAt ?? "");
+      const r = await collectFeedback(brandId, { sinceDays: 3, reviews: weekly && !(Date.now() - read < 13 * 86400000) });
       errors.push(...r.errors);
-      const { data: prev } = await sb.from("insights").select("data").eq("brand_id", brandId).eq("kind", "comments").order("created_at", { ascending: false }).limit(1).maybeSingle();
-      const old = ((prev?.data as { comments?: PublicComment[] } | null)?.comments ?? []);
-      const seen = new Set(old.map((c) => `${c.post_url}|${c.text}`));
-      const fresh = r.comments.filter((c) => !seen.has(`${c.post_url}|${c.text}`));
-      comments = fresh.length;
-      if (fresh.length) await sb.from("insights").insert({ id: id("in_"), brand_id: brandId, kind: "comments", data: { comments: [...fresh, ...old].slice(0, 400), errors: r.errors, fetched_at: at, auto: true }, sources: [], created_at: at });
+      comments = r.added;
     } catch (e) { errors.push(`Comentários: ${e instanceof Error ? e.message : "erro"}`); }
   }
 

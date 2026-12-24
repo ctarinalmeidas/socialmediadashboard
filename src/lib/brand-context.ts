@@ -30,11 +30,21 @@ export function brandContext(b: Partial<Brand>): string {
     ...siteContext(b),
     ...catalogContext(b),
     ...profileContext(b),
+    ...auditContext(b),
     ...strategyContext(b),
     b.notes ? `Notas: ${b.notes}` : "",
   ].filter(Boolean).join("\n");
 }
 
+/** Auditoria da marca (página Marca): o que funciona e o que falha em cada área, sem notas. */
+function auditContext(b: Partial<Brand>): string[] {
+  const a = b.strat?.audit;
+  if (!a) return [];
+  const rows = (a.areas ?? []).map((x) => [x.works.length ? `funciona: ${x.works.slice(0, 2).join("; ")}` : "", x.fails.length ? `falha: ${x.fails.slice(0, 3).join("; ")}` : ""].filter(Boolean).join(". ")).map((t, i) => (t ? `- ${a.areas[i].area}: ${t}` : "")).filter(Boolean);
+  return [a.oneLiner ? `Como a marca se apresenta: ${a.oneLiner}` : "", rows.length ? `Auditoria da marca:\n${rows.join("\n")}` : ""];
+}
+
+const MIX = [["mais", "Fazer mais"], ["manter", "Manter"], ["menos", "Fazer menos"]] as const;
 const AXES = [["formal", "próxima"], ["séria", "divertida"], ["técnica", "simples"], ["contida", "entusiasta"]];
 /** Decisões da página Estratégia: tom pretendido, exemplo de voz escolhido, temas a atacar e a evitar, ganchos que já funcionaram. */
 function strategyContext(b: Partial<Brand>): string[] {
@@ -43,6 +53,8 @@ function strategyContext(b: Partial<Brand>): string[] {
   const tone = v?.target?.length === 4 ? AXES.map(([a, z], i) => `${a} ${100 - v.target[i]} / ${z} ${v.target[i]}`).join("; ") : "";
   const stance = Object.entries(st.stance ?? {});
   const by = (k: string) => stance.filter(([, x]) => x === k).map(([t]) => t).join(", ");
+  const mix = MIX.map(([k, label]) => { const l = (st.mix ?? []).filter((m) => m.lane === k).map((m) => m.name); return l.length ? `${label}: ${l.join("; ")}` : ""; }).filter(Boolean);
+  const looks = [["usar", "Usar"], ["testar", "Testar"], ["evitar", "Evitar"]].map(([k, label]) => { const l = (st.visual ?? []).filter((m) => m.lane === k).map((m) => m.name); return l.length ? `${label}: ${l.join("; ")}` : ""; }).filter(Boolean);
   const hooks = (st.hooks ?? []).slice(0, 10).map((h) => `- "${h.text}" (${h.pattern}${h.source ? `, de ${h.source}` : ""})`);
   return [
     tone ? `Tom pretendido (0 a 100 em cada régua): ${tone}` : "",
@@ -50,6 +62,8 @@ function strategyContext(b: Partial<Brand>): string[] {
     by("atacar") ? `Temas a atacar (oportunidade): ${by("atacar")}` : "",
     by("defender") ? `Temas a defender: ${by("defender")}` : "",
     by("evitar") ? `Temas a evitar: ${by("evitar")}` : "",
+    mix.length ? `Tipo de conteúdo decidido na estratégia. ${mix.join(". ")}` : "",
+    looks.length ? `Linha gráfica decidida na estratégia. ${looks.join(". ")}` : "",
     hooks.length ? `Ganchos que funcionaram (usar o padrão, nunca copiar):\n${hooks.join("\n")}` : "",
   ];
 }

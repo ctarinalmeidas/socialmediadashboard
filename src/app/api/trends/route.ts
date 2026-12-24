@@ -2,6 +2,8 @@ import { withBudget } from "@/lib/apify";
 import { NextResponse } from "next/server";
 import { requireTeam } from "@/lib/server";
 import { brandContext } from "@/lib/brand-context";
+import { loadVoice } from "@/lib/voice";
+import { voiceText } from "@/lib/voice-shared";
 import { apiError, structured, aiReady } from "@/lib/claude-run";
 import { apifyCanSpend, apifyReady, googleTrends, secondsLeft, type TrendTerm } from "@/lib/apify";
 import { searchMany } from "@/lib/web-search";
@@ -91,7 +93,7 @@ async function handlePOST(req: Request) {
         `\n\n## Outras perguntas no Google\n${asked.map((q) => `- ${q.question}`).join("\n") || "-"}` +
         `\n\n## Sugestões do Google\n${wheels.map((w) => w.groups.map((g) => g.items.slice(0, 4).join(" | ")).join("\n")).join("\n") || "-"}`;
       const out = await timed(structured<{ ideas: TrendIdea[] }>(
-        `${brandContext(brand)}\n\nMaterial real recolhido agora:\n${material}\n\n` +
+        `${brandContext(brand)}\n\n${voiceText(await loadVoice(brand.id).catch(() => null), false)}\n\nMaterial real recolhido agora:\n${material}\n\n` +
         "Propõe 6 a 8 ideias de publicação para as redes sociais desta marca a partir deste material. Cada ideia: title (curto), hook (a primeira frase da publicação, na voz da marca, sem travessões), format (Reel, Carrossel, Imagem, Stories), pillar (um dos pilares da marca ou vazio), when (quando publicar, ligado ao pico ou à época, ex.: 'novembro, antes do pico de dezembro'), source (a pesquisa ou pergunta exata do material que a justifica) e why (numa frase). Usa só pesquisas e perguntas que estão no material.",
         { type: "object", additionalProperties: false, required: ["ideas"], properties: { ideas: { type: "array", items: { type: "object", additionalProperties: false, required: ["title", "hook", "format", "pillar", "when", "source", "why"], properties: { title: { type: "string" }, hook: { type: "string" }, format: { type: "string" }, pillar: { type: "string" }, when: { type: "string" }, source: { type: "string" }, why: { type: "string" } } } } } },
       ).catch((e) => { errors.push(`Ideias: ${e instanceof Error ? e.message : "erro"}`); return { ideas: [] as TrendIdea[] }; }), 60_000, { ideas: [] as TrendIdea[] });

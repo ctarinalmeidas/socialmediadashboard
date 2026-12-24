@@ -13,9 +13,10 @@ import {
   developPrompt, faultsOf, finish, fitSections, ideasSchema, missing, optionsPrompt, optionsSchema, repairPrompt, sectionsOf, tidy,
   type BrainstormAsk, type BsIdea, type Option, type RawIdea,
 } from "./brainstorm-shared";
+import { inVoice } from "./voice";
 import type { Brand } from "./types";
 
-const SYSTEM = "Escreves ideias de conteúdo simples, úteis e completas, apoiadas em dados. Nunca inventas factos sobre a marca. Quando a informação concreta não cabe na ideia, escolhes outra ideia.";
+const SYSTEM = "Escreves publicações completas, apoiadas em dados e na voz da marca. Nunca inventas factos sobre a marca. Quando a informação concreta não cabe na ideia, escolhes outra ideia.";
 
 const MAX_CALL = 24000;
 
@@ -60,7 +61,20 @@ export async function generateIdeas(ask: BrainstormAsk): Promise<{ ideas: BsIdea
   }
   const ideas = fit();
   if (!ideas.length) throw new Error("Nenhuma ideia ficou apoiada nos dados da marca. Tente outra combinação de pontos ou atualize as ideias.");
-  return { ideas: ideas.map((i) => finish(i, ask, `bi_${crypto.randomUUID().slice(0, 12)}`, at)) };
+  // Por fim, cada ideia ao lado das publicações reais: o que não soar à marca é reescrito, e só fica se continuar a passar a validação.
+  const facts = [...ask.points.map((p) => `${p.title} ${p.detail}`), ...ask.facts.map((f) => f.text)].join("\n");
+  const said = await inVoice(ask.voice ?? null, ideas.map((i) => ({
+    key: i.key, about: `${i.brief} Formato: ${i.format}.`,
+    texts: [{ label: "Texto da peça", text: i.title }, { label: "Legenda", text: i.caption }, ...i.slides.flatMap((s, k) => [...(k ? [{ label: `Slide ${k + 1}, título`, text: s.title }] : []), { label: `Slide ${k + 1}, texto`, text: s.text }])],
+  })), facts);
+  const written = ideas.map((i) => {
+    const t = ask.voice && said.get(i.key);
+    if (!t) return i;
+    const [title, caption, first, ...rest] = t;
+    const next = tidy({ ...i, title, caption, slides: i.slides.map((s, k) => (k ? { ...s, title: rest[(k - 1) * 2], text: rest[(k - 1) * 2 + 1] } : { ...s, title, text: first })) }, ask);
+    return faultsOf(next, ask, false).length > faultsOf(i, ask, false).length ? i : next;
+  });
+  return { ideas: written.map((i) => finish(i, ask, `bi_${crypto.randomUUID().slice(0, 12)}`, at)) };
 }
 
 /* ---------- O que a equipa cola ---------- */

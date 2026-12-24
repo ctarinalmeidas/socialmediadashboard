@@ -23,6 +23,10 @@ export interface BrandLinks {
   linkedin?: string;
   youtube?: string;
   x?: string;
+  /** Ficha da marca no Google Maps, para as avaliações. */
+  google?: string;
+  /** Página das avaliações dessa ficha. */
+  googleReviews?: string;
 }
 
 /** Estado de cada ligação externa (Meta, TikTok, Slack...). Preparado para conectores futuros. */
@@ -189,6 +193,10 @@ export interface Reach {
   proof: string;
 }
 export interface SiteKnowledge { at: string; sources: string[]; facts: { area: string; text: string; url: string }[] }
+/** Um cartão dos quadros "Tipo de conteúdo" e "Linha gráfica". `key` liga-o ao dado (dimensão e valor); os escritos pela equipa começam por "own:". */
+export interface BoardItem { key: string; name: string; lane: "mais" | "manter" | "menos" | "usar" | "testar" | "evitar" }
+export interface StrategySnapshot { pillars: { name: string; share: number | null; description?: string; examples?: string }[]; tone: number[] | null; mix: BoardItem[]; visual: BoardItem[] }
+export interface StrategyVersion { id: string; at: string; label: string; changes: string[]; data: StrategySnapshot }
 export interface StrategyState {
   audit?: Audit;
   /** Datas em que a estratégia mudou, para comparar o antes e o depois na Analítica. */
@@ -230,6 +238,11 @@ export interface StrategyState {
   products?: import("./products-shared").ProductPrefs;
   /** Resumo dos produtos e serviços lidos no site; entra no contexto do modelo. A ficha completa está em `insights` `products-<marca>`. */
   catalog?: import("./products-shared").Catalog;
+  /** Construtor da Estratégia: o que se faz mais, se mantém ou se reduz (tipo de conteúdo) e a linha gráfica (`builder.ts`). */
+  mix?: BoardItem[];
+  visual?: BoardItem[];
+  /** Versões guardadas da estratégia, da mais recente para a mais antiga. */
+  versions?: StrategyVersion[];
   /** Propostas da leitura da manhã (Visão geral): aplicada ao plano ou continuar como está. Chave = título. */
   proposals?: Record<string, "aplicada" | "continuar">;
 }
@@ -307,13 +320,15 @@ export interface PanoramaData {
   posts?: import("./post-recs").PostRec[];
   /** Porque não há publicações recomendadas nesta leitura (falta site, palavras-chave ou dados). */
   postsNote?: string;
+  /** As recomendações foram escritas com o tom real da marca (`voice-shared.ts`). */
+  postsVoice?: boolean;
   period: { from: string; to: string };
 }
 export interface Insight {
   id: string;
   brand_id: string;
   /** panorama = leitura das contas públicas; afinar = sugestões a partir dos resultados (dados noutro formato). */
-  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh" | "tool" | "trends" | "radar" | "rivals" | "tags" | "rivalpool" | "followers" | "rivalideas" | "note" | "report" | "products" | "brainstorm";
+  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh" | "tool" | "trends" | "radar" | "rivals" | "tags" | "rivalpool" | "followers" | "rivalideas" | "note" | "report" | "products" | "brainstorm" | "voice" | "audience";
   data: PanoramaData;
   sources: string[];
   created_at: string;

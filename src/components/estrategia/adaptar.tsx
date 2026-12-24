@@ -20,42 +20,54 @@ type TuneOut = { summary: string; working: { title: string; evidence: string }[]
 const goLabel = (href: string) => href.startsWith("/calendario") ? "Ver no calendário" : href.startsWith("/analitica") ? "Ver na Analítica" : href.startsWith("/concorrentes") ? "Ver concorrentes" : href.includes("passo=voz") ? "Rever o tom de voz" : href.includes("passo=publico") ? "Rever o público-alvo" : href.includes("passo=pilares") ? "Rever os pilares" : "Abrir";
 const SOURCES = ["Todos", "Analítica", "Calendário", "Concorrentes", "Público", "Análise"] as const;
 
-/** Muda a percentagem de um pilar e reparte a diferença pelos outros, para o total continuar a 100. */
-export function setShare(brand: Brand, pillar: string, value: number): Brand {
-  const det = brand.pillars.map((n) => brand.pillar_details.find((d) => d.name === n) ?? { name: n, description: "", share: null, examples: "" });
-  const others = det.filter((d) => d.name !== pillar);
-  const rest = others.reduce((a, d) => a + (d.share ?? 0), 0);
-  const left = 100 - value;
-  const next = det.map((d) => (d.name === pillar ? { ...d, share: value } : { ...d, share: rest ? Math.round(((d.share ?? 0) / rest) * left) : Math.round(left / Math.max(others.length, 1)) }));
-  const diff = 100 - next.reduce((a, d) => a + (d.share ?? 0), 0);
-  const fix = next.find((d) => d.name !== pillar);
-  if (fix) fix.share = (fix.share ?? 0) + diff;
-  return { ...brand, pillar_details: [...next, ...brand.pillar_details.filter((d) => !brand.pillars.includes(d.name))] };
+/** Análise semanal da estratégia ("afinar"): refeita sozinha quando tem mais de uma semana, uma vez por sessão. */
+export function useTune(brand: Brand) {
+  const { db, upsert } = useStore();
+  const ev = useMemo(() => buildEvidence(db, brand), [db, brand]);
+  const t = useTool<TuneOut>("afinar");
+  const saved = db.insights.filter((i) => i.brand_id === brand.id && i.kind === "afinar").sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  const runClaude = async () => {
+    const r = await t.run({ brand, evidence: ev.text });
+    if (r) upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "afinar", data: r as unknown as never, sources: [], created_at: new Date().toISOString() });
+  };
+  // Recomendações refeitas sozinhas quando têm mais de uma semana (uma vez por sessão).
+  const stale = !saved || Date.now() - new Date(saved.created_at).getTime() > 7 * 86400000;
+  useEffect(() => {
+    const flag = `smd-afinar-${brand.id}`;
+    if (!stale || !isLive || t.busy || !ev.counts.public || sessionStorage.getItem(flag)) return;
+    sessionStorage.setItem(flag, "1");
+    void runClaude();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stale, ev.counts.public]);
+  return { t, saved, tune: t.data ?? (saved?.data as unknown as TuneOut | undefined) };
+}
+
+/** Objetivos que ficam aquém do ritmo necessário para chegar à meta. */
+export function useGoalSignals(brand: Brand): StratSignal[] {
+  const { db } = useStore();
+  const measure = useMeasured(brand);
+  return db.goals.filter((g) => g.brand_id === brand.id).map((g) => ({ g, s: goalStatus(g, g.metric ? measure(g.metric, g.platform ?? "") : g.current) }))
+    .filter((x) => x.s.tone === "bad" || x.s.tone === "warn")
+    .map(({ g, s }) => ({ id: `goal-${g.id}-${today().slice(0, 7)}`, source: "Analítica", title: `${g.name}: ${s.label.toLowerCase()}`, evidence: `Alvo ${g.target} ${g.unit} até ${g.due}.`, proposal: "Ver na Analítica que publicações puxam este número e reforçar esse pilar.", impact: "Analítica, Pilares", action: { kind: "go", href: "/analitica" } }));
 }
 
 /**
- * 7 Adaptar (skills analytics, ab-testing, content-audit): todas as semanas, sinais tirados do calendário,
+ * Revisão de resultados (skills analytics, ab-testing, content-audit): todas as semanas, sinais tirados do calendário,
  * da analítica, dos concorrentes e do público. Cada sinal traz a evidência e uma ação: Aplicar mexe na
  * estratégia ou no calendário, Testar cria duas publicações A/B, Ignorar tira-o da lista.
  */
-export function Adaptar({ brand, save }: StepProps) {
+export function Adaptar({ brand, save, tune: tn, onShare }: StepProps & { tune: ReturnType<typeof useTune>; /** Muda o peso de um pilar no rascunho do construtor. */ onShare: (pillar: string, value: number) => void }) {
   const { db, upsert, toast } = useStore();
   const router = useRouter();
   const health = useMemo(() => pillarHealth(brand, db.posts), [brand, db.posts]);
-  const measure = useMeasured(brand);
-  const ev = useMemo(() => buildEvidence(db, brand), [db, brand]);
-  const t = useTool<TuneOut>("afinar");
-  const savedTune = db.insights.filter((i) => i.brand_id === brand.id && i.kind === "afinar").sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-  const tune = t.data ?? (savedTune?.data as unknown as TuneOut | undefined);
+  const { t, saved: savedTune, tune } = tn;
   const handled = stratOf(brand).handled ?? {};
   const [src, setSrc] = useState<(typeof SOURCES)[number]>("Todos");
 
-  const goalSignals: StratSignal[] = db.goals.filter((g) => g.brand_id === brand.id).map((g) => ({ g, s: goalStatus(g, g.metric ? measure(g.metric, g.platform ?? "") : g.current) }))
-    .filter((x) => x.s.tone === "bad" || x.s.tone === "warn")
-    .map(({ g, s }) => ({ id: `goal-${g.id}-${today().slice(0, 7)}`, source: "Analítica", title: `${g.name}: ${s.label.toLowerCase()}`, evidence: `Alvo ${g.target} ${g.unit} até ${g.due}.`, proposal: "Ver na Analítica que publicações puxam este número e reforçar esse pilar.", impact: "Analítica, Pilares", action: { kind: "go", href: "/analitica" } }));
+  const goalSignals = useGoalSignals(brand);
   const claudeSignals: StratSignal[] = (tune?.suggestions ?? []).map((s, i) => ({
     id: `claude-${savedTune?.id ?? "novo"}-${i}`, source: "Análise", title: s.title, evidence: s.evidence, proposal: s.change, impact: s.area,
-    action: s.action.kind === "percentagem_pilar" && brand.pillars.includes(s.action.pillar) ? { kind: "share", pillar: s.action.pillar, value: s.action.share } : { kind: "go", href: "/estrategia?passo=" + (s.area === "voz" || s.area === "copy" || s.area === "posicionamento" ? "voz" : s.area === "publico" ? "publico" : s.area === "redes" || s.area === "ritmo" || s.area === "formatos" ? "pilares" : "pilares") },
+    action: s.action.kind === "percentagem_pilar" && brand.pillars.includes(s.action.pillar) ? { kind: "share", pillar: s.action.pillar, value: s.action.share } : { kind: "go", href: "/estrategia?passo=" + (s.area === "voz" || s.area === "copy" || s.area === "posicionamento" ? "voz" : s.area === "publico" ? "publico" : s.area === "grafismo" ? "visual" : s.area === "redes" || s.area === "ritmo" || s.area === "formatos" ? "tipo" : "pilares") },
   }));
   const all = [...strategySignals(brand, db), ...goalSignals, ...claudeSignals].filter((s) => !handled[s.id]);
   const shown = all.filter((s) => src === "Todos" || s.source === src);
@@ -74,26 +86,12 @@ export function Adaptar({ brand, save }: StepProps) {
   };
   const apply = async (s: StratSignal) => {
     const a = s.action;
-    if (a.kind === "share") { save({ ...setShare(brand, a.pillar, a.value), strat: { ...stratOf(brand), handled: { ...handled, [s.id]: "apply" } } }); toast(`${a.pillar} passa a ${a.value}%. O Gerar calendário já usa a nova divisão.`); return; }
+    if (a.kind === "share") { onShare(a.pillar, a.value); mark(s.id, "apply"); return; }
     if (a.kind === "test") return makeTest(s);
     if (a.kind === "idea") { bank.save({ title: a.title, page: "Estratégia", section: "Recomendações por tratar", href: "/estrategia?passo=adaptar", why: s.evidence, url: a.link, pillar: a.pillar }); mark(s.id, "apply"); return; }
     mark(s.id, "apply");
     router.push(a.href);
   };
-  const runClaude = async () => {
-    const r = await t.run({ brand, evidence: ev.text });
-    if (r) upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "afinar", data: r as unknown as never, sources: [], created_at: new Date().toISOString() });
-  };
-  // Recomendações refeitas sozinhas quando têm mais de uma semana (uma vez por sessão).
-  const stale = !savedTune || Date.now() - new Date(savedTune.created_at).getTime() > 7 * 86400000;
-  useEffect(() => {
-    const flag = `smd-afinar-${brand.id}`;
-    if (!stale || !isLive || t.busy || !ev.counts.public || sessionStorage.getItem(flag)) return;
-    sessionStorage.setItem(flag, "1");
-    void runClaude();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stale, ev.counts.public]);
-
 
   return (
     <div className="col" style={{ gap: 18 }}>

@@ -5,6 +5,8 @@ import "server-only";
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { CompetitorPost } from "./types";
+import { FB_POST, IG_POST, saysSomething, type PlaceHit, type PublicComment } from "./feedback-shared";
+export type { PublicComment } from "./feedback-shared";
 
 /**
  * Limite de tempo do pedido: a Vercel corta a função aos 300 segundos. Cada rota que usa o Apify corre dentro de
@@ -62,6 +64,8 @@ const ACTORS = {
   ads: process.env.APIFY_ADS_ACTOR || "apify/facebook-ads-scraper",
   igPosts: process.env.APIFY_IG_POSTS_ACTOR || "apify/instagram-scraper",
   fbPages: process.env.APIFY_FB_PAGES_ACTOR || "apify/facebook-pages-scraper",
+  gmaps: process.env.APIFY_GMAPS_ACTOR || "compass/crawler-google-places",
+  gmapsReviews: process.env.APIFY_GMAPS_REVIEWS_ACTOR || "compass/Google-Maps-Reviews-Scraper",
   igComments: process.env.APIFY_IG_COMMENTS_ACTOR || "apify/instagram-comment-scraper",
   fbComments: process.env.APIFY_FB_COMMENTS_ACTOR || "apify/facebook-comments-scraper",
   google: process.env.APIFY_GOOGLE_ACTOR || "apify/google-search-scraper",
@@ -319,17 +323,13 @@ export async function metaAds(account: string, url: string, byName: boolean, lim
   return out;
 }
 
-/** Comentário público de uma publicação. Não se guarda quem escreveu: só o texto, a data e a publicação. */
-export interface PublicComment { text: string; platform: "Instagram" | "Facebook"; post_url: string; date: string; likes: number | null }
-
-/** Comentários públicos das publicações dadas (Instagram e Facebook), sem login. */
-export async function publicComments(posts: { url: string; platform: string }[], perPost = 25): Promise<{ comments: PublicComment[]; errors: string[] }> {
+/** Comentários públicos das publicações dadas (Instagram e Facebook), sem login. `own` reconhece as respostas da própria marca, que ficam de fora. */
+export async function publicComments(posts: { url: string; platform: string }[], perPost = 15, own: (author: string) => boolean = () => false): Promise<{ comments: PublicComment[]; errors: string[] }> {
   // O ator de comentários do Instagram só aceita links de publicações (/p/ ou /reel/); um link diferente faz falhar o pedido todo.
-  const ig = posts.filter((p) => /instagram\.com\/(?:[^/?#]+\/)?(?:p|reel|reels)\/[^/?#]+/i.test(p.url)).map((p) => p.url);
-  const fb = posts.filter((p) => /facebook\.com|fb\.watch/i.test(p.url)).map((p) => p.url);
+  const ig = posts.filter((p) => IG_POST.test(p.url)).map((p) => p.url);
+  const fb = posts.filter((p) => FB_POST.test(p.url)).map((p) => p.url);
   const comments: PublicComment[] = [];
   const errors: string[] = [];
-  const keep = (text: string) => text.replace(/[@#][\p{L}\p{N}._]+/gu, "").replace(/\p{Extended_Pictographic}/gu, "").trim().length >= 3;
   const [a, b] = await Promise.allSettled([
     ig.length ? runActor(ACTORS.igComments, { directUrls: ig, resultsLimit: perPost }, 200, 1024) : Promise.resolve([]),
     fb.length ? runActor(ACTORS.fbComments, { startUrls: fb.map((url) => ({ url })), resultsLimit: perPost, includeNestedComments: false }, 200, 1024) : Promise.resolve([]),
@@ -337,16 +337,36 @@ export async function publicComments(posts: { url: string; platform: string }[],
   if (a.status === "fulfilled") {
     for (const it of a.value) {
       const text = s(it.text);
-      if (keep(text)) comments.push({ text, platform: "Instagram", post_url: s(it.postUrl || it.inputUrl || it.url), date: isoDay(it.timestamp ?? ""), likes: n(it.likesCount) });
+      if (saysSomething(text) && !own(s(it.ownerUsername))) comments.push({ text, platform: "Instagram", post_url: s(it.postUrl || it.inputUrl || it.url), date: isoDay(it.timestamp ?? ""), likes: n(it.likesCount) });
     }
   } else errors.push(`Instagram: ${a.reason instanceof Error ? a.reason.message : "sem resposta"}`);
   if (b.status === "fulfilled") {
     for (const it of b.value) {
       const text = s(it.text);
-      if (keep(text)) comments.push({ text, platform: "Facebook", post_url: s(it.facebookUrl || it.postUrl || it.inputUrl), date: isoDay(it.date ?? ""), likes: n(it.likesCount) });
+      if (saysSomething(text) && !own(s(it.profileName))) comments.push({ text, platform: "Facebook", post_url: s(it.facebookUrl || it.postUrl || it.inputUrl), date: isoDay(it.date ?? ""), likes: n(Number(it.likesCount)) });
     }
   } else errors.push(`Facebook: ${b.reason instanceof Error ? b.reason.message : "sem resposta"}`);
   return { comments, errors };
+}
+
+/** Fichas do Google Maps com este nome no país (0,004 USD por ficha). */
+export async function mapsPlaces(name: string, country: string): Promise<PlaceHit[]> {
+  const items = await runActor(ACTORS.gmaps, { searchStringsArray: [name], countryCode: country.toLowerCase(), language: "pt-PT", maxCrawledPlacesPerSearch: 6, maxReviews: 0, maxImages: 0 }, 120);
+  return items.filter((it) => it.permanentlyClosed !== true).map((it) => ({ id: s(it.placeId), name: s(it.title), url: s(it.url), website: s(it.website), rating: n(it.totalScore), count: n(it.reviewsCount), address: s(it.address), phone: s(it.phone) })).filter((p) => p.name && p.url);
+}
+
+/** Avaliações do Google das fichas dadas, das mais recentes para as mais antigas (0,0006 USD por avaliação). Não se pede quem escreveu. */
+export async function mapsReviews(urls: string[], perPlace = 60): Promise<{ reviews: PublicComment[]; places: PlaceHit[] }> {
+  if (!urls.length) return { reviews: [], places: [] };
+  const items = await runActor(ACTORS.gmapsReviews, { startUrls: urls.map((url) => ({ url })), maxReviews: perPlace, reviewsSort: "newest", language: "pt-PT", reviewsOrigin: "google", personalData: false }, 180);
+  const reviews: PublicComment[] = [], places = new Map<string, PlaceHit>();
+  for (const it of items) {
+    const url = s(it.url), id = s(it.placeId);
+    if (id && !places.has(id)) places.set(id, { id, name: s(it.title), url, website: "", rating: n(it.totalScore), count: n(it.reviewsCount), address: s(it.address) });
+    const text = s(it.text);
+    if (saysSomething(text)) reviews.push({ text, platform: "Google", post_url: url, date: isoDay(it.publishedAtDate ?? ""), likes: n(it.likesCount), stars: n(it.stars), place: s(it.title) });
+  }
+  return { reviews, places: [...places.values()] };
 }
 
 
