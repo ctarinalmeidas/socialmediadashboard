@@ -1,5 +1,5 @@
 import { withBudget } from "@/lib/apify";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { liveServer, requireTeam } from "@/lib/server";
 import { apiError, aiReady, NO_AI } from "@/lib/claude-run";
 import { monthlyReports } from "@/lib/monthly-run";
@@ -15,7 +15,16 @@ async function handleGET(req: Request) {
   // Primeiro os relatórios mensais: só contas, sem modelo, e quase sempre sem nada para fazer.
   const reports = await monthlyReports().catch((e) => ({ relatorios: e instanceof Error ? e.message : "erro" }));
   if (!aiReady()) return NextResponse.json({ skipped: true, ...reports });
-  return NextResponse.json({ ...reports, ...(await panoramaAll()) });
+  const out = await panoramaAll();
+  // As ideias do Brainstorm refazem-se com esta leitura, noutro pedido para terem o seu próprio tempo. O que falhar aqui fica para o cron das 8h00.
+  after(() => startDaily(secret, new URL(req.url).origin));
+  return NextResponse.json({ ...reports, ...out });
+}
+
+/** Só entrega o pedido: a resposta demora minutos e não é precisa aqui. */
+async function startDaily(secret: string, origin: string) {
+  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  await fetch(`${host ? `https://${host}` : origin}/api/brainstorm/daily`, { headers: { authorization: `Bearer ${secret}` }, cache: "no-store", signal: AbortSignal.timeout(4000) }).catch(() => undefined);
 }
 
 /** A mesma leitura para uma marca (primeira vez, ou quando a da manhã falhou). */

@@ -4,7 +4,7 @@ import { PlatformIcon } from "./platform-icon";
 import { COUNTRIES } from "@/lib/constants";
 import type { Brand, BrandLinks } from "@/lib/types";
 
-const LINKS: { key: keyof BrandLinks; label: string; icon: string }[] = [
+export const LINKS: { key: keyof BrandLinks; label: string; icon: string }[] = [
   { key: "site", label: "Site", icon: "" },
   { key: "instagram", label: "Instagram", icon: "Instagram" },
   { key: "facebook", label: "Facebook", icon: "Facebook" },

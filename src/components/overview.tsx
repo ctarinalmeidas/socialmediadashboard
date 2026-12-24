@@ -20,9 +20,9 @@ import { fmt, pct } from "@/lib/metrics";
 import { BRAND_FORMAT, diagnosis, isLate, verified, sectorHeat, sectorStatus, situation, times } from "@/lib/overview";
 import { countryName } from "@/lib/country-check";
 import type { Brand, Insight, Post } from "@/lib/types";
-import type { PostRec } from "@/lib/post-recs";
+import { recView, type PostRec } from "@/lib/post-recs";
 
-const FORMAT_LABEL: Record<string, string> = { Reel: "Reels", Carrossel: "Carrosséis", Imagem: "Imagem única", Vídeo: "Vídeos" };
+const PLURAL: Record<string, string> = { Reel: "Reels", Carrossel: "Carrosséis", "Imagem única": "Imagens únicas", Stories: "Stories" };
 const STATUS_DOT: Partial<Record<Post["status"], string>> = {
   Publicado: "#2f6b47", Agendado: "#2f6b47", Aprovado: "#2f6b47", "Para aprovação": "#9a4a1f", "Alterações pedidas": "#9a4a1f",
   Briefing: "#1f5c9a", "Em produção": "#1f5c9a", "Revisão interna": "#1f5c9a", Rejeitado: "#a2303f", Ideia: "#6e6e73",
@@ -326,28 +326,10 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
               );
             })}
           </div>
-          {(latest?.data.sector || heat.formats.length > 0) && (
-            <div className="ov-why">
-              <span className="ov-cap">Em comum</span>
-              <p>{latest?.data.sector || sectorLine(heat.formats)}</p>
-            </div>
-          )}
         </>
       )}
     </section>
   );
-}
-
-const PLURAL: Record<string, string> = { Reel: "Reels", Carrossel: "Carrosséis", "Imagem única": "Imagens únicas", Stories: "Stories" };
-
-/** Sem leitura da manhã: uma frase só com os números por formato. */
-function sectorLine(f: { name: string; ratio: number; n: number }[]) {
-  const label = (x: { name: string }) => FORMAT_LABEL[x.name] ?? x.name;
-  const top = f[0], low = f[f.length - 1];
-  if (!top) return "";
-  return f.length > 1 && low.ratio < top.ratio
-    ? `${label(top)} rendem ${times(top.ratio)} o habitual de cada conta (${top.n} publicações); ${label(low).toLowerCase()} ficam em ${times(low.ratio)} (${low.n}).`
-    : `${label(top)} rendem ${times(top.ratio)} o habitual de cada conta (${top.n} publicações).`;
 }
 
 /* ---------------- Publicações recomendadas ---------------- */
@@ -356,7 +338,8 @@ export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insi
   const { upsert } = useStore();
   const router = useRouter();
   const recs: PostRec[] = latest?.data.posts ?? [];
-  const notes = (r: PostRec) => [`Primeira linha: “${r.hook}”`, r.concept, ...(r.steps ?? []).map((x, k) => `${k + 1}. ${x}`), r.why, r.measure ? `Medir: ${r.measure}` : "", ...(r.evidence ?? []).map((e) => `${e.source}: ${e.label}`)].filter(Boolean).join("\n");
+  const [open, setOpen] = useState<Set<number>>(new Set());
+  const notes = (r: PostRec) => { const v = recView(r); return [`Primeira linha: “${v.hook}”`, v.concept, ...v.steps.map((x, k) => `${k + 1}. ${x}`), v.why, r.measure ? `Medir: ${r.measure}` : "", ...v.sources.map((x) => x.text)].filter(Boolean).join("\n"); };
   const toPost = (r: PostRec) => {
     const p = { ...emptyPost(uid("p_"), brand.id, ""), title: r.title, concept: notes(r), slides: (r.steps ?? []).map((x) => ({ id: uid("s_"), text: x })), status: "Ideia" as const, format: r.format, platforms: [r.platform], pillar: r.pillar, kpi: r.measure, caption: r.hook };
     upsert("posts", p);
@@ -372,6 +355,7 @@ export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insi
       )}
       <div className="ov-pr-list">
         {recs.map((r, i) => {
+          const v = recView(r), on = open.has(i);
           return (
             <article key={i} className="ov-pr">
               <div className="ov-pr-top">
@@ -386,20 +370,17 @@ export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insi
                 </span>
               </div>
               <b className="ov-pr-t">{r.title}</b>
-              <q className="ov-pr-hook">{r.hook}</q>
-              <p className="ov-pr-c">{r.concept}</p>
-              {!!r.steps?.length && <details className="ov-pr-s"><summary>Conteúdo, passo a passo</summary><ol>{r.steps.map((x, k) => <li key={k}>{x}</li>)}</ol></details>}
-              {r.why && <p className="ov-pr-why">{r.why}</p>}
-              {!!r.evidence?.length && (
-                <ul className="ov-pr-ev" aria-label="Dados em que se apoia">
-                  {r.evidence.slice(0, 4).map((e) => (
-                    <li key={e.id}>
-                      {e.href ? <Link href={e.href} title={e.source}>{e.label}</Link> : e.url ? <a href={e.url} target="_blank" rel="noreferrer" title={e.source}>{e.label}</a> : <span title={e.source}>{e.label}</span>}
-                    </li>
-                  ))}
-                </ul>
+              <p className="ov-pr-c">{v.reason}</p>
+              <button type="button" className="btn sm ov-pr-b" aria-expanded={on} aria-controls={`ov-pr-${i}`} onClick={() => setOpen((x) => { const n = new Set(x); if (!n.delete(i)) n.add(i); return n; })}>{on ? "Fechar explicação" : "Ver explicação"}</button>
+              {on && (
+                <dl className="ov-pr-x" id={`ov-pr-${i}`}>
+                  <div><dt>Primeira linha</dt><dd>{v.hook}</dd></div>
+                  <div><dt>Conteúdo</dt><dd>{v.concept}{v.steps.length > 0 && <ol>{v.steps.map((x, k) => <li key={k}>{x}</li>)}</ol>}</dd></div>
+                  {v.why !== v.reason && <div><dt>Porquê</dt><dd>{v.why}</dd></div>}
+                  {v.sources.length > 0 && <div><dt>Dados de base</dt><dd><ul>{v.sources.map((e) => <li key={e.text}>{e.href ? <Link href={e.href}>{e.text}</Link> : e.url ? <a href={e.url} target="_blank" rel="noreferrer">{e.text}</a> : e.text}</li>)}</ul></dd></div>}
+                  {r.measure && <div><dt>Indicador a acompanhar</dt><dd>{r.measure}</dd></div>}
+                </dl>
               )}
-              {r.measure && <span className="ov-pr-m">Medir: {r.measure}</span>}
             </article>
           );
         })}

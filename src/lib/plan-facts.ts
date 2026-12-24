@@ -169,6 +169,9 @@ export function planFacts(brand: Brand, db: PlanDb, from: string, to: string, to
     const d = brand.pillar_details?.find((x) => x.name === p);
     add({ source: "Estratégia", label: `Pilar ${p}${d?.share ? ` · ${d.share}%` : ""}`, text: `Pilar de conteúdo “${p}”${d?.share ? ` com ${d.share}% do calendário` : ""}${d?.description ? `: ${clip(d.description, 200)}` : ""}.`, href: "/estrategia?passo=pilares", pillar: p });
   }
+  const lanes = (l: typeof strat.mix, k: string) => (l ?? []).filter((x) => x.lane === k).map((x) => x.name).join(", ");
+  if (lanes(strat.mix, "mais") || lanes(strat.mix, "menos")) add({ source: "Estratégia", label: "Tipo de conteúdo", text: `Tipo de conteúdo decidido: ${[lanes(strat.mix, "mais") && `fazer mais ${lanes(strat.mix, "mais")}`, lanes(strat.mix, "menos") && `fazer menos ${lanes(strat.mix, "menos")}`].filter(Boolean).join("; ")}.`, href: "/estrategia?passo=tipo" });
+  if (strat.visual?.length) add({ source: "Estratégia", label: "Linha gráfica", text: `Imagens: ${[lanes(strat.visual, "usar") && `usar ${lanes(strat.visual, "usar")}`, lanes(strat.visual, "testar") && `testar ${lanes(strat.visual, "testar")}`, lanes(strat.visual, "evitar") && `evitar ${lanes(strat.visual, "evitar")}`].filter(Boolean).join("; ")}.`, href: "/estrategia?passo=visual" });
   for (const t of strat.traits ?? []) add({ source: "Estratégia", label: `Voz: ${t.trait}`, text: `Tom de voz: é ${t.trait}, não é ${t.not}${t.example ? ` (exemplo: “${clip(t.example, 120)}”)` : ""}.`, href: "/estrategia?passo=voz" });
 
   /* Auditoria: mudanças aceites (ou as de maior impacto) e o que falha em cada área */
@@ -176,8 +179,8 @@ export function planFacts(brand: Brand, db: PlanDb, from: string, to: string, to
   if (audit) {
     const accepted = audit.changes.filter((c) => strat.changes?.[c.id] === "aceite");
     const changes = (accepted.length ? accepted : audit.changes.filter((c) => c.impact === "alto" && strat.changes?.[c.id] !== "feito")).slice(0, 5);
-    for (const c of changes) add({ source: "Auditoria", label: clip(c.change, 60), text: `Mudança ${strat.changes?.[c.id] === "aceite" ? "aceite" : "proposta"} na auditoria (${c.area}): ${clip(c.change, 180)}. Porquê: ${clip(c.why, 200)}`, href: "/estrategia?passo=auditoria" });
-    for (const a of audit.areas.filter((x) => x.score <= 3)) for (const f of a.fails.slice(0, 2)) add({ source: "Auditoria", label: `A corrigir: ${clip(f, 50)}`, text: `Auditoria, área ${a.area} (nota ${a.score} em 5), o que falha: ${clip(f, 200)}`, href: "/estrategia?passo=auditoria" });
+    for (const c of changes) add({ source: "Auditoria", label: clip(c.change, 60), text: `Mudança ${strat.changes?.[c.id] === "aceite" ? "aceite" : "proposta"} na auditoria (${c.area}): ${clip(c.change, 180)}. Porquê: ${clip(c.why, 200)}`, href: "/marca#diagnostico" });
+    for (const a of audit.areas.filter((x) => x.score <= 3)) for (const f of a.fails.slice(0, 2)) add({ source: "Auditoria", label: `A corrigir: ${clip(f, 50)}`, text: `Auditoria, área ${a.area} (nota ${a.score} em 5), o que falha: ${clip(f, 200)}`, href: "/marca#diagnostico" });
   }
 
   /* Analítica: os mesmos testes estatísticos da página Analítica, nos últimos 90 dias */
@@ -196,7 +199,7 @@ export function planFacts(brand: Brand, db: PlanDb, from: string, to: string, to
   if (med > 0 && a.cur.length >= 4) {
     for (const p of [...a.cur].sort((x, y) => inter(y) - inter(x)).slice(0, 4).filter((p) => inter(p) >= med * 1.3)) {
       const why = strat.why?.[p.id.replace(/^pub-/, "")];
-      add({ source: "Analítica", label: `Top: “${clip(p.title || firstLine(p.caption), 40)}”`, text: `Publicação da marca acima do habitual: ${p.format}, ${p.date}, ${n0(inter(p))} interações, ${times(inter(p) / med)} a mediana do período (${n0(med)}). Primeira linha: “${firstLine(p.caption) || p.title}”.${why ? ` Porque resultou: ${clip(why.pattern, 140)}` : ""}`, url: p.url || undefined, img: p.refs?.[0]?.url || undefined, href: "/analitica", format: p.format, pillar: p.pillar || undefined });
+      add({ source: "Analítica", label: `Acima do habitual: “${clip(p.title || firstLine(p.caption), 60)}”`, text: `Publicação da marca acima do habitual: ${p.format}, ${p.date}, ${n0(inter(p))} interações, ${times(inter(p) / med)} a mediana do período (${n0(med)}). Primeira linha: “${firstLine(p.caption) || p.title}”.${why ? ` Porque resultou: ${clip(why.pattern, 140)}` : ""}`, url: p.url || undefined, img: p.refs?.[0]?.url || undefined, href: "/analitica", format: p.format, pillar: p.pillar || undefined });
     }
   }
   let best: { d: number; s: number; e: number; n: number } | null = null;

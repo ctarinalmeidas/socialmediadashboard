@@ -44,6 +44,21 @@ export interface PostRec {
   evidence?: PostRecEvidence[];
 }
 
+/** Os códigos dos factos (F9, M2) servem só para a validação: o modelo às vezes repete-os no texto. */
+export const FACT_CODE = /\s*[[(]\s*[FPM]\d+(\s*[,;e]\s*[FPM]\d+)*\s*[\])]/g;
+const plain = (s: string | undefined) => (s ?? "").replace(FACT_CODE, "").replace(/ {2,}/g, " ").trim();
+
+/** O que se vê numa recomendação, já limpo: no cartão só o motivo principal; a explicação fica à parte. Também arruma as leituras antigas. */
+export function recView(r: PostRec): { reason: string; hook: string; concept: string; steps: string[]; why: string; sources: { text: string; href?: string; url?: string }[] } {
+  const why = plain(r.why), first = why.match(/^.*?[.!?](?=\s+\p{Lu}|$)/u)?.[0] ?? why;
+  const sources = (r.evidence ?? []).map((e) => {
+    const l = plain(e.label);
+    const text = /^Top:/.test(l) ? `Publicação da marca acima do habitual: ${l.slice(4).trim()}` : /^Site:/.test(l) ? `O site da marca refere “${l.slice(5).trim()}”` : /^Palavra-chave:/.test(l) ? `Palavras-chave da marca: ${l.slice(14).trim()}` : e.source === "Marca" ? l : `${e.source}: ${l}`;
+    return { text, href: e.href, url: e.url };
+  });
+  return { reason: first || plain(r.concept), hook: plain(r.hook), concept: plain(r.concept), steps: (r.steps ?? []).map(plain).filter(Boolean), why, sources: sources.filter((s, i) => sources.findIndex((x) => x.text === s.text) === i).slice(0, 5) };
+}
+
 /** Mecânicas que servem a qualquer marca e por isso não contam como recomendação (pedido da Cat a 20/12). */
 export const GENERIC = /\b(passatempos?|sorteios?|giveaways?|concursos?|ganha[r]?\s+(um|uma|o|a)\b|habilita-te|marca\s+(um|uma|dois|tr[eê]s)\s+amig|bom dia|boa semana|feliz (natal|ano|dia|p[aá]scoa)|dica do dia|curiosidade do dia|sabias que\s*\?|tag a friend)/i;
 
@@ -129,8 +144,8 @@ export function checkRecs(raw: PostRec[], brand: Pick<Brand, "name" | "pillars">
   const seen = new Set<string>();
   const brandName = norm(brand.name || "");
   for (const r of raw ?? []) {
-    const title = noDashes(r.title), hook = noDashes(r.hook), concept = noDashes(r.concept);
-    const steps = (r.steps ?? []).map((x) => noDashes(x).replace(/^(slide|plano|cena|frame)\s*\d+\s*[:.·-]\s*/i, "")).filter(Boolean).slice(0, 8);
+    const title = plain(noDashes(r.title)), hook = plain(noDashes(r.hook)), concept = plain(noDashes(r.concept));
+    const steps = (r.steps ?? []).map((x) => plain(noDashes(x)).replace(/^(slide|plano|cena|frame)\s*\d+\s*[:.·-]\s*/i, "")).filter(Boolean).slice(0, 8);
     const reject = (why: RecReject) => rejected.push({ title, why });
     if (!title || !hook || !concept) { reject("incompleta"); continue; }
     const ids = [...new Set((r.facts ?? []).map((x) => x.trim().toUpperCase()))];
@@ -154,13 +169,13 @@ export function checkRecs(raw: PostRec[], brand: Pick<Brand, "name" | "pillars">
     ok.push({
       title, hook: hook.replace(/^["“”']+|["“”']+$/g, ""), concept, steps,
       format: fixFormat(r.format) || "Carrossel", platform: fixPlatform(r.platform) || "Instagram", pillar,
-      why: verified(r.why || "", allText), measure: (r.measure || "").trim(),
+      why: verified(plain(r.why), allText), measure: (r.measure || "").trim(),
       facts: [...ms.map((x) => x.id), ...fs.map((x) => x.id)],
       evidence: [
         ...fs.map((f) => ({ id: f.id, source: f.source, label: f.label, href: f.href, url: f.url })),
         ...ms.slice(0, 2).map((x) => {
           const used = (x.kw ?? []).filter((k) => kwRegex(k).test(norm(body)));
-          const label = x.kw ? `Palavra-chave: ${(used.length ? used : x.kw).slice(0, 2).join(", ")}` : `Site: ${x.text.length > 48 ? `${x.text.slice(0, 46).replace(/\s+\S*$/, "")}…` : x.text}`;
+          const label = x.kw ? `Palavras-chave da marca: ${(used.length ? used : x.kw).slice(0, 2).join(", ")}` : `O site da marca refere “${x.text.length > 90 ? `${x.text.slice(0, 88).replace(/\s+\S*$/, "")}…` : x.text}”`;
           return { id: x.id, source: "Marca", label, url: x.url };
         }),
       ],

@@ -427,7 +427,7 @@ export interface ValStat { dim: TagDim; value: string; rn: number; rShare: numbe
 export interface TagRec { kind: "mais" | "manter" | "reduzir"; dim: TagDim; value: string; action: string; why: string; how: string; examples: Scored[]; mine: Scored[] }
 export interface TagPlan { n: { rivals: number; brand: number; days: number }; now: string | null; rivals: string | null; strengths: string | null; recipe: { dim: TagDim; value: string; pct: number }[]; recs: TagRec[] }
 
-const statsFor = (rivals: Scored[], self: Scored[], rt: TagOf, st: TagOf): ValStat[] => {
+export const statsFor = (rivals: Scored[], self: Scored[], rt: TagOf, st: TagOf): ValStat[] => {
   const out: ValStat[] = [];
   for (const dim of TAG_DIMS) {
     const vals = new Set<string>();

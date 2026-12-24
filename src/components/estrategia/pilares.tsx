@@ -5,14 +5,15 @@ import { useStore } from "@/lib/store";
 import { useTool } from "@/lib/use-tool";
 import { buildEvidence } from "@/lib/evidence";
 import { pillarHealth, stratOf, themePoints, HEALTH } from "@/lib/strategy";
-import type { PillarDetail } from "@/lib/types";
+import { addPillar, dropPillar } from "@/lib/builder";
+import type { PillarDetail, StrategySnapshot } from "@/lib/types";
 import { ToolStatus } from "../tool-ui";
 import { NeedData, pc, x1, type StepProps } from "./shared";
 import { scorePosts } from "@/lib/outliers";
 
 const clip = (s: string, n: number) => (s || "").replace(/\s+/g, " ").trim().slice(0, n);
 
-export const RING = ["#e8a27c", "#8fc0a0", "#d98e9b", "#7aa7d6", "#c8a46a"];
+export const RING = ["#48484a", "#7c7c80", "#a1a1a6", "#c3c3c8", "#dedee3"];
 
 /** Anel com a divisão dos pilares. */
 export function PillarRing({ items, size = 150 }: { items: { name: string; share: number }[]; size?: number }) {
@@ -45,7 +46,7 @@ type Out = { diagnosis: string; map?: PillarMapData; options: Option[] };
  * depois três caminhos alternativos (afinar o que existe, responder ao público, ocupar o espaço livre)
  * lado a lado; escolhe-se um, ou mistura-se, e acerta-se a divisão no anel.
  */
-export function Pilares({ brand, save, after }: StepProps) {
+export function Pilares({ brand, save, after, draft, onDraft }: StepProps & { /** No construtor, a divisão é a do rascunho e guarda-se com a versão. */ draft?: StrategySnapshot["pillars"]; onDraft?: (p: StrategySnapshot["pillars"]) => void }) {
   const { db, toast } = useStore();
   const ev = useMemo(() => buildEvidence(db, brand), [db, brand]);
   const points = useMemo(() => themePoints(db, brand), [db, brand]);
@@ -64,19 +65,33 @@ export function Pilares({ brand, save, after }: StepProps) {
   const totalNow = nowRows.reduce((a, r) => a + r.n, 0);
   const verdictOf = (r: (typeof nowRows)[number]) => r.n < 3 || r.med === null ? { l: "Pouco testado", c: "t-sand" } : r.med >= 1.2 ? { l: "Funciona", c: "t-sage" } : r.med <= 0.8 ? { l: "Não funciona", c: "t-rose" } : { l: "Na média", c: "" };
 
-  const [chosen, setChosen] = useState<Record<string, number>>({});
+  const [own, setChosen] = useState<Record<string, number>>({});
+  const chosen = draft ? Object.fromEntries(draft.map((p) => [p.name, p.share ?? 0])) : own;
   const [src, setSrc] = useState<Record<string, PillarIn>>({});
   useEffect(() => { setChosen(Object.fromEntries(brand.pillars.map((n) => [n, brand.pillar_details.find((d) => d.name === n)?.share ?? Math.round(100 / Math.max(brand.pillars.length, 1))]))); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [brand.id, brand.pillars.join("|")]);
   const names = Object.keys(chosen);
   const total = names.reduce((a, n) => a + chosen[n], 0);
   const dirty = names.join("|") !== brand.pillars.join("|") || names.some((n) => (brand.pillar_details.find((d) => d.name === n)?.share ?? null) !== chosen[n]);
 
+  const detail = (p: PillarIn) => ({ description: p.description, examples: p.examples.join("\n") });
   const follow = (o: Option) => {
+    if (onDraft) {
+      const pick = o.pillars.slice(0, 5), tot = pick.reduce((a, p) => a + p.share, 0) || 1, shares = pick.map((p) => Math.round((p.share / tot) * 100));
+      shares[0] += 100 - shares.reduce((a, b) => a + b, 0);
+      onDraft(pick.map((p, i) => ({ name: p.name, share: shares[i], ...detail(p) })));
+      toast(`Proposta “${o.name}” no rascunho. Falta guardar a versão.`);
+      return;
+    }
     setChosen(Object.fromEntries(o.pillars.slice(0, 5).map((p) => [p.name, p.share])));
     setSrc((s) => ({ ...s, ...Object.fromEntries(o.pillars.map((p) => [p.name, p])) }));
     toast(`Caminho "${o.name}" na divisão. Ajusta e guarda.`);
   };
   const togglePillar = (p: PillarIn) => {
+    if (onDraft && draft) {
+      if (p.name in chosen) return onDraft(dropPillar(draft, p.name));
+      if (draft.length >= 5) return toast("Máximo de 5 pilares.");
+      return onDraft(addPillar(draft, p.name, p.share || 15, detail(p)));
+    }
     const n = { ...chosen };
     if (p.name in n) delete n[p.name];
     else { if (Object.keys(n).length >= 5) return toast("Máximo de 5 pilares."); n[p.name] = p.share || 15; setSrc((s) => ({ ...s, [p.name]: p })); }
@@ -115,9 +130,9 @@ export function Pilares({ brand, save, after }: StepProps) {
       {(nowRows.length > 0 || t.data?.map) && (
         <section className="strat-block">
           <div className="strat-block-h"><h3>Mapa de pilares</h3><span className="spacer" />
-            <span className="legend-dot"><i style={{ background: "#8fc0a0" }} /> Rende acima da média</span>
-            <span className="legend-dot"><i style={{ background: "#e9d9b8" }} /> Na média ou pouco testado</span>
-            <span className="legend-dot"><i style={{ background: "#e7a9b3" }} /> Rende abaixo</span>
+            <span className="legend-dot"><i style={{ background: "#8e8e93" }} /> Rende acima da média</span>
+            <span className="legend-dot"><i style={{ background: "#d1d1d6" }} /> Na média ou pouco testado</span>
+            <span className="legend-dot"><i style={{ background: "#ececef" }} /> Rende abaixo</span>
             <span className="legend-dot"><i className="dashed" /> Por expandir</span>
           </div>
           <PillarMap brand={brand.name} logo={brand.logo_url} rows={nowRows.map((r) => ({ name: r.name, n: r.n, share: totalNow ? r.n / totalNow : 0, tone: verdictOf(r).c }))} map={t.data?.map} />
@@ -153,7 +168,7 @@ export function Pilares({ brand, save, after }: StepProps) {
               </tbody>
             </table>
           </div>
-        ) : <NeedData text="Os pilares de hoje saem da auditoria (passo 1): agrupa as publicações reais da marca por tema e mede cada grupo." />}
+        ) : <NeedData text="Os pilares de hoje saem da auditoria, que agrupa as publicações reais da marca por tema e mede cada grupo." />}
       </section>
 
       <section className="strat-block">
@@ -194,7 +209,7 @@ export function Pilares({ brand, save, after }: StepProps) {
         ) : !t.busy && <span className="tiny faint">Sem propostas: faltam publicações da marca para medir.</span>}
       </section>
 
-      {names.length > 0 && (
+      {!draft && names.length > 0 && (
         <section className="strat-block">
           <div className="strat-block-h"><h3>Peso de cada pilar</h3><span className="tiny muted">O total tem de dar 100%.</span><span className="spacer" /><button className="btn sm" onClick={balance} disabled={total === 100}><Scale /> Acertar para 100%</button><button className="btn primary sm" onClick={apply} disabled={!dirty || total !== 100}><Check /> Guardar pilares</button></div>
           <div className="ring-row">
@@ -222,7 +237,7 @@ export function Pilares({ brand, save, after }: StepProps) {
 }
 
 
-const TONE_BG: Record<string, string> = { "t-sage": "#8fc0a0", "t-rose": "#e7a9b3", "t-sand": "#e9d9b8", "": "#e9d9b8" };
+const TONE_BG: Record<string, string> = { "t-sage": "#8e8e93", "t-rose": "#ececef", "t-sand": "#d1d1d6", "": "#d1d1d6" };
 const SRC: Record<string, string> = { concorrentes: "Concorrentes", publico: "Público", tendencias: "Tendências", marca: "Marca" };
 
 /**
@@ -232,7 +247,7 @@ const SRC: Record<string, string> = { concorrentes: "Concorrentes", publico: "P�
 function PillarMap({ brand, logo, rows, map }: { brand: string; logo: string; rows: { name: string; n: number; share: number; tone: string }[]; map?: PillarMapData }) {
   const subOf = (name: string) => map?.current.find((c) => c.name.toLowerCase() === name.toLowerCase())?.subthemes ?? [];
   const nodes = [
-    ...rows.map((r) => ({ kind: "now" as const, name: r.name, size: 64 + Math.sqrt(r.share) * 70, bg: TONE_BG[r.tone] ?? "#e9d9b8", meta: `${r.n} pub. · ${Math.round(r.share * 100)}%`, subs: subOf(r.name).slice(0, 3).map((x) => `${x.name}${x.posts ? ` · ${x.posts}` : ""}`), why: "" })),
+    ...rows.map((r) => ({ kind: "now" as const, name: r.name, size: 64 + Math.sqrt(r.share) * 70, bg: TONE_BG[r.tone] ?? "#d1d1d6", meta: `${r.n} pub. · ${Math.round(r.share * 100)}%`, subs: subOf(r.name).slice(0, 3).map((x) => `${x.name}${x.posts ? ` · ${x.posts}` : ""}`), why: "" })),
     ...(map?.expand ?? []).slice(0, 3).map((e) => ({ kind: "new" as const, name: e.name, size: 92, bg: "transparent", meta: SRC[e.source] ?? "", subs: e.subthemes.slice(0, 2), why: e.why })),
   ];
   const [sel, setSel] = useState("");
