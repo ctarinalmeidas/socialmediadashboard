@@ -17,6 +17,7 @@ import { radarForBrand } from "./radar";
 import { radarWindow, type RadarData } from "./radar-shared";
 import { brandWorks, diagnosis, sectorHeat, times } from "./overview";
 import { planFacts, type Fact } from "./plan-facts";
+import { brandNets, onBrandNet } from "./brand-nets";
 import { brandFacts, checkRecs, recPrompt, recSchema, type PostRec } from "./post-recs";
 import { inVoice, loadVoice } from "./voice";
 import type { Brand, Competitor, CompetitorPost, Idea, Insight, PanoramaData, Post, Stat } from "./types";
@@ -145,13 +146,13 @@ async function recommendPosts(
     add({ source: "Analítica", label: `${r.aspect}: “${p.caption.split("\n")[0].slice(0, 36).trim()}…”`, text: `Publicação da marca que resultou (${p.media_type}, ${p.posted_at.slice(0, 10)}, ${interactions(p).toLocaleString("pt-PT")} interações), ${r.aspect}: ${r.seen} O que repetir: ${r.rec}`, url: p.url || undefined, href: "/analitica", format: p.media_type });
   }
   if (!facts.some((f) => f.source !== "Estratégia")) return { posts: [], note: "Ainda não há publicações nem concorrentes com dados suficientes para recomendar publicações." };
-  const voice = await loadVoice(b.id);
-  const res = await structured<{ posts: PostRec[] }>(recPrompt(b, m, facts, brandContext(b), voice), recSchema, { effort: "medium", maxTokens: 16000 });
+  const voice = await loadVoice(b.id), nets = brandNets(b, d);
+  const res = await structured<{ posts: PostRec[] }>(recPrompt(b, m, facts, brandContext(b), voice) + (nets.length ? `\n11) platform só pode ser uma das redes que a marca tem: ${nets.join(", ")}. Nunca proponhas conteúdo para outra rede.` : ""), recSchema, { effort: "medium", maxTokens: 16000 });
   // Antes da validação, cada proposta é posta ao lado das publicações reais e reescrita se não soar à marca.
   const all = res.posts ?? [];
   const said = await inVoice(voice, all.map((r, i) => ({ key: `R${i + 1}`, about: `${r.concept} Formato: ${r.format}.`, texts: [{ label: "Texto da peça", text: r.title }, { label: "Primeira frase da legenda", text: r.hook }, { label: "Frase que acompanha o título na peça", text: r.sub ?? "" }] })), [...m, ...facts].map((f) => f.text).join("\n"));
   const written = all.map((r, i) => { const [title, hook, sub] = said.get(`R${i + 1}`) ?? [r.title, r.hook, r.sub ?? ""]; return { ...r, title, hook, sub }; });
-  const { ok, rejected } = checkRecs(written, b, m, facts, 3, voice);
+  const { ok, rejected } = checkRecs(written.map((r) => ({ ...r, platform: onBrandNet(r.platform, nets) })), b, m, facts, 3, voice);
   if (rejected.length) console.log(`[panorama] ${b.id} recomendações recusadas:`, rejected);
   return ok.length ? { posts: ok, voiced: !!voice } : { posts: [], voiced: !!voice, note: "Nenhuma proposta desta leitura estava apoiada nos dados e no que a marca vende; a próxima leitura tenta outra vez." };
 }
