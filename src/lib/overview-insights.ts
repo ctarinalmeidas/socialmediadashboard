@@ -31,7 +31,7 @@ import { BRAND_FORMAT } from "./overview";
 import { ctaOf, lengthOf } from "./post-analysis";
 import { mentions } from "./products-shared";
 import { voiceData } from "./voice-shared";
-import { commentsOf } from "./feedback-shared";
+import { aboutBrand } from "./feedback-fit-shared";
 import { followerSeries, type FollowerDays } from "./competitive";
 import { demandChange, isSensitive, MONTHS, seasonOf } from "./trend-signals";
 import { withoutTags } from "./copy-profile";
@@ -336,7 +336,7 @@ export function overviewReading(brand: Brand, db: PlanDb, today: string): Overvi
   if (pillar) add({ id: `pilar-${pillar.name}`, side: "atencao", topic: "calendario", title: `${pillar.plannedShare! < pillar.target! ? "Pouco" : "Demasiado"} conteúdo de ${pillar.name} planeado`, text: `Ocupa **${pc(pillar.plannedShare!)}** do calendário dos próximos 30 dias. A estratégia prevê ${pc(pillar.target!)}.`, basis: `${n0(planned.length)} publicações planeadas até ${dm(addDays(today, 30))}`, bars: [{ label: "No calendário", value: pillar.plannedShare!, show: pc(pillar.plannedShare!) }, { label: "Na estratégia", value: pillar.target!, show: pc(pillar.target!) }], href: "/calendario", source: "Estratégia", score: 0.5 + Math.abs(pillar.plannedShare! - pillar.target!) / 100 });
 
   /* Público: perguntas dos comentários e avaliações do Google */
-  const said = (commentsOf(db.insights, brand.id)?.comments ?? []).filter((c) => c.date);
+  const said = aboutBrand(db.insights, brand).filter((c) => c.date);
   const social = said.filter((c) => c.platform !== "Google" && c.date.slice(0, 10) >= addDays(today, -89)), asked = social.filter((c) => c.text.includes("?"));
   const kinds = ASKS.map(([label, re]) => ({ label, l: asked.filter((c) => re.test(norm(c.text))) })).sort((a, b) => b.l.length - a.l.length)[0];
   if (social.length >= 10 && asked.length >= 4 && kinds.l.length >= 2) {

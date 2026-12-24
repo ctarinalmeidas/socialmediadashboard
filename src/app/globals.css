@@ -3592,6 +3592,11 @@ body.dragging * { cursor: grabbing !important; }
 .mk-stars svg { width: 12px; height: 12px; color: #c7c7cc; }
 .mk-stars .on { color: var(--ink); fill: currentColor; }
 .mk-quiet { color: var(--muted); }
+.mk-out { border-top: 1px solid var(--line); padding-top: 14px; }
+.mk-out summary { font-size: 13.5px; color: var(--muted); cursor: pointer; }
+.mk-out summary:hover { color: var(--ink); }
+.mk-out[open] summary { margin-bottom: 8px; }
+.mk-out .mk-says { margin-top: 12px; }
 .mk-notes { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .mk-notes li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; font-size: 14px; }
 .mk-notes b { font-weight: 600; }
@@ -3602,7 +3607,7 @@ body.dragging * { cursor: grabbing !important; }
 .mk-alt p { line-height: 1.5; }
 .mk-proofs { border-top: 1px solid var(--line); padding-top: 18px; }
 .mk-proofs li { display: grid; gap: 2px; justify-items: start; margin-bottom: 5px; }
-.mk-proof { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.mk-proof { overflow-wrap: anywhere; }
 .mk-proofs small, .mk-proofs a { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; color: var(--muted); }
 .mk-proofs a svg { width: 13px; height: 13px; }
 .modal:has(.mk-det) { width: min(940px, calc(100vw - 28px)); overflow: hidden; background: #fff; }

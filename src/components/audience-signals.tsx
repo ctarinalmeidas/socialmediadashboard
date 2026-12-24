@@ -6,8 +6,10 @@ import { Pick, ToolStatus } from "./tool-ui";
 import { useStore } from "@/lib/store";
 import { today, uid } from "@/lib/format";
 import { isLive, postApi } from "@/lib/api-client";
-import { COMMENTS_ID, commentsOf, type CommentsData } from "@/lib/feedback-shared";
-import type { AudienceSignal, Brand, SignalKind } from "@/lib/types";
+import { audienceComments } from "@/lib/feedback-fit-shared";
+import { feedbackRows, type FeedbackReply } from "@/lib/feedback-rows";
+import { commentsOf, type CommentsData } from "@/lib/feedback-shared";
+import type { AudienceSignal, Brand, Insight, SignalKind } from "@/lib/types";
 
 export const SIGNAL_KINDS: { v: SignalKind; label: string; hint: string }[] = [
   { v: "duvida", label: "Dúvidas", hint: "o que perguntam: dá conteúdo educativo" },
@@ -30,7 +32,7 @@ export function useComments(brandId: string): CommentsData | undefined {
  * publicações da marca e separa-os em dúvidas, objeções, pedidos, elogios e queixas. Só ficam as frases que
  * existem mesmo nos comentários (verificado aqui), para nunca entrar um sinal inventado.
  */
-export function ReadComments({ brand, onAdd, onCollected }: { brand: Brand; onAdd: (s: AudienceSignal[]) => void; onCollected?: (c: CommentsData) => void }) {
+export function ReadComments({ brand, onAdd, onCollected }: { brand: Brand; onAdd: (s: AudienceSignal[]) => void; onCollected?: (rows: Insight[]) => void }) {
   const { db, upsert, toast } = useStore();
   const saved = useComments(brand.id);
   const [busy, setBusy] = useState(false);
@@ -45,17 +47,19 @@ export function ReadComments({ brand, onAdd, onCollected }: { brand: Brand; onAd
   const dropped = (t.data?.items.length ?? 0) - real.length;
   const label = (k: SignalKind) => SIGNAL_KINDS.find((x) => x.v === k)?.label.slice(0, -1) ?? k;
 
-  const read = (c: CommentsData) => { if (c.comments.length) t.run({ brand, text: c.comments.map((x) => x.text).join("\n") }); };
+  // Só se separam sinais do que foi escrito por clientes da marca.
+  const read = (rows: Insight[]) => { const l = audienceComments(rows, brand); if (l.length) t.run({ brand, text: l.map((x) => x.text).join("\n") }); };
   const collect = async () => {
     if (!isLive) { setErr("Recolha automática por configurar: precisa da versão ligada."); return; }
     if (!posts.length) { setErr("Primeiro é preciso recolher as publicações públicas da marca, na Auditoria da marca."); return; }
     setBusy(true); setErr("");
     try {
-      const r = await postApi<CommentsData>("/api/comments", { brand_id: brand.id });
-      void upsert("insights", { id: COMMENTS_ID(brand.id), brand_id: brand.id, kind: "comments", data: r as unknown as never, sources: [], created_at: r.fetched_at });
+      const r = await postApi<FeedbackReply>("/api/comments", { brand_id: brand.id });
+      const rows = feedbackRows(brand.id, r);
+      for (const x of rows) void upsert("insights", x);
       if (!r.comments.length) setErr("As publicações recolhidas não têm comentários com texto.");
-      read(r);
-      onCollected?.(r);
+      read(rows);
+      onCollected?.(rows);
     } catch (e) { setErr(e instanceof Error ? e.message : "Não foi possível recolher os comentários."); }
     setBusy(false);
   };
@@ -66,7 +70,7 @@ export function ReadComments({ brand, onAdd, onCollected }: { brand: Brand; onAd
         <h2>Comentários e avaliações</h2>
         <span className="tiny muted">{saved ? `${saved.comments.length} comentários recolhidos a ${new Date(saved.fetched_at).toLocaleDateString("pt-PT")}` : "Instagram, Facebook e Google"}</span>
         <span className="spacer" />
-        {saved && saved.comments.length > 0 && !t.data && <button className="btn sm ghost" disabled={t.busy} onClick={() => read(saved)}>Separar os sinais outra vez</button>}
+        {saved && saved.comments.length > 0 && !t.data && <button className="btn sm ghost" disabled={t.busy} onClick={() => read(db.insights)}>Separar os sinais outra vez</button>}
         <button className="btn sm primary" disabled={busy || t.busy} onClick={collect}><MessageSquareText /> {busy ? "A recolher comentários…" : saved ? "Atualizar comentários" : "Recolher comentários"}</button>
       </div>
       {err && <div className="notice small">{err}</div>}

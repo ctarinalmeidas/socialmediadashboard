@@ -6,12 +6,12 @@ import { useTool } from "@/lib/use-tool";
 import { buildEvidence } from "@/lib/evidence";
 import { uid } from "@/lib/format";
 import { stratOf, themePoints } from "@/lib/strategy";
-import type { AudienceSignal, Persona, Reach } from "@/lib/types";
+import type { AudienceSignal, Insight, Persona, Reach } from "@/lib/types";
 import { ToolStatus } from "../tool-ui";
 import { SaveIdea } from "../save-idea";
 import type { IdeaDraft } from "@/lib/idea-bank";
 import { ReadComments, SIGNAL_KINDS, useComments } from "../audience-signals";
-import type { CommentsData } from "@/lib/feedback-shared";
+import { audienceComments, fitData } from "@/lib/feedback-fit-shared";
 import { NeedData, Quote, found, saveStrat, type StepProps } from "./shared";
 
 type Where = Reach["where"][number];
@@ -48,15 +48,16 @@ export function Publico({ brand, save, after }: StepProps) {
   const points = useMemo(() => themePoints(db, brand), [db, brand]);
   const demand = points.filter((p) => p.demand > 0).sort((a, b) => b.demand - a.demand).slice(0, 6);
 
-  const bodyOf = (fresh?: CommentsData) => {
+  const bodyOf = (rows = db.insights) => {
     const seen = (st.audit?.audience ?? []).map((a) => `- ${a.segment}: ${a.evidence} (${a.source}${a.confirmed ? ", com prova" : ", hipótese"})`).join("\n");
-    const cs = (fresh ?? comments)?.comments ?? [];
+    // Só o que foi escrito por clientes e fala do que a marca oferece.
+    const cs = audienceComments(rows, brand);
     const said = cs.length ? `## Comentários públicos reais (${cs.length}), tal e qual\n${cs.slice(0, 200).map((c) => `- [${c.platform}] ${c.text.replace(/\s+/g, " ").slice(0, 300)}`).join("\n")}\n\n` : "";
     return { brand, evidence: (seen ? `## Públicos vistos na auditoria\n${seen}\n\n` : "") + said + ev.text };
   };
   // Corre sozinha quando já há auditoria ou publicações e ainda não há proposta guardada.
-  const t = useTool<Out>("publico", { brandId: brand.id, after, auto: () => (st.audit || ev.counts.public ? bodyOf() : null) });
-  const run = (fresh?: CommentsData) => { if (!t.busy) void t.run(bodyOf(fresh)); };
+  const t = useTool<Out>("publico", { brandId: brand.id, after: after ?? fitData(db.insights, brand.id)?.since, auto: () => (st.audit || ev.counts.public ? bodyOf() : null) });
+  const run = (rows?: Insight[]) => { if (!t.busy) void t.run(bodyOf(rows)); };
   useEffect(() => setGone(new Set()), [t.data]);
 
   const accept = (s: Seg) => {
@@ -269,7 +270,7 @@ export function Publico({ brand, save, after }: StepProps) {
             )}
           </div>
         ) : <span className="tiny faint">Sem sinais guardados. Recolha os comentários abaixo: o painel separa-os em sinais e propõe os segmentos do público a partir deles.</span>}
-        <ReadComments brand={brand} onAdd={addSignals} onCollected={(c) => { if (c.comments.length) run(c); }} />
+        <ReadComments brand={brand} onAdd={addSignals} onCollected={(rows) => { if (audienceComments(rows, brand).length) run(rows); }} />
       </section>
     </div>
   );
