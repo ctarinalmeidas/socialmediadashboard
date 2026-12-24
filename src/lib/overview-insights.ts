@@ -29,7 +29,7 @@ import { BRAND_FORMAT } from "./overview";
 import { ctaOf, lengthOf } from "./post-analysis";
 import { mentions } from "./products-shared";
 import { voiceData } from "./voice-shared";
-import { commentsOf } from "./feedback-shared";
+import { aboutBrand } from "./feedback-fit-shared";
 import { RIVAL_IDEAS_ID, type RivalIdeasData } from "./rival-ideas-shared";
 import { isNicheText, looksPT, nicheStems, radarWindow } from "./radar-shared";
 import { ageDays, demandChange, isSensitive, MONTHS, seasonOf } from "./trend-signals";
@@ -288,7 +288,7 @@ export function overviewReading(brand: Brand, db: PlanDb, today: string): Overvi
     make.push({ ...google, kind: "pergunta", about: n.k, id: `perg-${q}`, title: `Responder a “${clip(q.replace(/\?$/, ""), 60)}”`, format: shape, text: `É uma pergunta feita no Google com “${n.k}”. **A marca ainda não respondeu** em 90 dias de publicações.`, basis: "Perguntas do Google recolhidas nas Tendências. É o assunto da publicação; a frase da peça escreve-se no tom da marca", score: 0.45 });
     break;
   }
-  const said = (commentsOf(db.insights, brand.id)?.comments ?? []).filter((c) => c.date && c.platform !== "Google" && c.date.slice(0, 10) >= addDays(today, -89)), asked = said.filter((c) => c.text.includes("?"));
+  const said = aboutBrand(db.insights, brand).filter((c) => c.date && c.platform !== "Google" && c.date.slice(0, 10) >= addDays(today, -89)), asked = said.filter((c) => c.text.includes("?"));
   const kinds = ASKS.map(([label, re]) => ({ label, l: asked.filter((c) => re.test(norm(c.text))) })).sort((a, b) => b.l.length - a.l.length)[0];
   if (said.length >= 10 && asked.length >= 4 && kinds.l.length >= 3) make.push({ kind: "publico", about: kinds.label, id: "perguntas", title: kinds.label, text: `**${n0(kinds.l.length)} das ${n0(asked.length)} perguntas** nos comentários são sobre isto. Por exemplo: “${clip(kinds.l[0].text.replace(/@[\p{L}\p{N}._]+/gu, ""), 60)}”`, basis: `${n0(said.length)} comentários dos últimos 90 dias`, href: "/marca?tab=publico", source: "Comentários", score: 0.6 + Math.min(0.4, kinds.l.length / 20) });
   const wanted = last90.length >= 8 ? catalog.map((p) => ({ p, n: said.filter((c) => mentions(p.name, c.text, brand.name)).length })).filter((x) => x.n >= 2 && ![...last90, ...planned].some((y) => mentions(x.p.name, `${y.title} ${y.caption}`, brand.name))).sort((a, b) => b.n - a.n)[0] : undefined;

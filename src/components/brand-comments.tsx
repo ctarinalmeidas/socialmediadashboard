@@ -3,12 +3,14 @@
  * Marca > Público (Cat, 24/12): o que as pessoas escreveram, tal e qual, nas publicações da marca e nas avaliações do Google. Recolhe-se na
  * auditoria e todos os dias; uma marca que ainda não tenha nada recolhido lê-se sozinha uma vez, ao abrir o separador.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Star } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
-import { COMMENTS_ID, emptyNote, FEEDBACK_RULE, FEEDBACK_SOURCES, type CommentsData, type FeedbackSource, type PublicComment, reviewsUrl } from "@/lib/feedback-shared";
-import type { Brand, BrandLinks } from "@/lib/types";
+import { judgedComments } from "@/lib/feedback-fit-shared";
+import { feedbackRows, type FeedbackReply } from "@/lib/feedback-rows";
+import { emptyNote, FEEDBACK_KEY, FEEDBACK_RULE, FEEDBACK_SOURCES, type FeedbackSource, type PublicComment, reviewsUrl } from "@/lib/feedback-shared";
+import type { Brand } from "@/lib/types";
 import { useComments } from "./audience-signals";
 import { NetLogo } from "./platform-icon";
 
@@ -42,15 +44,18 @@ export function BrandComments({ brand, onReading }: { brand: Brand; /** Diz se a
   const [max, setMax] = useState(PAGE);
   const [busy, setBusy] = useState(false);
   const hasPosts = db.competitor_posts.some((p) => p.competitor_id === `self-${brand.id}`);
-  const due = isLive && ready && (hasPosts || !!brand.links.site) && data?.rule !== FEEDBACK_RULE, waiting = data?.pending?.length ?? 0;
+  // Só depois da auditoria do site e das redes: sem conhecer a marca não se sabe que avaliações lhe dizem respeito.
+  const known = !!brand.strat?.auditAt || !!brand.strat?.auditSkip || db.competitor_posts.filter((p) => p.competitor_id === `self-${brand.id}`).length >= 6;
+  const due = isLive && ready && known && (hasPosts || !!brand.links.site) && data?.rule !== FEEDBACK_RULE, waiting = data?.pending?.length ?? 0;
+  const keep = (r: FeedbackReply) => { for (const x of feedbackRows(brand.id, r)) void upsert("insights", x); };
   useEffect(() => {
-    const k = `smd-comentarios-${FEEDBACK_RULE}-${brand.id}`;
+    const k = FEEDBACK_KEY(brand.id);
     if (!ready) return;
     if (!due || sessionStorage.getItem(k)) { if (!busy) onReading?.(false); return; }
     sessionStorage.setItem(k, "1");
     setBusy(true);
-    postApi<CommentsData & { links?: BrandLinks }>("/api/comments", { brand_id: brand.id })
-      .then(({ links: _links, ...r }) => upsert("insights", { id: COMMENTS_ID(brand.id), brand_id: brand.id, kind: "comments", data: r as unknown as never, sources: [], created_at: r.fetched_at }))
+    postApi<FeedbackReply>("/api/comments", { brand_id: brand.id })
+      .then(keep)
       .catch(() => undefined).finally(() => { setBusy(false); onReading?.(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, due, brand.id]);
@@ -61,16 +66,19 @@ export function BrandComments({ brand, onReading }: { brand: Brand; /** Diz se a
     if (!isLive || !waiting || busy || polls.current >= 20) return;
     const t = setTimeout(() => {
       polls.current++;
-      postApi<CommentsData & { links?: BrandLinks }>("/api/comments", { brand_id: brand.id, only: true })
-        .then(({ links: _links, ...r }) => upsert("insights", { id: COMMENTS_ID(brand.id), brand_id: brand.id, kind: "comments", data: r as unknown as never, sources: [], created_at: r.fetched_at })).catch(() => undefined);
+      postApi<FeedbackReply>("/api/comments", { brand_id: brand.id, only: true })
+        .then(keep).catch(() => undefined);
     }, 45000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waiting, busy, brand.id, data?.fetched_at]);
 
-  const all = data?.comments ?? [], places = data?.places ?? [];
+  // O que não é de clientes da marca fica à parte: não conta nem serve a descrição do público.
+  const read = useMemo(() => judgedComments(db.insights, brand), [db.insights, brand]);
+  const out = read.filter((c) => c.fit === "fora"), all = read.filter((c) => c.fit !== "fora"), places = data?.places ?? [];
   const counts = FEEDBACK_SOURCES.map((s) => [s, all.filter((c) => c.platform === s).length] as const);
   const active = src;
+  const others = active ? out.filter((c) => c.platform === active) : out;
   const list = active ? all.filter((c) => c.platform === active) : all;
   const posts = (s: FeedbackSource) => db.competitor_posts.some((p) => p.competitor_id === `self-${brand.id}` && p.platform === s);
   const note = (s: FeedbackSource) => emptyNote(s, data, { busy, links: brand.links, posts: posts(s) });
@@ -97,6 +105,13 @@ export function BrandComments({ brand, onReading }: { brand: Brand; /** Diz se a
       {active && !list.length && <p className="mk-quiet" role="status">{note(active)}</p>}
       {!active && !all.length && <ul className="mk-notes" role="status">{FEEDBACK_SOURCES.map((s) => <li key={s}><b>{s}</b><span>{note(s)}</span></li>)}</ul>}
       {list.length > max && <button className="btn mk-more-b" onClick={() => setMax(max + PAGE)}>Mostrar mais {Math.min(PAGE, list.length - max)}</button>}
+      {others.length > 0 && (
+        <details className="mk-out">
+          <summary>Sem relação com os clientes da marca <span>{others.length}</span></summary>
+          <p className="mk-quiet mk-small">Não contam para a descrição do público.</p>
+          <ul className="mk-says">{others.map((c, i) => <Quote key={`${c.platform}${c.date}${i}`} c={c} many={places.length > 1} />)}</ul>
+        </details>
+      )}
     </section>
   );
 }

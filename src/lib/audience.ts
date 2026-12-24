@@ -3,7 +3,9 @@ import "server-only";
 import { admin } from "./server";
 import { structured } from "./claude-run";
 import { secondsLeft } from "./apify";
-import { ASPECTS, AUDIENCE_ID, audienceData, audienceFacts, audienceText, checkParts, factsText, fitFacts, readCount, sourceLabel, type AudienceData, type AudienceSource, type RawPart } from "./audience-shared";
+import { judgeFeedback } from "./feedback-fit";
+import { brandPicture, FIT_ID } from "./feedback-fit-shared";
+import { ASPECTS, AUDIENCE_ID, AUDIENCE_RULE, audienceClaims, audienceData, audienceFacts, audienceText, checkParts, factsText, fitFacts, readCount, sourceLabel, type AudienceData, type AudienceSource, type RawPart } from "./audience-shared";
 import { PRODUCTS_ID } from "./products-shared";
 import { VOICE_ID } from "./voice-shared";
 import type { Brand, BrandIntel, CompetitorPost, Insight } from "./types";
@@ -32,11 +34,16 @@ export async function describeAudience(brandId: string): Promise<AudienceData> {
   if (err) throw new Error(err.message);
   if (!b.data) throw new Error("Marca não encontrada.");
   const brand = b.data as Brand, insights = rows.flatMap((x) => (x.data ?? []) as Insight[]);
-  const facts = fitFacts(audienceFacts(brand, { insights, competitor_posts: (p.data ?? []) as CompetitorPost[], brand_intel: (r.data ?? []) as BrandIntel[] }));
+  const db = { insights, competitor_posts: (p.data ?? []) as CompetitorPost[], brand_intel: (r.data ?? []) as BrandIntel[] };
+  // Primeiro escolhe-se, com o contexto da marca, o que diz respeito aos clientes; só depois se descreve o público.
+  const fit = await judgeFeedback(brandId, { extra: audienceClaims(brand, db) }).catch((e) => { console.error("[público] avaliação dos comentários", e); return undefined; });
+  if (fit) insights.push({ id: FIT_ID(brandId), brand_id: brandId, kind: "fit", data: fit as unknown as Insight["data"], sources: [], created_at: fit.at });
+  const facts = fitFacts(audienceFacts(brand, db));
   if (facts.length < 3) throw new Error("Ainda não há informação recolhida para descrever o público.");
   const read = readCount(facts), have = Object.keys(read) as AudienceSource[];
   const ask =
     `Descreve o público da marca ${brand.name} para a equipa de social media, em português de Portugal, a partir destes factos.\n` +
+    `Começa por perceber a marca e o que vende. O público são as pessoas que compram ou podem vir a comprar esses produtos ou serviços: só entra na descrição quem faça sentido como cliente.\n\nA MARCA\n${brandPicture(brand)}\n\n` +
     "Devolve parts, no máximo uma por aspect:\n" +
     "- Quem é: quem compra e quem segue, pela situação em que está e pelo que faz (para que compra, em que ocasião, onde), nunca por idade ou sexo.\n" +
     "- O que procura: o que quer resolver ou conseguir com os produtos ou serviços.\n" +
@@ -47,18 +54,18 @@ export async function describeAudience(brandId: string): Promise<AudienceData> {
     "facts: os códigos de todos os factos que sustentam a frase, 2 a 8, de origens diferentes sempre que existam.\n" +
     "REGRAS\n" +
     "- Lê todas as origens antes de escrever. O que as pessoas escreveram (comentários e avaliações) pesa mais do que aquilo que a marca diz de si. As publicações da marca mostram o interesse do público só pelo rendimento indicado entre parênteses, não pelo texto.\n" +
-    "- Um comentário isolado não representa o público: diz que é um caso, ou deixa de fora. Os segmentos por confirmar são hipóteses e precisam de outro facto que os apoie.\n" +
+    "- Um comentário isolado não representa o público: deixa-o de fora. Cada parte precisa de pelo menos dois factos. Os segmentos por confirmar são hipóteses e precisam de outro facto que os apoie.\n" +
     "- Idade, sexo, rendimento e situação familiar só se um facto citado o disser. Números só os que estão nos factos citados.\n" +
     "- Um aspeto sem factos que o sustentem fica de fora.\n\n" +
     `FACTOS\n${factsText(facts)}`;
   const run = (q: string) => structured<{ parts: RawPart[] }>(q, schema, { system: SYSTEM, effort: "medium", maxTokens: 6000 });
   const raw = (await run(ask)).parts ?? [];
-  let { parts, faults } = checkParts(raw, facts);
+  let { parts, faults } = checkParts(raw, facts, brand);
   // Todas as origens com dados têm de ser consideradas; numa segunda leitura corrige-se o que falhou.
   const cited = new Set(raw.flatMap((x) => x.facts ?? []).map((id) => facts.find((f) => f.id === id.replace(/[[\]\s]/g, ""))?.source));
   const unused = have.filter((s) => !cited.has(s));
   if ((faults.length || unused.length) && secondsLeft() > 60) {
-    const again = await run(`${ask}\n\nA TUA VERSÃO ANTERIOR\n${JSON.stringify(raw)}\n\nCORRIGE\n${[...faults.map((f) => `- ${f}`), ...(unused.length ? [`- Não usaste: ${unused.map(sourceLabel).join(", ")}. Volta a ler essas origens e usa o que disserem do público; se não disserem nada, deixa como está.`] : [])].join("\n")}\nDevolve todas as partes, incluindo as que já estavam certas.`).then((x) => checkParts(x.parts ?? [], facts), () => null);
+    const again = await run(`${ask}\n\nA TUA VERSÃO ANTERIOR\n${JSON.stringify(raw)}\n\nCORRIGE\n${[...faults.map((f) => `- ${f}`), ...(unused.length ? [`- Não usaste: ${unused.map(sourceLabel).join(", ")}. Volta a ler essas origens e usa o que disserem do público; se não disserem nada, deixa como está.`] : [])].join("\n")}\nDevolve todas as partes, incluindo as que já estavam certas.`).then((x) => checkParts(x.parts ?? [], facts, brand), () => null);
     if (again) {
       const now = new Map(again.parts.map((x) => [x.aspect, x]));
       parts = ASPECTS.flatMap((a) => now.get(a) ?? parts.find((x) => x.aspect === a) ?? []);
@@ -66,7 +73,7 @@ export async function describeAudience(brandId: string): Promise<AudienceData> {
   }
   if (!parts.length) throw new Error("A leitura não chegou a uma descrição confirmada pelos dados.");
   const old = audienceData(insights, brandId), at = new Date().toISOString();
-  const data: AudienceData = { parts, read, at, ...(old ? { prev: audienceText(old) } : {}) };
+  const data: AudienceData = { parts, read, at, rule: AUDIENCE_RULE, ...(old ? { prev: audienceText(old) } : {}) };
   const { error } = await sb.from("insights").upsert({ id: AUDIENCE_ID(brandId), brand_id: brandId, kind: "audience", data, sources: [], created_at: at });
   if (error) throw new Error(error.message);
   return data;
