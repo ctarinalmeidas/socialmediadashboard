@@ -12,6 +12,7 @@ import { BD_MONTHLY, bdFacebook, bdInstagram, bdLeft, bdLinkedin, bdSpend, bdTak
 /** LinkedIn e X de cada conta acompanhada (em `insights` `socials-<marca>`, sem migração), com os seguidores. */
 interface ExtraSocials { linkedin?: string; x?: string; li_followers?: number; x_followers?: number; checked?: string }
 import { apifyCredit } from "./apify";
+import { keepPostComments } from "./feedback";
 
 /** Garante que a própria marca tem uma conta acompanhada (kind = "marca"), a partir dos links da ficha. */
 export async function ensureSelf(brand: Brand): Promise<Competitor | null> {
@@ -145,6 +146,8 @@ export async function syncBrand(brandId: string, opts: SyncOpts = {}) {
     for (const bi of [bi1, bi2]) {
       if (bi.status === "rejected") { bdErr.push(bi.reason instanceof Error ? bi.reason.message : "Bright Data (Instagram) falhou"); continue; }
       for (const pr of bi.value.profiles) { const c = byIg.get(pr.handle); if (c) up(c.id, { followers: pr.followers, media_count: pr.posts }); }
+      const mine = bi.value.said.filter((x) => byIg.get(x.handle)?.kind === "marca");
+      if (mine.length) await keepPostComments(brandId, mine).catch(() => undefined);
       for (const p of bi.value.posts) { const c = byIg.get(p.handle); if (c) { rows.push({ ...p, competitor_id: c.id, brand_id: brandId, fetched_at: now }); covered.ig.add(c.id); } }
     }
     // Auditoria: a amostra da marca tem pelo menos 30 publicações (Cat, 24/12). Se o Bright Data trouxe menos do que a conta tem, o Apify completa.

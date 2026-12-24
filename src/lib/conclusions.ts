@@ -119,7 +119,7 @@ function analyticsPoints(brand: Brand, db: PlanDb, today: string): Point[] {
         const low = g.share < 0.35;
         add(dim, (g.ratio - 1) * (1.2 - g.share), {
           ...base, lean: "reforcar",
-          title: dim === "subject" ? `${low ? "Publicar mais sobre" : "Manter o foco em"} ${g.name}` : dim === "image" ? `Usar mais imagens do tipo ${quoted(g.name)}` : dim === "hook" ? HOOK_DO[g.name] ?? g.name : `Publicar mais conteúdo do tipo ${quoted(g.name)}`,
+          title: dim === "subject" ? `${low ? "Publicar mais sobre" : "Continuar a publicar sobre"} ${g.name}` : dim === "image" ? `Usar mais imagens do tipo ${quoted(g.name)}` : dim === "hook" ? HOOK_DO[g.name] ?? g.name : `Publicar mais conteúdo do tipo ${quoted(g.name)}`,
           detail: `Analítica, últimos ${ca.days} dias: as publicações com ${DIM_TEXT[dim]} ${quoted(g.name)} rendem ${times(g.ratio)} a mediana da conta e são ${low ? "só " : ""}${n}. ${low ? "Problema a resolver: a marca publica pouco do que mais resulta." : "É a base que resulta: manter com abordagens novas."}${more}`,
         }, `${dim} ${g.name}`);
       } else if (g.ratio > 0 && g.ratio <= 0.85) add(dim, (1 - g.ratio) * (0.5 + g.share), {
