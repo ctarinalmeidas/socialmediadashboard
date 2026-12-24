@@ -156,7 +156,7 @@ export async function phaseConfirm(brand: Partial<Brand>, plan: Plan, found: Sit
   }
   const missing = igs.filter((h) => !seen.has(h));
   if (missing.length && brightdataReady) {
-    const r = await timed(bdInstagram(missing, 10), leftMs(20), { profiles: [], posts: [] });
+    const r = await timed(bdInstagram(missing, 10), leftMs(20), { profiles: [], posts: [], said: [] });
     for (const h of missing) {
       const prof = r.profiles.find((p) => p.handle === h);
       const posts = r.posts.filter((p) => p.handle === h).sort((a, b) => b.posted_at.localeCompare(a.posted_at));
