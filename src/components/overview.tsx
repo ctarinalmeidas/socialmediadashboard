@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
+import { overviewInsights } from "@/lib/overview-insights";
+import { useRadar } from "@/lib/use-radar";
 import { isLive, postApi } from "@/lib/api-client";
 import { findAndTrackRivals, RIVALS_EVERY, RIVALS_RULE, RIVALS_TARGET } from "@/lib/rivals-client";
 import { ConfirmButton, Media } from "./ui";
@@ -17,7 +19,7 @@ import { coverOf } from "@/lib/posts";
 import { emptyPost } from "@/lib/seed";
 import { stratOf } from "@/lib/strategy";
 import { fmt, pct } from "@/lib/metrics";
-import { BRAND_FORMAT, diagnosis, isLate, verified, sectorHeat, sectorStatus, situation, times } from "@/lib/overview";
+import { BRAND_FORMAT, diagnosis, isLate, sectorHeat, sectorStatus, situation, times } from "@/lib/overview";
 import { countryName } from "@/lib/country-check";
 import { useVoice } from "@/lib/use-voice";
 import type { Brand, Insight, Post } from "@/lib/types";
@@ -131,29 +133,16 @@ export function WeekStrip({ posts, onCreate }: { posts: Post[]; onCreate: (d: st
   );
 }
 
-/* ---------------- Diagnóstico de desempenho ---------------- */
+/* ---------------- Desempenho ---------------- */
 
-export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight }) {
+export function Diagnosis({ brand }: { brand: Brand }) {
   const { db } = useStore();
   const t = today();
   const d = useMemo(() => diagnosis(brand, db, t), [brand, db, t]);
-  // As 3 recomendações da leitura da manhã, cada uma a partir de uma publicação da marca que resultou.
-  const recs = useMemo(() => {
-    const find = (id: string) => db.competitor_posts.find((p) => p.id === id);
-    const inter = (p: { likes: number | null; comments: number | null; shares?: number | null }) => (p.likes ?? 0) + (p.comments ?? 0) + (p.shares ?? 0);
-    const fromModel = (latest?.data.recs ?? []).map((r) => {
-      const p = find(r.post_id);
-      if (!p) return null;
-      const facts = `${p.caption} ${inter(p)} ${fmt(inter(p))}`;
-      return { key: `${r.post_id}-${r.aspect}`, img: p.media_url || "", url: p.url, caption: p.caption, n: inter(p), aspect: r.aspect, seen: verified(r.seen, facts), rec: verified(r.rec, facts) };
-    }).filter((x): x is NonNullable<typeof x> => !!x && !!x.rec);
-    if (fromModel.length) return fromModel.slice(0, 3);
-    return d.top.slice(0, 3).map((t) => ({ key: t.post.id, img: t.post.refs[0]?.url ?? coverOf(t.post, db.versions)?.url ?? "", url: t.post.url, caption: t.post.caption || t.post.title, n: t.interactions, aspect: "", seen: "", rec: "" }));
-  }, [latest, db.competitor_posts, db.versions, d.top]);
 
   return (
     <section className="ov-panel" aria-labelledby="ov-diag">
-      <div className="ov-h"><h2 id="ov-diag">Diagnóstico de desempenho</h2><span className="ov-meta">30 dias face aos 30 anteriores</span><span className="spacer" /><Link href="/analitica" className="ov-link">Analítica</Link></div>
+      <div className="ov-h"><h2 id="ov-diag">Desempenho</h2><span className="ov-meta">30 dias face aos 30 anteriores</span><span className="spacer" /><Link href="/analitica" className="ov-link">Analítica</Link></div>
 
       <div className="ov-kpis">
         {d.kpis.map((k) => (
@@ -188,41 +177,35 @@ export function Diagnosis({ brand, latest }: { brand: Brand; latest?: Insight })
         </div>
       )}
 
-      {d.has ? (
-        <p className="ov-read">{d.summary}</p>
-      ) : (
-        <p className="ov-note">Sem publicações com resultados nos últimos 30 dias. A leitura aparece quando a Analítica tiver dados.</p>
-      )}
-
-      {recs.length > 0 && (
-        <div className="ov-recs">
-          <span className="ov-cap">Recomendações</span>
-          <ul className="ov-rcl">
-            {recs.map((r) => {
-              const line = r.caption.split("\n")[0].trim();
-              const hook = line.length > 110 ? `${line.slice(0, 108).replace(/\s+\S*$/, "")}…` : line;
-              return (
-                <li key={r.key} className="ov-rc">
-                  <i className="ov-rc-a">{r.aspect || "Publicação"}</i>
-                  <div className="ov-rc-b">
-                    <b className="ov-rc-r">{r.rec || `Publicação com ${fmt(r.n)} interações${d.median > 0 ? `, ${times(r.n / d.median)} a mediana` : ""}`}</b>
-                    <span className="ov-rc-m">
-                      {hook && <q>{hook}</q>}
-                      {r.rec && r.seen ? <span> · {r.seen}</span> : null}
-                      {!r.rec && <span> · A recomendação aparece na próxima leitura da manhã.</span>}
-                    </span>
-                  </div>
-                  {r.rec && <SaveIdea brand={brand} draft={{ title: r.rec, page: "Visão geral", section: "Diagnóstico de desempenho", href: "/analitica", why: [r.seen, hook && `Publicação de referência: “${hook}”, ${fmt(r.n)} interações.`].filter(Boolean).join(" "), url: r.url }} />}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
+      {!d.has && <p className="ov-note">Sem publicações com resultados nos últimos 30 dias.</p>}
     </section>
   );
 }
 
+/* ---------------- Insights: uma frase por área, calculada no momento com os dados das outras páginas ---------------- */
+
+export function Insights({ brand }: { brand: Brand }) {
+  const { db } = useStore();
+  const t = today();
+  // Mantém a recolha diária das Tendências a partir da Visão geral.
+  useRadar(brand);
+  const list = useMemo(() => overviewInsights(brand, db, t), [brand, db.posts, db.competitor_posts, db.competitors, db.insights, db.ideas, db.stats, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <section className="ov-panel" aria-labelledby="ov-ins">
+      <div className="ov-h"><h2 id="ov-ins">Insights</h2></div>
+      <ul className="ov-in">
+        {list.map((x) => (
+          <li key={x.area}>
+            <Link href={x.href} className="ov-in-i">
+              <span className="ov-in-b"><span className="ov-in-a">{x.area}</span><span className="ov-in-t">{x.text}</span></span>
+              {x.figure && <b className="ov-in-n">{x.figure}{x.unit && <small> {x.unit}</small>}</b>}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 /* ---------------- Benchmark da concorrência: publicações mais populares de outras marcas nos últimos dias, com análise e adaptação ---------------- */
 
@@ -266,12 +249,9 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
   const brandData = useMemo(() => diagnosis(brand, db, today()), [brand, db]);
   return (
     <section className="ov-panel" aria-labelledby="ov-hot">
-      <div className="ov-h"><h2 id="ov-hot">Benchmark da concorrência</h2><span className="ov-meta">{empty ? "Outras marcas" : `as publicações com mais interações de outras marcas, últimos ${heat.days} dias`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Ver todas as publicações nos Concorrentes</Link></div>
+      <div className="ov-h"><h2 id="ov-hot">Benchmark da concorrência</h2><span className="ov-meta">{`Mais interações, últimos ${heat.days} dias`}</span><span className="spacer" /><Link href="/concorrentes" className="ov-link">Concorrentes</Link></div>
       {empty ? (
-        <>
-          <p className="ov-note">{why}</p>
-
-        </>
+        <p className="ov-note">{why}</p>
       ) : (
         <>
           <div className="ov-bm">
@@ -281,18 +261,17 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
               const total = Math.round(o.total);
               const line = o.post.caption.split("\n")[0].trim();
               const hook = line.length > 140 ? `${line.slice(0, 138).replace(/\s+\S*$/, "")}…` : line;
-              const facts = `${total} ${fmt(total)} ${times(o.ratio)} ${Math.round(o.median)} ${fmt(Math.round(o.median))} ${o.post.likes ?? ""} ${o.post.comments ?? ""} ${o.post.caption}`;
-              const why = r ? verified(r.why, facts) : "";
               // Ligação aos dados da marca: o mesmo formato e o pilar proposto, nos últimos 30 dias.
               const bf = BRAND_FORMAT[o.post.media_type] ?? o.post.media_type;
               const ft = brandData.tests.formats.find((x) => x.name === bf);
               const pt = r?.pillar ? brandData.tests.pillars.find((x) => x.name === r.pillar) : undefined;
               const nFmt = brandData.formatCount[bf] ?? 0;
-              const ev: { text: string; tone: "up" | "down" | "gap" }[] = [];
-              if (ft) ev.push({ text: `${PLURAL[bf] ?? bf} na ${brand.name}: ${times(ft.ratio)} a mediana (${ft.n} publicações${ft.verdict === "acaso" ? ", pode ser acaso" : ft.verdict === "provavel" ? ", provável" : ", confirmado"})`, tone: ft.ratio >= 1 ? "up" : "down" });
-              else if (brandData.posts >= 6 && nFmt === 0) ev.push({ text: `${brand.name} sem ${(PLURAL[bf] ?? bf).toLowerCase()} nos últimos 30 dias (${brandData.posts} publicações)`, tone: "gap" });
-              else if (nFmt > 0) ev.push({ text: `${nFmt} ${nFmt === 1 ? "publicação" : "publicações"} em ${bf.toLowerCase()} na ${brand.name} nos últimos 30 dias, poucas para comparar`, tone: "gap" });
-              if (pt) ev.push({ text: `Pilar ${pt.name}: ${times(pt.ratio)} a mediana (${pt.n} publicações)`, tone: pt.ratio >= 1 ? "up" : "down" });
+              // Só sustentam a ideia e seguem com ela quando se guarda; no ecrã não aparecem (Cat, 24/12).
+              const ev: string[] = [];
+              if (ft) ev.push(`${PLURAL[bf] ?? bf} na ${brand.name}: ${times(ft.ratio)} a mediana (${ft.n} publicações${ft.verdict === "acaso" ? ", pode ser acaso" : ft.verdict === "provavel" ? ", provável" : ", confirmado"})`);
+              else if (brandData.posts >= 6 && nFmt === 0) ev.push(`${brand.name} sem ${(PLURAL[bf] ?? bf).toLowerCase()} nos últimos 30 dias (${brandData.posts} publicações)`);
+              else if (nFmt > 0) ev.push(`${nFmt} ${nFmt === 1 ? "publicação" : "publicações"} em ${bf.toLowerCase()} na ${brand.name} nos últimos 30 dias, poucas para comparar`);
+              if (pt) ev.push(`Pilar ${pt.name}: ${times(pt.ratio)} a mediana (${pt.n} publicações)`);
               const showIdea = !!r && ev.length > 0;
               const idea = r ? r.adapt.split(/(?<=[.:])\s+/)[0].replace(/^(um|uma)?\s*(carrossel|reel|story|stories|imagem única|imagem|fotografia|publicação|vídeo)\s*(de|com|sobre|a mostrar|:)?\s*/i, "").replace(/[.:]$/, "") : "";
               const full = idea.charAt(0).toUpperCase() + idea.slice(1);
@@ -309,25 +288,20 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
                         <Link href={`/concorrentes?conta=${encodeURIComponent(o.post.competitor_id)}`} className="ov-bm-name"><b>{rival}</b></Link>
                         <span><PlatformIcon name={o.post.platform} size={10} /> {BRAND_FORMAT[o.post.media_type] ?? o.post.media_type} · {new Date(o.post.posted_at).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })}</span>
                       </div>
-                      <span className="ov-bm-data">{fmt(total)} interações{o.ratio > 0 ? ` · ${times(o.ratio)} o habitual da conta (${fmt(Math.round(o.median))})` : ""}</span>
+                      <span className="ov-bm-data">{fmt(total)} interações</span>
                       {hook && <blockquote className="ov-bm-q">{hook}</blockquote>}
-                      {why && <p className="ov-bm-t">{why}</p>}
                     </div>
                   </div>
-                  {showIdea ? (
+                  {showIdea && (
                     <div className="ov-bm-sug">
                       <span className="ov-bm-lab">Ideia para a {brand.name}</span>
                       <h3>{title}</h3>
-                      <ul className="ov-bm-ev">{ev.map((e) => <li key={e.text} className={e.tone}>{e.text}</li>)}</ul>
                       <div className="ov-bm-foot">
                         <span className="ov-bm-chip"><FormatIcon format={r!.format === "Story" ? "Stories" : r!.format} />{r!.format}</span>
-                        {r!.pillar && <span className="ov-bm-chip"><i className="ov-bm-dot" />{r!.pillar}</span>}
                         <span className="spacer" />
-                        <IdeaActions brand={brand} draft={{ title, page: "Visão geral", section: "Benchmark da concorrência", href: `/concorrentes?conta=${encodeURIComponent(o.post.competitor_id)}&publicacao=${encodeURIComponent(o.post.id)}`, why: `${r!.adapt} Referência: ${rival}, ${fmt(total)} interações${o.ratio > 0 ? `, ${times(o.ratio)} o habitual` : ""}. ${ev.map((e) => e.text).join("; ")}`, url: o.post.url, format: r!.format, pillar: r!.pillar }} />
+                        <IdeaActions brand={brand} draft={{ title, page: "Visão geral", section: "Benchmark da concorrência", href: `/concorrentes?conta=${encodeURIComponent(o.post.competitor_id)}&publicacao=${encodeURIComponent(o.post.id)}`, why: `${r!.adapt} Referência: ${rival}, ${fmt(total)} interações${o.ratio > 0 ? `, ${times(o.ratio)} o habitual` : ""}. ${ev.join("; ")}`, url: o.post.url, format: r!.format, pillar: r!.pillar }} />
                       </div>
                     </div>
-                  ) : (
-                    <p className="ov-bm-wait">{r ? `Sem dados da ${brand.name} neste formato para sustentar uma ideia.` : "A leitura desta publicação aparece na próxima auditoria diária."}</p>
                   )}
                 </article>
               );
@@ -339,13 +313,12 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
   );
 }
 
-/* ---------------- Publicações recomendadas ---------------- */
+/* ---------------- Sugestões de publicações ---------------- */
 
 export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insight; busy: boolean }) {
   const { upsert } = useStore();
   const router = useRouter();
   const recs: PostRec[] = latest?.data.posts ?? [];
-  const [open, setOpen] = useState<Set<number>>(new Set());
   const notes = (r: PostRec) => { const v = recView(r); return [pieceNote(r.title, r.sub), `Primeira linha: “${v.hook}”`, v.concept, ...v.steps.map((x, k) => `${k + 1}. ${x}`), v.why, r.measure ? `Medir: ${r.measure}` : "", ...v.sources.map((x) => x.text)].filter(Boolean).join("\n"); };
   const toPost = (r: PostRec) => {
     const p = { ...emptyPost(uid("p_"), brand.id, ""), title: r.title, concept: notes(r), slides: (r.steps ?? []).map((x) => ({ id: uid("s_"), text: x })), status: "Ideia" as const, format: r.format, platforms: [r.platform], pillar: r.pillar, kpi: r.measure, caption: r.hook };
@@ -354,7 +327,7 @@ export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insi
   };
   return (
     <section className="ov-panel" aria-labelledby="ov-ideas">
-      <div className="ov-h"><h2 id="ov-ideas">Publicações recomendadas</h2></div>
+      <div className="ov-h"><h2 id="ov-ideas">Sugestões de publicações</h2></div>
       {!recs.length && (
         <p className="ov-note">
           {busy ? "A preparar as recomendações com os dados recolhidos." : latest?.data.postsNote ?? "As recomendações aparecem na próxima leitura da manhã."}
@@ -362,32 +335,20 @@ export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insi
       )}
       <div className="ov-pr-list">
         {recs.map((r, i) => {
-          const v = recView(r), on = open.has(i);
           return (
             <article key={i} className="ov-pr">
               <div className="ov-pr-top">
                 <span className="ov-pr-meta">
                   <FormatIcon format={r.format} /> {r.format}
                   <span aria-hidden>·</span> <PlatformIcon name={r.platform} size={11} /> {r.platform}
-                  {r.pillar && <><span aria-hidden>·</span> {r.pillar}</>}
                 </span>
                 <span className="ov-idea-a">
-                  <SaveIdea brand={brand} draft={{ title: r.title, page: "Visão geral", section: "Publicações recomendadas", href: "/", why: notes(r), format: r.format, pillar: r.pillar }} />
+                  <SaveIdea brand={brand} draft={{ title: r.title, page: "Visão geral", section: "Sugestões de publicações", href: "/", why: notes(r), format: r.format, pillar: r.pillar }} />
                   <button className="ov-icon" onClick={() => toPost(r)} aria-label={`Criar publicação: ${r.title}`} title="Criar publicação"><Plus size={14} /></button>
                 </span>
               </div>
               <PieceCopy brand={brand} text={r.title} sub={r.sub} />
-              <p className="ov-pr-c">{v.reason}</p>
-              <button type="button" className="btn sm ov-pr-b" aria-expanded={on} aria-controls={`ov-pr-${i}`} onClick={() => setOpen((x) => { const n = new Set(x); if (!n.delete(i)) n.add(i); return n; })}>{on ? "Fechar explicação" : "Ver explicação"}</button>
-              {on && (
-                <dl className="ov-pr-x" id={`ov-pr-${i}`}>
-                  <div><dt>Primeira linha</dt><dd>{v.hook}</dd></div>
-                  <div><dt>Conteúdo</dt><dd>{v.concept}{v.steps.length > 0 && <ol>{v.steps.map((x, k) => <li key={k}>{x}</li>)}</ol>}</dd></div>
-                  {v.why !== v.reason && <div><dt>Porquê</dt><dd>{v.why}</dd></div>}
-                  {v.sources.length > 0 && <div><dt>Dados de base</dt><dd><ul>{v.sources.map((e) => <li key={e.text}>{e.href ? <Link href={e.href}>{e.text}</Link> : e.url ? <a href={e.url} target="_blank" rel="noreferrer">{e.text}</a> : e.text}</li>)}</ul></dd></div>}
-                  {r.measure && <div><dt>Indicador a acompanhar</dt><dd>{r.measure}</dd></div>}
-                </dl>
-              )}
+              <p className="ov-pr-c">{recView(r).reason}</p>
             </article>
           );
         })}
