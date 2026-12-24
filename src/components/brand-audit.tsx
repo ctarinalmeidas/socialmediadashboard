@@ -57,7 +57,7 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
     brand.pillars.length >= 2 && `Pilares: ${brand.pillars.join(", ")}`,
     personas.length > 0 && `Público: ${personas.map((p) => p.name).join(", ")}`,
     ((st.traits ?? []).length > 0 || (brand.voice_traits ?? []).length > 0) && `Voz: ${(st.traits ?? brand.voice_traits ?? []).map((x) => x.trait).join(", ")}`,
-    (brand.channels ?? []).some((c) => c.role === "foco") && `Redes: ${(brand.channels ?? []).filter((c) => c.role !== "fora").map((c) => `${c.platform} ${c.role}`).join(", ")}`,
+    (brand.channels ?? []).some((c) => c.role === "foco") && `Redes: ${(brand.channels ?? []).filter((c) => c.role !== "fora").map((c) => (c.role === "foco" ? `${c.platform} (principal)` : c.platform)).join(", ")}`,
     goals.length > 0 && `Objetivos: ${goals.map((g) => g.name).join(", ")}`,
   ].filter(Boolean) as string[];
 
@@ -180,7 +180,7 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
     const q = new URLSearchParams(location.search);
     if (q.get("auto") === "1") { const u = new URL(location.href); u.searchParams.delete("auto"); history.replaceState(null, "", u); }
     if (audit || st.auditSkip || !links.length || !isLive) return;
-    // marca com estratégia já feita: a pessoa escolhe entre auditar contra ela ou dispensar
+    // marca com estratégia já feita: a auditoria só corre quando a pessoa a pede, no botão do topo
     if (q.get("auto") !== "1" && existing.length > 0) return;
     // sem auditoria ainda: corre sozinha (uma vez por sessão, para não repetir se falhar a meio)
     const k = `deep-auto-${brand.id}`;
@@ -234,7 +234,6 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
   const autoOn = Object.keys(prog).length > 0 && AUTO_STEPS.some(([k]) => prog[k] !== "ok" && prog[k] !== "erro");
   const doneN = AUTO_STEPS.filter(([k]) => prog[k] === "ok" || prog[k] === "erro").length;
 
-  const first = !audit && !st.auditSkip && existing.length > 0;
   const current = AUTO_STEPS.find(([k]) => prog[k] === "on")?.[1];
   const failed = AUTO_STEPS.filter(([k]) => prog[k] === "erro");
   const panel = (
@@ -258,19 +257,8 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
           )}
         </section>
       )}
-      {first && !autoOn && (
-        <section className="card pad has-strat">
-          <div className="strat-block-h"><h3>Esta marca já tem estratégia</h3><span className="tiny muted">A auditoria é opcional. Compara o que já está decidido com o que a marca realmente publica.</span></div>
-          <ul className="exists">{existing.map((e) => <li key={e} className="small">{e}</li>)}</ul>
-          <div className="row wrap" style={{ gap: 8 }}>
-            <button className="btn primary" onClick={() => void startDeep()} disabled={!links.length}>Auditar a marca</button>
-            <button className="btn" onClick={() => saveStrat(brand, save, { auditSkip: true })}>Dispensar a auditoria</button>
-          </div>
-          {!links.length && <span className="tiny muted">Para auditar, faltam os links da marca, em Ligações.</span>}
-        </section>
-      )}
       <ToolStatus t={t} busyText="A ler o site e as publicações. Demora um a dois minutos." />
-      {!audit && !t.busy && !autoOn && !first && <NeedData text={links.length ? "A auditoria desta marca ainda não foi concluída." : "Sem links da marca não há auditoria. O site e as redes indicam-se em Ligações."} />}
+      {!audit && !t.busy && !autoOn && <NeedData text={links.length ? "Esta marca ainda não tem auditoria." : "Sem links da marca não há auditoria. O site e as redes indicam-se em Ligações."} />}
     </>
   );
   return <>{children({ redo: () => void startDeep(), busy: autoOn || t.busy, ready: links.length > 0, panel })}</>;

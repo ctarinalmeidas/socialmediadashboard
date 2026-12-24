@@ -1236,8 +1236,6 @@ details.strat-block > summary { list-style: none; cursor: pointer; }
 details.strat-block > summary::-webkit-details-marker { display: none; }
 details.strat-block > summary h3::after { content: "›"; display: inline-block; margin-left: 8px; color: var(--muted); transform: rotate(90deg); transition: transform .15s; }
 details.strat-block:not([open]) > summary h3::after { transform: none; }
-.strat-main > .col > .has-strat { background: linear-gradient(140deg, rgba(253,230,216,.55), rgba(226,239,230,.55)) !important; border: 0 !important; border-radius: 20px !important; padding: 20px !important; }
-.exists { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .strat-nav { margin-top: 10px; }
 /* resumo de um passo já decidido */
 .sum { display: flex; flex-direction: column; gap: 18px; padding-top: 10px; }
@@ -3580,6 +3578,10 @@ body.dragging * { cursor: grabbing !important; }
 .mk-stars svg { width: 12px; height: 12px; color: #c7c7cc; }
 .mk-stars .on { color: var(--ink); fill: currentColor; }
 .mk-quiet { color: var(--muted); }
+.mk-notes { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.mk-notes li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; font-size: 14px; }
+.mk-notes b { font-weight: 600; }
+.mk-notes span { color: var(--muted); }
 .mk-small { font-size: 12.5px; }
 .mk-alt { display: grid; gap: 8px; justify-items: start; padding: 16px 18px; border-radius: 14px; background: #f5f5f7; }
 .mk-alt h3 { font-size: 14px; }

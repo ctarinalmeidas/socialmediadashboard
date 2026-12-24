@@ -58,7 +58,9 @@ export async function refreshBrand(brandId: string, opts: { adsPerAccount?: numb
     try {
       const { data: prev } = await sb.from("insights").select("data").eq("id", COMMENTS_ID(brandId)).maybeSingle();
       const read = Date.parse((prev?.data as CommentsData | undefined)?.googleAt ?? "");
-      const r = await collectFeedback(brandId, { sinceDays: 3, reviews: weekly && !(Date.now() - read < 13 * 86400000) });
+      // Uma origem que não respondeu volta a tentar-se por inteiro, até haver resposta.
+      const failed = ((prev?.data as CommentsData | undefined)?.errors ?? []).filter((e) => /^(Google|Instagram|Facebook):/.test(e));
+      const r = await collectFeedback(brandId, { sinceDays: failed.some((e) => !e.startsWith("Google:")) ? 0 : 3, reviews: failed.some((e) => e.startsWith("Google:")) || (weekly && !(Date.now() - read < 13 * 86400000)) });
       errors.push(...r.errors);
       comments = r.added;
     } catch (e) { errors.push(`Comentários: ${e instanceof Error ? e.message : "erro"}`); }

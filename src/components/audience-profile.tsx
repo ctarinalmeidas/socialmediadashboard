@@ -33,7 +33,7 @@ export function AudienceProfile({ brand, save, waiting }: { brand: Brand; save: 
   const [state, setState] = useState<"" | "busy" | "error">("");
   const latest = useRef(brand);
   useEffect(() => { latest.current = brand; });
-  const audited = !!brand.strat?.auditAt || !!brand.strat?.auditSkip;
+  const audited = !!brand.strat?.auditAt || !!brand.strat?.auditSkip || db.competitor_posts.filter((p) => p.competitor_id === `self-${brand.id}`).length >= 6;
   const proposed = proposedAudience(db.brand_intel, brand.id);
   useEffect(() => {
     const k = `smd-publico-${brand.id}`;

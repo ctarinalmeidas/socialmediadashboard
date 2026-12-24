@@ -62,7 +62,7 @@ export function GoalsSection({ brand }: { brand: Brand }) {
         <span className="spacer" />
         <button className="btn sm" onClick={() => setEdit(blank())}><Plus /> Objetivo</button>
       </div>
-      {goals.length > 5 && <p className="small late-ink" style={{ margin: 0 }}>Mais de 5 objetivos dispersa o foco. Vale a pena juntar ou arquivar alguns.</p>}
+      {goals.length > 5 && <p className="small late-ink" style={{ margin: 0 }}>Mais de 5 objetivos dispersam a atenção. Vale a pena juntar ou arquivar alguns.</p>}
       {goals.length === 0 ? (
         <p className="small muted" style={{ margin: 0 }}>Ainda sem objetivos. Cada objetivo liga uma meta de negócio a uma métrica, um valor-alvo e uma data. Sem histórico, o primeiro objetivo é medir o ponto de partida.</p>
       ) : (

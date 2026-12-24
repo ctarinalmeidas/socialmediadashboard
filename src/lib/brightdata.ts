@@ -110,8 +110,8 @@ const igType = (t: string, n: number) => {
 const firstUrl = (v: unknown): string => (Array.isArray(v) ? s(typeof v[0] === "object" ? (v[0] as Item).url : v[0]) : s(v));
 
 /** Instagram: perfil (seguidores, publicações) e as últimas publicações de cada conta. */
-export async function bdInstagram(handles: string[], perAccount = 12): Promise<{ profiles: Profile[]; posts: Post[] }> {
-  if (!handles.length) return { profiles: [], posts: [] };
+export async function bdInstagram(handles: string[], perAccount = 12): Promise<{ profiles: Profile[]; posts: Post[]; said: (PublicComment & { handle: string; author: string })[] }> {
+  if (!handles.length) return { profiles: [], posts: [], said: [] };
   const urls = handles.map((h) => ({ url: `https://www.instagram.com/${h}/` }));
   const [prof, posts] = await Promise.allSettled([
     scrape(DS.igProfiles, urls),
@@ -121,7 +121,7 @@ export async function bdInstagram(handles: string[], perAccount = 12): Promise<{
   const profiles: Profile[] = (prof.status === "fulfilled" ? prof.value : []).map((it) => ({
     handle: s(it.account || it.username).toLowerCase(), followers: n(it.followers), posts: n(it.posts_count), bio: s(it.biography), name: s(it.full_name),
   })).filter((p) => p.handle);
-  const out: Post[] = [];
+  const out: Post[] = [], said: (PublicComment & { handle: string; author: string })[] = [];
   for (const p of posts.status === "fulfilled" ? posts.value : []) {
     const id = s(p.post_id || p.shortcode || p.pk);
     const handle = s(p.user_posted).toLowerCase();
@@ -132,8 +132,13 @@ export async function bdInstagram(handles: string[], perAccount = 12): Promise<{
       media_type: igType(s(p.content_type || p.product_type), pics), media_url: s(p.thumbnail) || firstUrl(p.photos) || firstUrl(p.images),
       posted_at: s(p.date_posted), likes: n(p.likes), comments: n(p.num_comments), views: n(p.video_view_count) ?? n(p.video_play_count), shares: null,
     });
+    // A publicação já traz os últimos comentários: não gastam mais nenhum registo.
+    for (const c of Array.isArray(p.latest_comments) ? (p.latest_comments as Item[]) : []) {
+      const text = s(c?.comments ?? c?.comment ?? c?.text);
+      if (saysSomething(text)) said.push({ text, platform: "Instagram", post_url: s(p.url), date: dayOf(c.date_of_comment ?? c.comment_date ?? c.date ?? c.timestamp), likes: n(c.likes), handle, author: s(c.user_commenting ?? c.username ?? c.user) });
+    }
   }
-  return { profiles, posts: out };
+  return { profiles, posts: out, said };
 }
 
 /** Facebook: últimas publicações de cada página, com os seguidores da página. `handle` = URL pedido, para ligar à conta certa. */
@@ -216,26 +221,64 @@ export async function bdX(handles: string[]): Promise<{ profiles: { handle: stri
 
 const dayOf = (v: unknown) => { const t = Date.parse(s(v)); return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : ""; };
 
-/** Comentários públicos de publicações do Instagram ou do Facebook. `own` reconhece as respostas da própria marca. */
-export async function bdComments(net: "Instagram" | "Facebook", urls: string[], perPost: number, own: (author: string) => boolean): Promise<PublicComment[]> {
-  const list = urls.filter((u) => (net === "Instagram" ? IG_POST : FB_POST).test(u)).map((url) => ({ url }));
-  const rows = await scrape(net === "Instagram" ? DS.igComments : DS.fbComments, list, "", perPost);
+/** Um pedido entregue que não acabou a tempo: `id` serve para o ir buscar mais tarde (`bdResume`). */
+export class BdPending extends Error { constructor(readonly id: string) { super("A recolha continua em segundo plano."); } }
+
+/** Os registos de um pedido entregue: null enquanto não termina. Se só vierem erros, lança o motivo. */
+export async function bdResume(id: string): Promise<Item[] | null> {
+  const p = await fetch(`${API}/progress/${id}`, { headers: headers(), cache: "no-store", signal: AbortSignal.timeout(15000) }).then((r) => r.json()).catch(() => null) as { status?: string } | null;
+  if (p?.status === "failed") throw new Error("a recolha falhou.");
+  if (p?.status !== "ready") return null;
+  const r = await fetch(`${API}/snapshot/${id}?format=json`, { headers: headers(), cache: "no-store", signal: AbortSignal.timeout(40000) }).catch(() => null);
+  if (!r?.ok || r.status === 202) return null;
+  const j = await r.json().catch(() => null) as unknown;
+  if (!Array.isArray(j)) return null;
+  const rows = rowsOf(j), bad = (j as Item[]).find((x) => x?.error || x?.error_code);
+  spentNow += rows.length;
+  if (!rows.length && bad) console.warn(`[comentarios] ${id}: ${s(bad.error_code)} ${s(bad.error).slice(0, 160)}`);
+  return rows;
+}
+
+/** Entrega o pedido e espera o que couber. Os comentários e as avaliações passam muitas vezes de um minuto, o limite do pedido síncrono. */
+async function later(dataset: string, input: Item[], extra = "", limit = 0): Promise<Item[]> {
+  if (!brightdataReady || !input.length) return [];
+  if (secondsLeft() < 40) throw new OutOfTime();
+  const r = await fetch(`${API}/trigger?dataset_id=${dataset}&format=json&include_errors=true${extra}`, {
+    method: "POST", headers: headers(), body: JSON.stringify({ input, ...(limit ? { limit_per_input: limit } : {}) }), cache: "no-store", signal: AbortSignal.timeout(20000),
+  }).catch(() => { throw new Error("Bright Data sem resposta."); });
+  const t = await r.text();
+  if (!r.ok) throw new Error(`Bright Data respondeu ${r.status}: ${t.slice(0, 160)}`);
+  let id = "";
+  try { id = s((JSON.parse(t) as Item).snapshot_id); } catch { /* resposta sem JSON */ }
+  if (!id) throw new Error("Bright Data não devolveu o pedido.");
+  const end = Date.now() + Math.min(secondsLeft() - 60, 90) * 1000;
+  while (Date.now() < end) {
+    await sleep(6000);
+    const rows = await bdResume(id);
+    if (rows) return rows;
+  }
+  throw new BdPending(id);
+}
+
+/** O nome da conta vem por vezes tapado ("met***r"): o endereço do perfil confirma quem escreveu. */
+export function commentRows(net: "Instagram" | "Facebook", rows: Item[], own: (author: string) => boolean): PublicComment[] {
   return rows.flatMap((r): PublicComment[] => {
-    const text = s(r.comment ?? r.comment_text);
-    if (!saysSomething(text) || own(s(r.comment_user ?? r.user_name))) return [];
+    const text = s(r.comment ?? r.comment_text), by = s(r.comment_user_url ?? r.user_url).replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop() ?? "";
+    if (!saysSomething(text) || own(s(r.comment_user ?? r.user_name)) || (by && own(by))) return [];
     return [{ text, platform: net, post_url: s(r.post_url) || s((r.input as Item | undefined)?.url) || s(r.url), date: dayOf(r.comment_date ?? r.date_created), likes: n(r.likes_number ?? r.num_likes) }];
   });
 }
-
-/** Fichas do Google Maps com este nome no país. */
-export async function bdPlaces(name: string, country: string): Promise<PlaceHit[]> {
-  const rows = await scrape(DS.gmaps, [{ country: country.toUpperCase(), keyword: name }], "&type=discover_new&discover_by=location", 6);
-  return rows.filter((r) => r.permanently_closed !== true).map((r) => ({ id: s(r.place_id), name: s(r.name), url: s(r.url), website: s(r.open_website), rating: Number(r.rating) || null, count: n(r.reviews_count), address: s(r.address), phone: s(r.phone_number) })).filter((p) => p.name && p.url);
+/** Comentários públicos de publicações do Instagram ou do Facebook. `own` reconhece as respostas da própria marca. */
+export async function bdComments(net: "Instagram" | "Facebook", urls: string[], perPost: number, own: (author: string) => boolean): Promise<PublicComment[]> {
+  const list = urls.filter((u) => (net === "Instagram" ? IG_POST : FB_POST).test(u)).map((url) => ({ url }));
+  return commentRows(net, await later(net === "Instagram" ? DS.igComments : DS.fbComments, list, "", perPost), own);
 }
 
-/** Avaliações do Google das fichas dadas, das mais recentes para as mais antigas. */
-export async function bdReviews(urls: string[], perPlace = 60): Promise<{ reviews: PublicComment[]; places: PlaceHit[] }> {
-  const rows = await scrape(DS.gmapsReviews, urls.map((url) => ({ url, sort_by: "Newest" })), "", perPlace);
+export const placeRows = (rows: Item[]): PlaceHit[] => rows.filter((r) => r.permanently_closed !== true).map((r) => ({ id: s(r.place_id), name: s(r.name), url: s(r.url), website: s(r.open_website), rating: Number(r.rating) || null, count: n(r.reviews_count), address: s(r.address), phone: s(r.phone_number) })).filter((p) => p.name && p.url);
+/** Fichas do Google Maps com este nome no país. */
+export const bdPlaces = async (name: string, country: string): Promise<PlaceHit[]> => placeRows(await later(DS.gmaps, [{ country: country.toUpperCase(), keyword: name }], "&type=discover_new&discover_by=location", 6));
+
+export function reviewRows(rows: Item[]): { reviews: PublicComment[]; places: PlaceHit[] } {
   const reviews: PublicComment[] = [], places = new Map<string, PlaceHit>();
   for (const r of rows) {
     const id = s(r.place_id), url = s((r.input as Item | undefined)?.url) || s(r.url);
@@ -245,3 +288,5 @@ export async function bdReviews(urls: string[], perPlace = 60): Promise<{ review
   }
   return { reviews, places: [...places.values()] };
 }
+/** Avaliações do Google das fichas dadas, das mais recentes para as mais antigas. */
+export const bdReviews = async (urls: string[], perPlace = 60) => reviewRows(await later(DS.gmapsReviews, urls.map((url) => ({ url, sort_by: "Newest" })), "", perPlace));
