@@ -69,7 +69,7 @@ export default function ReportPage() {
               <h1>{brand.name}</h1>
               <span className="muted">{dayMonth(from)} a {dayMonth(to)} de {to.slice(0, 4)}</span>
             </div>
-            <div className="rd-agency"><span className="logo-mark" /> Digital Connection</div>
+            <div className="rd-agency"><span className="logo-mark" /> Social Media Dashboard</div>
           </header>
 
           <section className="rd-sec">
