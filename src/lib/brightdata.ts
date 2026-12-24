@@ -21,6 +21,8 @@ const DS = {
   fbPosts: process.env.BRIGHTDATA_FB_POSTS || "gd_lkaxegm826bjpoo9m5",
   liPosts: process.env.BRIGHTDATA_LI_POSTS || "gd_lyy3tktm25m4avu764",
   xProfiles: process.env.BRIGHTDATA_X_PROFILES || "gd_lwxmeb2u1cniijd7t4",
+  ttProfiles: process.env.BRIGHTDATA_TT_PROFILES || "gd_l1villgoiiidt09ci",
+  ttPosts: process.env.BRIGHTDATA_TT_POSTS || "gd_lu702nij2f790tmv9h",
 };
 
 /* ── Registos do mês ─────────────────────────────────────────────────────────── */
@@ -207,4 +209,38 @@ export async function bdX(handles: string[]): Promise<{ profiles: { handle: stri
     }
   }
   return { profiles, posts };
+}
+
+/**
+ * TikTok: reserva quando o Apify não traz o perfil (sem crédito ou falha). Perfil (seguidores, vídeos)
+ * e os últimos vídeos de cada conta (TikTok Posts, discover_by=profile_url). Conta nos mesmos registos do mês.
+ */
+export async function bdTiktok(handles: string[], perAccount = 8): Promise<{ profiles: Profile[]; posts: Post[] }> {
+  if (!handles.length) return { profiles: [], posts: [] };
+  const urls = handles.map((h) => ({ url: `https://www.tiktok.com/@${h}` }));
+  const [prof, posts] = await Promise.allSettled([
+    scrape(DS.ttProfiles, urls),
+    scrape(DS.ttPosts, urls.map((u) => ({ ...u, num_of_posts: perAccount })), "&type=discover_new&discover_by=profile_url"),
+  ]);
+  if (prof.status === "rejected" && posts.status === "rejected") throw prof.reason;
+  const handleOf = (it: Item) => (s(it.profile_username || it.account_id_name || it.username) || s(it.url || it.profile_url).replace(/^.*\/@/, "").replace(/[/?#].*$/, "")).replace(/^@/, "").toLowerCase();
+  const profiles: Profile[] = (prof.status === "fulfilled" ? prof.value : []).map((it) => ({
+    handle: handleOf(it), followers: n(it.followers), posts: n(it.videos_count), bio: s(it.biography || it.signature), name: s(it.nickname),
+  })).filter((p) => p.handle);
+  const out: Post[] = [];
+  for (const p of posts.status === "fulfilled" ? posts.value : []) {
+    const id = s(p.post_id || p.id);
+    const handle = handleOf(p);
+    if (!id || !handle) continue;
+    const created = p.create_time;
+    const posted = typeof created === "number" ? new Date(created * (created < 1e12 ? 1000 : 1)).toISOString() : s(created);
+    out.push({
+      id: `tt_${id}`, platform: "TikTok", handle, url: s(p.url) || `https://www.tiktok.com/@${handle}/video/${id}`, caption: s(p.description),
+      media_type: Array.isArray(p.carousel_images) && p.carousel_images.length ? "Carrossel" : "Vídeo",
+      media_url: s(p.preview_image || p.cover_image || p.thumbnail),
+      posted_at: posted, likes: n(p.digg_count ?? p.likes), comments: n(p.comment_count), views: n(p.play_count), shares: n(p.share_count),
+    });
+    if (!profiles.some((x) => x.handle === handle) && n(p.profile_followers) != null) profiles.push({ handle, followers: n(p.profile_followers), posts: null, bio: "", name: "" });
+  }
+  return { profiles, posts: out };
 }
