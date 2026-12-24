@@ -1884,7 +1884,15 @@ details.fold[open] > summary::after { content: "Esconder"; }
 ------------------------------------------------------------------- */
 .ov { display: flex; flex-direction: column; gap: 14px; }
 .ov-top { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
-.ov-top h1 { margin: 0; font-size: 26px; font-weight: 650; letter-spacing: -0.022em; }
+.ov-hi { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.ov-top h1 { margin: 0; font-size: 26px; font-weight: 650; letter-spacing: -0.022em; line-height: 1.2; }
+.ov-top h1 > span { display: block; font-size: 17px; font-weight: 450; letter-spacing: -.01em; color: var(--muted); margin-top: 2px; }
+.ov-top h1 button { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; border-radius: 6px; }
+.ov-top h1 button:hover { background: rgba(0,0,0,.05); }
+.ov-hi-f { display: flex; gap: 6px; }
+.ov-hi-f input { height: 30px; width: 180px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 8px; background: #fff; font: inherit; font-size: 13px; }
+.ov-hi-add { border: 0; background: none; cursor: pointer; margin-left: -8px; }
+.ov-chip b { font-weight: 600; color: var(--ink); }
 .ov-chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; background: var(--glass); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
 .ov-chip i { width: 6px; height: 6px; border-radius: 50%; background: #4f9a6c; }
 .ov-chip.old i { background: #d9a066; }

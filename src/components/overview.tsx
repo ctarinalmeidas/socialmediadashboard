@@ -64,6 +64,30 @@ export function useFirstMorning(brand: Brand | null, latest?: Insight) {
 
 const signed = (v: number | null) => (v === null || !isFinite(v) ? "" : `${v > 0 ? "+" : ""}${Math.round(v)}%`);
 
+/* ---------------- Saudação ---------------- */
+
+/** Saudação pessoal (Cat, 24/12). O nome vem da conta; sem nome, pede-se uma vez. Carregar no nome permite alterá-lo. */
+export function Hello() {
+  const { userName, setUserName } = useStore();
+  const [edit, setEdit] = useState<string | null>(null);
+  const first = userName.split(/\s+/)[0] ?? "";
+  const shown = first.charAt(0).toLocaleUpperCase("pt-PT") + first.slice(1);
+  return (
+    <div className="ov-hi">
+      <h1>
+        {shown ? <>Olá, <button type="button" onClick={() => setEdit(userName)} aria-label={`${shown}, alterar nome`} title="Alterar nome">{shown}</button></> : "Olá"}
+        <span>Aqui está o que aconteceu enquanto estiveste fora</span>
+      </h1>
+      {edit !== null ? (
+        <form className="ov-hi-f" onSubmit={async (e) => { e.preventDefault(); if (edit.trim() && await setUserName(edit)) setEdit(null); }}>
+          <input autoFocus value={edit} maxLength={40} autoComplete="given-name" aria-label="Nome" placeholder="Nome" onChange={(e) => setEdit(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setEdit(null); }} />
+          <button type="submit" className="btn sm" disabled={!edit.trim()}>Guardar nome</button>
+        </form>
+      ) : !shown && <button type="button" className="ov-link ov-hi-add" onClick={() => setEdit("")}>Acrescentar o meu nome</button>}
+    </div>
+  );
+}
+
 /* ---------------- Ponto de situação ---------------- */
 
 export function Situation({ posts }: { posts: Post[] }) {
