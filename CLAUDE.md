@@ -2,6 +2,7 @@
 
 @AGENTS.md
 
+- Nome: a ferramenta chama-se **Social Media Dashboard** (Cat, 24/12). A barra de topo não mostra o estado da ligação ("Live").
 - Produto: painel de social media de uma agência em Portugal. Toda a interface e mensagens em **português europeu**.
 - Limpeza de 22/12: saíram do repositório os prints, o protótipo, as skills de terceiros e o código sem uso. Continua tudo no histórico do Git (commit `83a5a1b`). As migrações nunca se apagam.
 - Visual: estilo app nativa de macOS. Branco, vidro fosco (`backdrop-filter`), gradientes suaves em pêssego, verde-sálvia e rosa; botão principal preto em pílula; fonte do sistema. Nada de roxos néon, brilhos ou ar "gerado por IA". Espaços sem imagem usam arte gradiente (`<Media>`), nunca fotos inventadas.
