@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Plus, Trash2, TrendingUp, TriangleAlert } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { overviewReading, type OverviewInsight } from "@/lib/overview-insights";
+import { overviewReading, type InsightPost, type OverviewInsight } from "@/lib/overview-insights";
 import { useRadar } from "@/lib/use-radar";
 import { isLive, postApi } from "@/lib/api-client";
 import { findAndTrackRivals, RIVALS_EVERY, RIVALS_RULE, RIVALS_TARGET } from "@/lib/rivals-client";
@@ -187,23 +187,39 @@ export function Diagnosis({ brand }: { brand: Brand }) {
 /** O que está entre ** fica destacado. */
 const strong = (text: string) => text.split("**").map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
 
-/** O primeiro de cada lado leva a comparação desenhada; os outros ficam só com o texto. */
-function InsightCard({ x, first }: { x: OverviewInsight; first: boolean }) {
-  const max = Math.max(...(x.bars ?? []).map((b) => b.value), 0);
+/** A publicação real que sustenta o ponto: capa, primeira frase, data e resultado. Abre a publicação. */
+function ProofPost({ x }: { x: InsightPost }) {
+  const { db } = useStore();
+  const c = x.post ? coverOf(x.post, db.versions) : null, out = /^https?:/.test(x.url);
   return (
-    <li>
-      <Link href={x.href} className={`ov-in-i ${first ? "first" : ""}`}>
-        <span className="ov-in-h"><b>{x.title}</b><small>{x.source}</small></span>
-        <span className="ov-in-t">{strong(x.text)}</span>
-        {first && x.bars && max > 0 && (
-          <span className="ov-in-bars" aria-hidden>
-            {x.bars.map((b, i) => (
-              <span key={i}><small>{b.label}</small><i><i style={{ width: `${Math.max(2, (b.value / max) * 100)}%` }} /></i><em>{b.show}</em></span>
-            ))}
-          </span>
-        )}
-        {x.next && <span className="ov-in-go"><ArrowRight size={13} aria-hidden />{x.next}</span>}
-      </Link>
+    <Link href={x.url} target={out ? "_blank" : undefined} rel={out ? "noreferrer" : undefined} className="ov-in-p" aria-label={`Abrir a publicação “${x.quote}”`}>
+      <Media url={c?.url ?? x.cover} kind={c?.kind ?? "image"} seed={x.id} className="ov-in-img" />
+      <span>
+        {(x.note || x.by) && <small>{x.by ?? x.note}</small>}
+        <b>{x.quote}</b>
+        <small><PlatformIcon name={x.net} size={11} /> {new Date(`${x.date}T12:00:00`).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })} · {x.show}</small>
+      </span>
+    </Link>
+  );
+}
+
+/** O primeiro de cada lado leva a comparação desenhada e duas publicações; os outros, uma. */
+function InsightCard({ x, first }: { x: OverviewInsight; first: boolean }) {
+  const max = Math.max(...(x.bars ?? []).map((b) => b.value), 0), posts = x.posts ?? [];
+  return (
+    <li className={`ov-in-i ${first ? "first" : ""}`}>
+      <Link href={x.href} className="ov-in-h">{x.title}</Link>
+      <span className="ov-in-t">{strong(x.text)}</span>
+      {first && x.bars && max > 0 && (
+        <span className="ov-in-bars" aria-hidden>
+          {x.bars.map((b, i) => (
+            <span key={i}><small>{b.label}</small><i><i style={{ width: `${Math.max(2, (b.value / max) * 100)}%` }} /></i><em>{b.show}</em></span>
+          ))}
+        </span>
+      )}
+      {posts.length > 0 && <span className="ov-in-ps">{posts.map((p) => <ProofPost key={p.id} x={p} />)}</span>}
+      {x.next && <span className="ov-in-go"><ArrowRight size={13} aria-hidden />{x.next}</span>}
+      <small className="ov-in-b">{x.basis}</small>
     </li>
   );
 }
