@@ -37,8 +37,11 @@ export interface AudienceData {
 export const AUDIENCE_ID = (brandId: string) => `audience-${brandId}`;
 export const audienceData = (insights: Pick<Insight, "id" | "data">[], brandId: string) => insights.find((i) => i.id === AUDIENCE_ID(brandId))?.data as unknown as AudienceData | undefined;
 export const audienceText = (d: Pick<AudienceData, "parts"> | undefined) => (d?.parts ?? []).map((p) => p.text).join(" ");
-/** A descrição só entra sozinha num campo vazio ou que ainda tenha a leitura anterior: um texto da equipa nunca se substitui. */
-export const mayFill = (current: string, d: AudienceData) => !current.trim() || (!!d.prev && current.trim() === d.prev.trim());
+/**
+ * A descrição entra sempre sozinha (Cat, 24/12: "não quero ser eu a descrever"): num campo vazio, com a leitura anterior ou com um texto proposto
+ * por uma auditoria antiga (`proposed`). Só um texto escrito à mão fica como está.
+ */
+export const mayFill = (current: string, d: AudienceData, proposed: string[] = []) => { const c = current.trim(); return !c || [d.prev ?? "", ...proposed].some((x) => x.trim() === c); };
 export const saidCount = (read: AudienceData["read"]) => SAID.reduce((n, s) => n + (read[s] ?? 0), 0);
 /** Abaixo disto, o que as pessoas escrevem não chega para caracterizar o público. */
 export const FEW_SAID = 10;

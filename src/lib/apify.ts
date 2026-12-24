@@ -352,7 +352,7 @@ export async function publicComments(posts: { url: string; platform: string }[],
 /** Fichas do Google Maps com este nome no país (0,004 USD por ficha). */
 export async function mapsPlaces(name: string, country: string): Promise<PlaceHit[]> {
   const items = await runActor(ACTORS.gmaps, { searchStringsArray: [name], countryCode: country.toLowerCase(), language: "pt-PT", maxCrawledPlacesPerSearch: 6, maxReviews: 0, maxImages: 0 }, 120);
-  return items.filter((it) => it.permanentlyClosed !== true).map((it) => ({ id: s(it.placeId), name: s(it.title), url: s(it.url), website: s(it.website), rating: n(it.totalScore), count: n(it.reviewsCount), address: s(it.address) })).filter((p) => p.name && p.url);
+  return items.filter((it) => it.permanentlyClosed !== true).map((it) => ({ id: s(it.placeId), name: s(it.title), url: s(it.url), website: s(it.website), rating: n(it.totalScore), count: n(it.reviewsCount), address: s(it.address), phone: s(it.phone) })).filter((p) => p.name && p.url);
 }
 
 /** Avaliações do Google das fichas dadas, das mais recentes para as mais antigas (0,0006 USD por avaliação). Não se pede quem escreveu. */

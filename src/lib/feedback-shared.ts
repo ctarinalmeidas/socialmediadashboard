@@ -12,13 +12,15 @@ export interface PublicComment {
   /** Só nas avaliações do Google. */
   stars?: number | null; place?: string;
 }
-export interface PlaceHit { id: string; name: string; url: string; website: string; rating: number | null; count: number | null; address: string }
+export interface PlaceHit { id: string; name: string; url: string; website: string; rating: number | null; count: number | null; address: string; phone?: string }
 export interface CommentsData {
   comments: PublicComment[]; errors: string[]; fetched_at: string;
   /** Fichas da marca no Google, com a nota e o total de avaliações. */
   places?: PlaceHit[];
   /** Última leitura das avaliações e do conjunto das publicações (a leitura diária só vê as dos últimos dias). */
   googleAt?: string; fullAt?: string;
+  /** Última procura da ficha com o link guardado em Ligações. */
+  linkAt?: string;
 }
 
 export const COMMENTS_ID = (brandId: string) => `comments-${brandId}`;
@@ -45,7 +47,7 @@ export function commentsOf(insights: Pick<Insight, "id" | "brand_id" | "kind" | 
   const rows = insights.filter((i) => i.brand_id === brandId && i.kind === "comments").sort((a, b) => b.created_at.localeCompare(a.created_at)).map((i) => i.data as unknown as CommentsData);
   if (!rows.length) return undefined;
   const main = rows.find((r) => r.places || r.fullAt || r.googleAt);
-  return { ...rows[0], ...(main ? { places: main.places, googleAt: main.googleAt, fullAt: main.fullAt } : {}), comments: mergeComments([], rows.flatMap((r) => r.comments ?? [])) };
+  return { ...rows[0], ...(main ? { places: main.places, googleAt: main.googleAt, fullAt: main.fullAt, linkAt: main.linkAt } : {}), comments: mergeComments([], rows.flatMap((r) => r.comments ?? [])) };
 }
 
 const host = (u: string) => { try { return new URL(/^https?:/i.test(u) ? u : `https://${u}`).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; } };
@@ -53,17 +55,50 @@ const sameSite = (a: string, b: string) => !!a && !!b && (a === b || a.endsWith(
 
 /**
  * As fichas que são mesmo da marca: o site da ficha é o da marca. Sem nenhuma, só uma ficha com exatamente o mesmo nome, de duas ou mais
- * palavras, e sem outro site (um nome de uma só palavra repete-se facilmente noutro negócio).
+ * palavras, e sem outro site (um nome de uma só palavra repete-se facilmente noutro negócio). O telefone que está no site da marca também confirma.
  * Na dúvida não entra nenhuma: avaliações de outra empresa seriam dados falsos.
  */
-export function ownPlaces(brand: Pick<Brand, "name" | "links">, hits: PlaceHit[]): PlaceHit[] {
+export function ownPlaces(brand: Pick<Brand, "name" | "links">, hits: PlaceHit[], phones: string[] = []): PlaceHit[] {
   const site = host(brand.links.site ?? ""), name = flat(brand.name);
   const bySite = hits.filter((h) => sameSite(host(h.website), site));
   if (bySite.length) return bySite.slice(0, 4);
+  const mine = new Set(phones.map(phoneKey).filter(Boolean)), byPhone = hits.filter((h) => mine.has(phoneKey(h.phone ?? "")));
+  if (byPhone.length) return byPhone.slice(0, 4);
   if (!name.includes(" ")) return [];
   const byName = hits.filter((h) => flat(h.name) === name && !host(h.website));
   return byName.length === 1 ? byName : [];
 }
+
+/** Os últimos 9 algarismos, para comparar números com e sem indicativo. */
+const phoneKey = (p: string) => { const d = p.replace(/\D/g, ""); return d.length >= 9 ? d.slice(-9) : ""; };
+
+/** Uma ficha do Google Maps lida de um endereço. `sure` = é o botão de avaliação da própria marca. */
+export interface MapsRef { id: string; name: string; url: string; sure: boolean }
+
+/** Reconhece a ficha num endereço do Google Maps, num mapa incorporado ou num link de avaliação. Uma morada ou uma pesquisa não é uma ficha. */
+export function mapsRef(raw: string): MapsRef | null {
+  let u: URL;
+  try { u = new URL(raw); } catch { return null; }
+  if (!/(^|\.)google\.[a-z.]{2,6}$/i.test(u.hostname)) return null;
+  const q = u.searchParams, dec = (s: string) => { try { return decodeURIComponent(s.replace(/\+/g, " ")).trim(); } catch { return s; } };
+  const all = dec(raw), id = q.get("placeid") ?? q.get("query_place_id") ?? all.match(/place_id:([\w-]{20,})/)?.[1] ?? "";
+  const fid = q.get("ftid") ?? all.match(/!1s(0x[0-9a-f]+:0x[0-9a-f]+)/i)?.[1] ?? "", cid = q.get("cid") ?? "";
+  const place = u.pathname.match(/\/maps\/place\/([^/@]+)/)?.[1] ?? "";
+  const name = place ? dec(place) : /\/embed/.test(u.pathname) ? all.match(/!1s0x[0-9a-f]+:0x[0-9a-f]+!2s([^!]+)/i)?.[1] ?? "" : (q.get("q") ?? q.get("query") ?? "").replace(/^place_id:.*/, "").split(",")[0].trim();
+  if (id) return { id, name, url: `https://www.google.com/maps/place/?q=place_id:${id}`, sure: /\/local\/(write)?reviews?/.test(u.pathname) };
+  if (/^0x[0-9a-f]+:0x[0-9a-f]+$/i.test(fid)) return { id: "", name, url: `https://www.google.com/maps/place/${encodeURIComponent(name || "ficha")}/data=!4m2!3m1!1s${fid}`, sure: false };
+  if (/^\d+$/.test(cid)) return { id: "", name, url: `https://www.google.com/maps?cid=${cid}`, sure: false };
+  return null;
+}
+
+/** O nome da ficha é o da marca: um site também liga a lojas de outros e a moradas. */
+export function isBrandPlace(brandName: string, placeName: string): boolean {
+  const a = ` ${flat(brandName)} `, b = ` ${flat(placeName)} `;
+  return a.trim().length > 2 && b.trim().length > 2 && (b.includes(a) || a.includes(b));
+}
+
+/** O endereço das avaliações de uma ficha, quando se conhece o identificador do Google. */
+export const reviewsUrl = (placeId: string) => (/^[\w-]{20,}$/.test(placeId) ? `https://search.google.com/local/reviews?placeid=${placeId}` : "");
 
 /** Reconhece quem responde em nome da marca: o @ do Instagram, o endereço da página ou o próprio nome. */
 export function isBrandAuthor(brand: Pick<Brand, "name" | "links">): (author: string) => boolean {
