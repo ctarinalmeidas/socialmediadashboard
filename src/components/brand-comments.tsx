@@ -7,8 +7,8 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight, Star } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
-import { COMMENTS_ID, FEEDBACK_SOURCES, type CommentsData, type FeedbackSource, type PublicComment } from "@/lib/feedback-shared";
-import type { Brand } from "@/lib/types";
+import { COMMENTS_ID, FEEDBACK_SOURCES, type CommentsData, type FeedbackSource, type PublicComment, reviewsUrl } from "@/lib/feedback-shared";
+import type { Brand, BrandLinks } from "@/lib/types";
 import { useComments } from "./audience-signals";
 import { NetLogo } from "./platform-icon";
 
@@ -42,15 +42,15 @@ export function BrandComments({ brand, onReading }: { brand: Brand; /** Diz se a
   const [max, setMax] = useState(PAGE);
   const [busy, setBusy] = useState(false);
   const hasPosts = db.competitor_posts.some((p) => p.competitor_id === `self-${brand.id}`);
-  const due = isLive && ready && hasPosts && !data?.fullAt;
+  const due = isLive && ready && (hasPosts || !!brand.links.site) && (!data?.fullAt || !data.linkAt);
   useEffect(() => {
     const k = `smd-comentarios-${brand.id}`;
     if (!ready) return;
     if (!due || sessionStorage.getItem(k)) { if (!busy) onReading?.(false); return; }
     sessionStorage.setItem(k, "1");
     setBusy(true);
-    postApi<CommentsData>("/api/comments", { brand_id: brand.id })
-      .then((r) => upsert("insights", { id: COMMENTS_ID(brand.id), brand_id: brand.id, kind: "comments", data: r as unknown as never, sources: [], created_at: r.fetched_at }))
+    postApi<CommentsData & { links?: BrandLinks }>("/api/comments", { brand_id: brand.id })
+      .then(({ links: _links, ...r }) => upsert("insights", { id: COMMENTS_ID(brand.id), brand_id: brand.id, kind: "comments", data: r as unknown as never, sources: [], created_at: r.fetched_at }))
       .catch(() => undefined).finally(() => { setBusy(false); onReading?.(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, due, brand.id]);
@@ -76,14 +76,14 @@ export function BrandComments({ brand, onReading }: { brand: Brand; /** Diz se a
           {places.map((p) => (
             <li key={p.id || p.url}>
               {p.rating != null && <b>{p.rating.toLocaleString("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</b>}
-              <span><a href={p.url} target="_blank" rel="noreferrer">{p.name}</a><small>{[p.count != null && `${p.count.toLocaleString("pt-PT")} avaliações no Google`, p.address].filter(Boolean).join(" · ")}</small></span>
+              <span><a href={p.url} target="_blank" rel="noreferrer">{p.name}</a><small>{[p.count != null && `${p.count.toLocaleString("pt-PT")} avaliações no Google`, p.address].filter(Boolean).join(" · ")}{reviewsUrl(p.id) && <> · <a href={reviewsUrl(p.id)} target="_blank" rel="noreferrer">Ver avaliações</a></>}</small></span>
             </li>
           ))}
         </ul>
       )}
       {list.length > 0 && <ul className="mk-says">{list.slice(0, max).map((c, i) => <Quote key={`${c.platform}${c.date}${i}${c.text.slice(0, 20)}`} c={c} many={places.length > 1} />)}</ul>}
       {!all.length && <p className="mk-quiet" role="status">{busy ? "A recolher os comentários das redes e as avaliações do Google." : data ? "Não foram encontrados comentários com texto nas publicações recolhidas." : "Os comentários recolhem-se na auditoria."}</p>}
-      {missing && <p className="mk-quiet">Sem ficha confirmada da marca no Google Maps. O link da ficha indica-se em Ligações.</p>}
+      {missing && <p className="mk-quiet">Não foi encontrada uma ficha confirmada da marca no Google Maps.</p>}
       {list.length > max && <button className="btn mk-more-b" onClick={() => setMax(max + PAGE)}>Mostrar mais {Math.min(PAGE, list.length - max)}</button>}
     </section>
   );

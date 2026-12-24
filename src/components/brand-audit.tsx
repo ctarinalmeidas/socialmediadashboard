@@ -7,7 +7,7 @@ import { findAndTrackRivals, RIVALS_RULE } from "@/lib/rivals-client";
 import { uid } from "@/lib/format";
 import { scorePosts } from "@/lib/outliers";
 import { accountStats, stratOf } from "@/lib/strategy";
-import type { Audit, AuditChange, Brand, StrategyState } from "@/lib/types";
+import type { Audit, AuditChange, Brand, BrandLinks, StrategyState } from "@/lib/types";
 import { ToolStatus } from "./tool-ui";
 import { OpportunityMap } from "./estrategia/diagnostico";
 import { Publico } from "./estrategia/publico";
@@ -15,7 +15,7 @@ import { Voz } from "./estrategia/voz";
 import { Pilares } from "./estrategia/pilares";
 import { LINKS } from "./brand-links";
 import { COMMENTS_ID, commentsOf, type CommentsData } from "@/lib/feedback-shared";
-import { readAudience } from "./audience-profile";
+import { proposedAudience, readAudience } from "./audience-profile";
 import { isRival } from "@/lib/handles";
 import { fetchBrandAssets } from "./brand-assets";
 import { refreshKeywords } from "@/lib/use-keywords";
@@ -112,7 +112,7 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
     ["posts", "Publicações da marca e dos concorrentes"],
     ["tom", "Texto das publicações da marca, com cada peça lida duas vezes"],
     ["imagens", "Logótipo, ícone, favicon e imagens"],
-    ["comentarios", "Comentários das redes e avaliações do Google"],
+    ["comentarios", "Comentários das redes, ficha do Google Maps e avaliações"],
     ["auditoria", "Diagnóstico por área"],
     ["ficha", "Ficha da marca proposta"],
     ["temas", "Temas e espaço livre face aos concorrentes"],
@@ -168,7 +168,8 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
     await Promise.all([
       readAll(brand.id).then(() => mark("tom", "ok"), () => mark("tom", "erro")),
       fetchBrandAssets(brand, upsert).then(() => mark("imagens", "ok"), () => mark("imagens", "erro")),
-      postApi<CommentsData>("/api/comments", { brand_id: brand.id }).then((r) => {
+      postApi<CommentsData & { links?: BrandLinks }>("/api/comments", { brand_id: brand.id }).then(({ links: maps, ...r }) => {
+        if (maps) save({ ...latest.current, links: { ...latest.current.links, ...maps } });
         void upsert("insights", { id: COMMENTS_ID(brand.id), brand_id: brand.id, kind: "comments", data: r as unknown as never, sources: [], created_at: r.fetched_at });
         mark("comentarios", "ok");
       }, () => mark("comentarios", "erro")),
@@ -227,7 +228,7 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
   useEffect(() => {
     if (deep?.phase !== "descricao") return;
     mark("descricao", "on");
-    readAudience(() => latest.current, save, upsert).then(() => mark("descricao", "ok"), () => mark("descricao", "erro")).finally(() => setDeep((x) => (x ? { ...x, phase: "" } : x)));
+    readAudience(() => latest.current, save, upsert, proposedAudience(db.brand_intel, brand.id)).then(() => mark("descricao", "ok"), () => mark("descricao", "erro")).finally(() => setDeep((x) => (x ? { ...x, phase: "" } : x)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deep?.phase]);
   const autoOn = Object.keys(prog).length > 0 && AUTO_STEPS.some(([k]) => prog[k] !== "ok" && prog[k] !== "erro");

@@ -230,7 +230,7 @@ export async function bdComments(net: "Instagram" | "Facebook", urls: string[], 
 /** Fichas do Google Maps com este nome no país. */
 export async function bdPlaces(name: string, country: string): Promise<PlaceHit[]> {
   const rows = await scrape(DS.gmaps, [{ country: country.toUpperCase(), keyword: name }], "&type=discover_new&discover_by=location", 6);
-  return rows.filter((r) => r.permanently_closed !== true).map((r) => ({ id: s(r.place_id), name: s(r.name), url: s(r.url), website: s(r.open_website), rating: Number(r.rating) || null, count: n(r.reviews_count), address: s(r.address) })).filter((p) => p.name && p.url);
+  return rows.filter((r) => r.permanently_closed !== true).map((r) => ({ id: s(r.place_id), name: s(r.name), url: s(r.url), website: s(r.open_website), rating: Number(r.rating) || null, count: n(r.reviews_count), address: s(r.address), phone: s(r.phone_number) })).filter((p) => p.name && p.url);
 }
 
 /** Avaliações do Google das fichas dadas, das mais recentes para as mais antigas. */

@@ -26,7 +26,7 @@ export function readiness(brand: Brand, db: ReturnType<typeof useStore>["db"]): 
     { label: "Posicionamento", ok: !!(brand.positioning || brand.profile?.oneLiner), href: "/marca" },
     { label: offer, ok: sold.length > 0, href: "/marca?tab=produtos" },
     { label: "Auditoria da marca", ok: !!(st.audit || st.auditSkip), href: "/marca?tab=auditoria" },
-    { label: "Público-alvo", ok: (brand.personas ?? []).some((p) => p.name), href: "/estrategia?passo=publico" },
+    { label: "Público-alvo", ok: !!brand.audience?.trim() || (brand.personas ?? []).some((p) => p.name), href: "/marca?tab=audiencia" },
     { label: "Tom de voz", ok: !!(st.voice?.target?.length || brand.voice_traits?.length), href: "/estrategia?passo=voz" },
     { label: "Pilares de conteúdo", ok: brand.pillars.length >= 3, href: "/estrategia?passo=pilares" },
     { label: "Estilo visual", ok: !!(brand.visual || brand.palette?.length), href: "/marca" },

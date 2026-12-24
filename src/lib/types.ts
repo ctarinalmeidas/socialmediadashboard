@@ -25,6 +25,8 @@ export interface BrandLinks {
   x?: string;
   /** Ficha da marca no Google Maps, para as avaliações. */
   google?: string;
+  /** Página das avaliações dessa ficha. */
+  googleReviews?: string;
 }
 
 /** Estado de cada ligação externa (Meta, TikTok, Slack...). Preparado para conectores futuros. */

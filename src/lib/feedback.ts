@@ -6,8 +6,9 @@ import "server-only";
 import { admin } from "./server";
 import { apifyCanSpend, mapsPlaces, mapsReviews, publicComments, secondsLeft } from "./apify";
 import { bdComments, bdLeft, bdPlaces, bdReviews, bdSpend, bdTake } from "./brightdata";
-import { COMMENTS_ID, commentsOf, FB_POST, IG_POST, isBrandAuthor, mergeComments, ownPlaces, type CommentsData, type PlaceHit, type PublicComment } from "./feedback-shared";
-import type { Brand, Insight } from "./types";
+import { COMMENTS_ID, commentsOf, FB_POST, IG_POST, isBrandAuthor, isBrandPlace, mergeComments, ownPlaces, reviewsUrl, type CommentsData, type PlaceHit, type PublicComment } from "./feedback-shared";
+import { siteMaps } from "./maps-link";
+import type { Brand, BrandLinks, Insight } from "./types";
 
 /** Registos do Bright Data que ficam sempre para as publicações. */
 const RESERVE = 600;
@@ -51,27 +52,50 @@ async function google(brand: Brand, known: PlaceHit[], errors: string[]): Promis
     if (!last && err) throw err;
     return last;
   };
-  if (!bd && !ap) { errors.push("Google: sem recolhas disponíveis este mês."); return { reviews: [], places: known, done: false }; }
+  // As fichas que o próprio site indica vêm primeiro: não gastam recolhas e são as que a marca escolheu mostrar.
+  const own = !link && !known.length ? await siteMaps(brand.links.site ?? "").catch(() => ({ refs: [], phones: [] })) : { refs: [], phones: [] };
+  const refs = own.refs.filter((r) => r.sure || !r.name || isBrandPlace(brand.name, r.name)).slice(0, 3);
+  // Sem nome no endereço, só conta depois de a leitura dizer de quem é a ficha.
+  const named = refs.filter((r) => r.sure || r.name).map((r): PlaceHit => ({ id: r.id, name: r.name || brand.name, url: r.url, website: "", rating: null, count: null, address: "" }));
+  if (!bd && !ap) { errors.push("Google: sem recolhas disponíveis este mês."); return { reviews: [], places: known.length ? known : named, done: false }; }
   try {
     let places = known;
+    if (refs.length) {
+      const sure = new Set(refs.filter((r) => r.sure).map((r) => r.id));
+      const got = await either([[bd, () => bdReviews(refs.map((r) => r.url), PER_PLACE)], [ap, () => mapsReviews(refs.map((r) => r.url), PER_PLACE)]], (x) => !x.reviews.length).catch((e) => { errors.push(`Google: ${why(e)}`); return null; });
+      const mine = (got?.places ?? []).filter((p) => sure.has(p.id) || isBrandPlace(brand.name, p.name)), names = new Set(mine.map((p) => p.name));
+      if (mine.length) return { reviews: got!.reviews.filter((r) => names.has(r.place ?? "")), places: mine, done: true };
+      if (named.length) return { reviews: [], places: named, done: !!got };
+    }
     if (!link && !known.length) {
       // A pesquisa por nome acerta melhor no Apify, que devolve a ordem do próprio Google Maps.
-      const country = brand.country || "PT", none = (l: PlaceHit[]) => !ownPlaces(brand, l).length;
+      const country = brand.country || "PT", none = (l: PlaceHit[]) => !ownPlaces(brand, l, own.phones).length;
       const hits = await either<PlaceHit[]>([[ap, () => mapsPlaces(brand.name, country)], [bd, () => bdPlaces(brand.name, country)]], none);
       if (!hits) return { reviews: [], places: known, done: false };
-      places = ownPlaces(brand, hits);
+      places = ownPlaces(brand, hits, own.phones);
       if (!places.length) return { reviews: [], places: [], done: true };
     }
-    const urls = link ? [link] : places.map((p) => p.url);
+    // O link guardado pela auditoria é o da ficha principal: as outras lojas da marca continuam a contar.
+    const typed = !!link && !known.some((p) => p.url === link);
+    const urls = typed ? [link] : places.map((p) => p.url);
     const got = await either([[bd, () => bdReviews(urls, PER_PLACE)], [ap, () => mapsReviews(urls, PER_PLACE)]], (x) => !x.reviews.length);
     if (!got) return { reviews: [], places, done: false };
     const fresh = new Map(got.places.map((p) => [p.id, p]));
-    return { reviews: got.reviews, places: link ? got.places : places.map((p) => { const f = fresh.get(p.id); return f ? { ...p, rating: f.rating ?? p.rating, count: f.count ?? p.count } : p; }), done: true };
+    return { reviews: got.reviews, places: typed ? got.places : places.map((p) => { const f = fresh.get(p.id); return f ? { ...p, rating: f.rating ?? p.rating, count: f.count ?? p.count } : p; }), done: true };
   } catch (e) { errors.push(`Google: ${why(e)}`); return { reviews: [], places: known, done: false }; }
 }
 
+/** Guarda em Ligações o Google Maps e as avaliações da ficha principal, a mais avaliada. Um link posto pela equipa fica como está. */
+async function saveLinks(brandId: string, places: PlaceHit[]): Promise<Pick<BrandLinks, "google" | "googleReviews"> | undefined> {
+  const sb = admin(), { data } = await sb.from("brands").select("links").eq("id", brandId).maybeSingle();
+  const now = (data?.links ?? {}) as BrandLinks, main = (now.google && places.find((p) => p.url === now.google)) || [...places].sort((a, b) => (b.count ?? 0) - (a.count ?? 0))[0];
+  const add: Pick<BrandLinks, "google" | "googleReviews"> = { google: now.google || main.url, googleReviews: now.googleReviews || reviewsUrl(main.id) || undefined };
+  if (add.google !== now.google || add.googleReviews !== now.googleReviews) await sb.from("brands").update({ links: { ...now, ...add } }).eq("id", brandId);
+  return add;
+}
+
 /** Recolhe e guarda. `sinceDays` = 0 lê as publicações mais comentadas da amostra; as avaliações do Google só se releem quando `reviews`. */
-export async function collectFeedback(brandId: string, o: { sinceDays?: number; reviews?: boolean } = {}): Promise<CommentsData & { added: number }> {
+export async function collectFeedback(brandId: string, o: { sinceDays?: number; reviews?: boolean } = {}): Promise<CommentsData & { added: number; links?: Pick<BrandLinks, "google" | "googleReviews"> }> {
   const sb = admin(), at = new Date().toISOString(), errors: string[] = [];
   const [{ data: brand }, { data: rows }] = await Promise.all([
     sb.from("brands").select("*").eq("id", brandId).maybeSingle(),
@@ -83,6 +107,7 @@ export async function collectFeedback(brandId: string, o: { sinceDays?: number; 
     social(b, o.sinceDays ?? 0, errors).catch((e) => { errors.push(`Comentários: ${why(e)}`); return [] as PublicComment[]; }),
     o.reviews ? google(b, old?.places ?? [], errors) : Promise.resolve(null),
   ]);
+  const links = g?.places.length ? await saveLinks(brandId, g.places) : undefined;
   await bdSpend(brandId, bdTake()).catch(() => undefined);
   const before = old?.comments ?? [];
   // As avaliações guardadas de uma ficha que já não é a da marca saem com ela.
@@ -91,9 +116,9 @@ export async function collectFeedback(brandId: string, o: { sinceDays?: number; 
   const comments = mergeComments([...s, ...(g?.reviews ?? [])], kept);
   const data: CommentsData = {
     comments, errors: [...new Set(errors)], fetched_at: at, places: g ? g.places : old?.places,
-    googleAt: g?.done ? at : old?.googleAt, fullAt: o.sinceDays ? old?.fullAt : at,
+    googleAt: g?.done ? at : old?.googleAt, fullAt: o.sinceDays ? old?.fullAt : at, linkAt: g?.done ? at : old?.linkAt,
   };
   const { error } = await sb.from("insights").upsert({ id: COMMENTS_ID(brandId), brand_id: brandId, kind: "comments", data, sources: [], created_at: at });
   if (error) throw new Error(error.message);
-  return { ...data, added: Math.max(0, comments.length - kept.length) };
+  return { ...data, links, added: Math.max(0, comments.length - kept.length) };
 }
