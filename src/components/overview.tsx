@@ -4,7 +4,7 @@ import { keywordsOf } from "@/lib/keywords-shared";
 import { refreshKeywords } from "@/lib/use-keywords";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Plus, Trash2, TrendingUp, TriangleAlert } from "lucide-react";
+import { MessageCircle, Plus, Search, Trash2, TrendingDown, TrendingUp } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { overviewReading, type InsightPost, type OverviewInsight } from "@/lib/overview-insights";
 import { useRadar } from "@/lib/use-radar";
@@ -206,44 +206,33 @@ export function Diagnosis({ brand }: { brand: Brand }) {
   );
 }
 
-/* ---------------- Insights: o que está a resultar e o que precisa de atenção (contas em `overview-insights.ts`) ---------------- */
+/* ---------------- Insights: tipo de conteúdo, o que produzir a seguir e a variação que conta (contas em `overview-insights.ts`) ---------------- */
 
 /** O que está entre ** fica destacado. */
 const strong = (text: string) => text.split("**").map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
 
-/** A publicação real que sustenta o ponto: capa, primeira frase, data e resultado. Abre a publicação. */
-function ProofPost({ x }: { x: InsightPost }) {
+/** A publicação ou o vídeo real ao lado do ponto; abre o original. */
+function ProofThumb({ x }: { x: InsightPost }) {
   const { db } = useStore();
   const c = x.post ? coverOf(x.post, db.versions) : null, out = /^https?:/.test(x.url);
   return (
-    <Link href={x.url} target={out ? "_blank" : undefined} rel={out ? "noreferrer" : undefined} className="ov-in-p" aria-label={`Abrir a publicação “${x.quote}”`}>
+    <Link href={x.url} target={out ? "_blank" : undefined} rel={out ? "noreferrer" : undefined} className="ov-in-th" title={x.quote} aria-label={`Abrir no ${x.net}: “${x.quote}”`}>
       <Media url={c?.url ?? x.cover} kind={c?.kind ?? "image"} seed={x.id} className="ov-in-img" />
-      <span>
-        {(x.note || x.by) && <small>{x.by ?? x.note}</small>}
-        <b>{x.quote}</b>
-        <small><PlatformIcon name={x.net} size={11} /> {new Date(`${x.date}T12:00:00`).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })} · {x.show}</small>
-      </span>
+      <span className="ov-in-net"><PlatformIcon name={x.net} size={10} /></span>
     </Link>
   );
 }
 
-/** O primeiro de cada lado leva a comparação desenhada e duas publicações; os outros, uma. */
-function InsightCard({ x, first }: { x: OverviewInsight; first: boolean }) {
-  const max = Math.max(...(x.bars ?? []).map((b) => b.value), 0), posts = x.posts ?? [];
+function InsightRow({ x, brand }: { x: OverviewInsight; /** Só nas propostas: podem guardar-se no banco de ideias. */ brand?: Brand }) {
+  const icon = x.source === "Google" ? <Search size={17} aria-hidden /> : x.source === "Comentários" ? <MessageCircle size={17} aria-hidden /> : x.down ? <TrendingDown size={17} aria-hidden /> : <TrendingUp size={17} aria-hidden />;
   return (
-    <li className={`ov-in-i ${first ? "first" : ""}`}>
-      <Link href={x.href} className="ov-in-h">{x.title}</Link>
-      <span className="ov-in-t">{strong(x.text)}</span>
-      {first && x.bars && max > 0 && (
-        <span className="ov-in-bars" aria-hidden>
-          {x.bars.map((b, i) => (
-            <span key={i}><small>{b.label}</small><i><i style={{ width: `${Math.max(2, (b.value / max) * 100)}%` }} /></i><em>{b.show}</em></span>
-          ))}
-        </span>
-      )}
-      {posts.length > 0 && <span className="ov-in-ps">{posts.map((p) => <ProofPost key={p.id} x={p} />)}</span>}
-      {x.next && <span className="ov-in-go"><ArrowRight size={13} aria-hidden />{x.next}</span>}
-      <small className="ov-in-b">{x.basis}</small>
+    <li className="ov-in-i">
+      {x.post ? <ProofThumb x={x.post} /> : <span className="ov-in-th ov-in-ic">{icon}</span>}
+      <div>
+        <Link href={x.href} className="ov-in-h" title={x.basis}>{x.title}</Link>
+        <p className="ov-in-t">{strong(x.text)}</p>
+      </div>
+      {brand && <SaveIdea brand={brand} draft={{ title: x.title, page: "Visão geral", section: "Insights", href: "/", why: `${x.text.replace(/\*\*/g, "")}\n${x.basis}.`, url: x.post && /^https?:/.test(x.post.url) ? x.post.url : undefined, format: x.format }} />}
     </li>
   );
 }
@@ -253,19 +242,25 @@ export function Insights({ brand }: { brand: Brand }) {
   const t = today();
   // Mantém a recolha diária das Tendências a partir da Visão geral.
   useRadar(brand);
-  const r = useMemo(() => overviewReading(brand, db, t), [brand, db.posts, db.competitor_posts, db.competitors, db.insights, db.stats, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  const r = useMemo(() => overviewReading(brand, db, t), [brand, db.posts, db.competitor_posts, db.competitors, db.insights, t]); // eslint-disable-line react-hooks/exhaustive-deps
   const cols = [
-    { id: "ov-in-good", title: "A resultar", icon: <TrendingUp size={15} aria-hidden />, list: r.good, none: "Ainda sem um padrão claro nas publicações recolhidas." },
-    { id: "ov-in-watch", title: "A precisar de atenção", icon: <TriangleAlert size={15} aria-hidden />, list: r.watch, none: "Nada a assinalar com os dados recolhidos." },
+    { id: "ov-in-content", title: "Tipo de conteúdo", list: r.content, none: r.read.own ? "Ainda sem diferenças claras entre as publicações recolhidas." : "Aparece quando houver publicações da marca recolhidas." },
+    { id: "ov-in-make", title: "O que produzir a seguir", list: r.make, none: "Aparece com a próxima recolha das Tendências e dos concorrentes.", save: true },
   ];
   return (
     <section className="ov-panel" aria-labelledby="ov-ins">
-      <div className="ov-h"><h2 id="ov-ins">Insights</h2>{r.read.own > 0 && <span className="ov-meta">{`${fmt(r.read.own)} publicações da marca${r.read.rivals ? ` e ${fmt(r.read.rivals)} dos concorrentes` : ""} analisadas`}</span>}</div>
+      <div className="ov-h"><h2 id="ov-ins">Insights</h2></div>
+      {r.move && (
+        <p className="ov-in-m" title={r.move.basis}>
+          {r.move.down ? <TrendingDown size={16} aria-hidden /> : <TrendingUp size={16} aria-hidden />}
+          <span><Link href={r.move.href}>{r.move.title}</Link> {strong(r.move.text)}</span>
+        </p>
+      )}
       <div className="ov-in">
         {cols.map((c) => (
           <div key={c.id} className="ov-in-c" role="group" aria-labelledby={c.id}>
-            <h3 id={c.id}><span>{c.icon}</span>{c.title}</h3>
-            {c.list.length ? <ul>{c.list.map((x, i) => <InsightCard key={x.id} x={x} first={!i} />)}</ul> : <p className="ov-note">{r.read.own ? c.none : "Aparece quando houver publicações da marca recolhidas."}</p>}
+            <h3 id={c.id}>{c.title}</h3>
+            {c.list.length ? <ul>{c.list.map((x) => <InsightRow key={x.id} x={x} brand={c.save ? brand : undefined} />)}</ul> : <p className="ov-note">{c.none}</p>}
           </div>
         ))}
       </div>

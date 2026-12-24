@@ -95,9 +95,3 @@ export function overlap<T>(a: Pick<Finding<T>, "group">, b: Pick<Finding<T>, "gr
   const s = new Set(a.group.map((x) => x.item)), both = b.group.filter((x) => s.has(x.item)).length;
   return both / (s.size + b.group.length - both || 1);
 }
-
-/** Dentro de um grupo fraco, o traço que separa as publicações que resultam: é o que se pode mudar sem abandonar o grupo. */
-export function wayOut<T>(f: Finding<T>): Finding<T> | undefined {
-  const own = new Set(f.parts.map((p) => p.dim));
-  return findPatterns(f.group, false).find((x) => x.ratio >= UP && !own.has(x.parts[0].dim));
-}
