@@ -1,11 +1,10 @@
 /**
- * Insights da Visão geral (Cat, 24/12 16:48: "está muito poluído… faltam insights sobre o tipo de conteúdo, ou que conteúdo produzir consoante
- * as tendências"). Só três coisas, cada uma numa linha de título e uma de dados:
- * - `content`: que tipo de conteúdo e que temas rendem mais ou menos na marca (até 3).
- * - `make`: o que produzir a seguir (até 3), cada proposta presa ao dado que a motiva: procura no Google, TikTok e Instagram do nicho,
- *   concorrentes e perguntas dos comentários, cruzados com o que a marca já publicou e com o formato que melhor lhe resulta.
- * - `move`: a única variação de desempenho que conta, com a causa. Sem variação relevante, não há linha.
- * Nunca avisos (calendário vazio, melhor semana, ritmo): não são análise. Sem modelo e sem nada guardado: calcula-se com o que está carregado.
+ * Insights da Visão geral (Cat, 24/12). Três partes, todas calculadas com o que está carregado, sem modelo e sem nada guardado:
+ * - `facts`: pelo menos 5 factos curtos, de uma frase, sobre as redes da marca. Positivos e negativos alternados, nunca só negativos.
+ * - `content`: que conteúdo rende mais ou menos na marca; `make`: o que produzir a seguir, cada proposta presa ao dado que a motiva.
+ *   São reservas de até 9: a página mostra sempre 3 de cada, muda de 3 em cada dia e deixa ver as seguintes.
+ * Só entram redes que a marca tem (`brandNets`): nem propostas, nem provas de outra rede.
+ * Nunca avisos (calendário vazio, ritmo em falta): não são análise.
  *
  * Regras das contas:
  * - Conteúdo: 90 dias (180 com poucas publicações), sem os últimos 2 dias. Primeiro o que passa os testes (`insight-engine.ts`); só na falta
@@ -20,6 +19,8 @@ import type { PlanDb } from "./plan-facts";
 import { addDays, parseDate } from "./format";
 import { interactionsOf } from "./analytics";
 import { hasResults, num } from "./metrics";
+import { brandNets } from "./brand-nets";
+import { benchmark } from "./analytics-overview";
 import { publicAsPosts } from "./public-posts";
 import { median } from "./strategy";
 import { firstLine, normTag, NO_IMAGE, tagLookup, TAGS_ID, type PostTags, type TagsData } from "./content-shared";
@@ -58,9 +59,13 @@ export interface OverviewInsight {
   score: number;
 }
 interface Candidate extends OverviewInsight { kind: string; /** Assunto, para não propor duas vezes o mesmo produto. */ about: string }
-export interface OverviewReading { content: OverviewInsight[]; make: OverviewInsight[]; move?: OverviewInsight; read: { own: number; rivals: number; days: number } }
+/** Um facto numa frase. `tone`: 1 bom, -1 a precisar de atenção, 0 neutro. */
+export interface Fact { id: string; title: string; tone: 1 | 0 | -1; /** O que o explica: aparece ao passar por cima. */ why?: string; href: string; about: string; score: number }
+export interface OverviewReading { facts: Fact[]; content: OverviewInsight[]; make: OverviewInsight[]; read: { own: number; rivals: number; days: number } }
 
-const PER_LIST = 3;
+/** Quantos se veem de cada vez e quantos ficam em reserva. */
+export const PER_PAGE = 3;
+const POOL = 9, MIN_FACTS = 5, MAX_FACTS = 6;
 const DEAD = ["Rejeitado", "Publicado"];
 const DAY = 86400000;
 /** Passatempos e sorteios: somam participações, não dizem nada sobre o conteúdo. */
@@ -180,10 +185,10 @@ export function overviewReading(brand: Brand, db: PlanDb, today: string): Overvi
   const all = [...db.posts.filter((p) => p.brand_id === brand.id), ...publicAsPosts(db.competitor_posts, brand.id, db.posts)];
   const published = all.filter((p) => p.status === "Publicado" && p.date && p.date <= today);
   const read = published.filter((p) => hasResults(p) && counted(p));
-  const nets = [...new Set(read.map((p) => p.platforms[0]))].filter(Boolean);
+  const has = brandNets(brand, db), nets = [...new Set(read.map((p) => p.platforms[0]))].filter((n) => n && (!has.length || has.includes(n)));
   // Numa conta que costuma ter interações, um zero é um número que ainda não foi recolhido.
   const usual = new Map(nets.map((net) => [net, median(read.filter((p) => p.platforms[0] === net).map(interactionsOf))]));
-  const live = read.filter((p) => interactionsOf(p) > 0 || (usual.get(p.platforms[0]) ?? 0) < 5);
+  const live = read.filter((p) => nets.includes(p.platforms[0])).filter((p) => interactionsOf(p) > 0 || (usual.get(p.platforms[0]) ?? 0) < 5);
   const within = (l: Post[], from: string, to: string) => l.filter((p) => p.date >= from && p.date <= to);
   const covers = voiceData(db.insights, brand.id)?.covers ?? {}, tagOf = tagLookup(data<TagsData>(db, TAGS_ID(brand.id)), db.competitor_posts);
   const isPrize = (p: Post) => GIVEAWAY.test(`${p.title} ${p.caption} ${covers[p.id] ?? ""}`);
@@ -191,7 +196,7 @@ export function overviewReading(brand: Brand, db: PlanDb, today: string): Overvi
   const d90 = within(fair, addDays(today, -89), settled), days = d90.length >= 24 ? 90 : 180;
   const own = days === 90 ? d90 : within(fair, addDays(today, -179), settled);
   const rivals = db.competitors.filter((c) => c.brand_id === brand.id && isRival(c)), rivalIds = new Set(rivals.map((c) => c.id));
-  const rivalAll = db.competitor_posts.filter((p) => rivalIds.has(p.competitor_id) && counted(p)), rivalName = new Map(rivals.map((c) => [c.id, c.name.normalize("NFKC")]));
+  const rivalAll = db.competitor_posts.filter((p) => rivalIds.has(p.competitor_id) && counted(p) && (!has.length || has.includes(p.platform))), rivalName = new Map(rivals.map((c) => [c.id, c.name.normalize("NFKC")]));
   const quoteOf = (text: string) => clip(firstLine(text), 90);
   const proof = (p: Post): InsightPost => ({ id: p.id, quote: quoteOf(p.caption) || clip(p.title, 90) || p.format, net: p.platforms[0], url: db.posts.some((x) => x.id === p.id) ? `/publicacao/${p.id}` : p.url || "/analitica", post: p });
   const low = lowerer(brand, own.map((p) => p.caption));
@@ -207,12 +212,12 @@ export function overviewReading(brand: Brand, db: PlanDb, today: string): Overvi
   });
   type Group = { group: Sample<Post>[]; rest: Sample<Post>[]; ratio: number };
   /** Os valores por publicação na rede com mais publicações do grupo, desde que digam o mesmo que o teste e a diferença não seja de meia dúzia de interações. */
-  const perPost = (f: Group) => {
+  const perPost = (f: Group, min = 1.25) => {
     const pick = (l: Sample<Post>[], net: string) => l.filter((x) => x.item.platforms[0] === net).map((x) => interactionsOf(x.item));
     const net = [...nets].sort((a, b) => pick(f.group, b).length - pick(f.group, a).length)[0], a = pick(f.group, net), b = pick(f.rest, net);
     if (a.length < 3 || b.length < 3) return null;
     const now = median(a), rest = median(b), k = rest > 0 ? now / rest : 0;
-    return (f.ratio > 1 ? k >= 1.25 : k > 0 && k <= 0.8) && Math.abs(now - rest) >= 5 ? { net, now, rest, k, n: a.length, others: b.length, dates: [...f.group, ...f.rest].filter((x) => x.item.platforms[0] === net).map((x) => x.item.date) } : null;
+    return (f.ratio > 1 ? k >= min : k > 0 && k <= 0.8) && Math.abs(now - rest) >= 5 ? { net, now, rest, k, n: a.length, others: b.length, dates: [...f.group, ...f.rest].filter((x) => x.item.platforms[0] === net).map((x) => x.item.date) } : null;
   };
   const shown = new Set<Post>();
   const point = (id: string, title: string, f: Group & { firm: boolean }, v: NonNullable<ReturnType<typeof perPost>>, score: number): OverviewInsight & { items: Set<Post> } => {
@@ -221,7 +226,7 @@ export function overviewReading(brand: Brand, db: PlanDb, today: string): Overvi
     const order = f.ratio > 1 ? l : l.slice(Math.floor(l.length / 2)), eg = order.find((p) => !shown.has(p)) ?? order[0];
     shown.add(eg);
     return {
-      id, title, text: `**${n0(v.now)} interações** por publicação, contra ${n0(v.rest)} nas outras. São ${n0(v.n)} das ${n0(v.n + v.others)} publicações em ${days} dias${f.firm ? "" : ": falta confirmar com mais"}.`, basis: `${many(v.n, "publicação destas", "publicações destas")} e ${n0(v.others)} para comparar, no ${v.net}, ${span(v.dates)}, sem passatempos`,
+      id, title, text: `**${n0(v.now)} interações** por publicação, contra ${n0(v.rest)} nas outras (${many(v.n, "publicação", "publicações")}${f.firm ? "" : ", por confirmar"}).`, basis: `${many(v.n, "publicação destas", "publicações destas")} e ${n0(v.others)} para comparar, no ${v.net}, ${span(v.dates)}, sem passatempos`,
       post: proof(eg), down: f.ratio < 1 || undefined, href: "/analitica", source: "Analítica", score, items: new Set(f.group.map((x) => x.item)),
     };
   };
@@ -232,24 +237,30 @@ export function overviewReading(brand: Brand, db: PlanDb, today: string): Overvi
   for (const f of found.filter((x) => x.parts.every((p) => clear(p) && KIND.has(p.dim)) && !x.parts.some((p) => NOT_A_PATH.has(p.value)))) {
     const v = perPost(f), up = f.ratio > 1;
     // O que já é a maior parte das publicações não é uma descoberta: é o que a marca faz.
-    if (!v || (up && f.share > 0.6) || (!up && !f.firm && v.n < 5) || told(f.group) || content.filter((x) => !!x.down === !up).length >= (up ? PER_LIST : 1)) continue;
+    if (!v || (up && f.share > 0.6) || (!up && !f.firm && v.n < 5) || told(f.group) || content.filter((x) => !!x.down === !up).length >= (up ? 6 : 3)) continue;
     const fmt = f.parts.find((p) => p.dim === "format")?.value;
     if (up && fmt && !bestFormat) bestFormat = fmt;
     content.push(point(`con-${f.key}`, `${nameOf(f.parts, low).lead} renderam ${gap(v.k)}`, f, v, f.score));
   }
-  // Sem dois padrões confirmados, o melhor tema e o melhor formato até agora: factos sobre estas publicações, ditos como tal.
-  for (const [dim, label] of [["subject", "tema"], ["format", "formato"], ["goal", "tipo de conteúdo"]] as [TraitDim, string][]) {
-    if (content.filter((x) => !x.down).length >= 2) break;
+  // O melhor tema, formato, objetivo, imagem e abertura até agora: factos sobre estas publicações, ditos como tal.
+  for (const [dim, label] of [["subject", "o tema"], ["format", "o formato"], ["goal", "o conteúdo"], ["image", "a imagem"], ["hook", "a abertura"]] as [TraitDim, string][]) {
     const known = ownSamples.filter((s) => s.traits[dim]), values = [...new Set(known.map((s) => s.traits[dim]!))];
-    const groups = values.map((value) => { const group = known.filter((s) => s.traits[dim] === value), rest = known.filter((s) => s.traits[dim] !== value); return { value, group, rest, ratio: median(group.map((x) => x.value)) / (median(rest.map((x) => x.value)) || 1), firm: false }; }).filter((g) => g.group.length >= 4).sort((a, b) => b.ratio - a.ratio);
+    const groups = values.map((value) => { const group = known.filter((s) => s.traits[dim] === value), rest = known.filter((s) => s.traits[dim] !== value); return { value, group, rest, ratio: median(group.map((x) => x.value)) / (median(rest.map((x) => x.value)) || 1), firm: false }; }).filter((g) => g.group.length >= 3).sort((a, b) => b.ratio - a.ratio);
     const g = groups[0];
-    if (!g || groups.length < 2 || NOT_A_PATH.has(g.value) || !clear({ dim, value: g.value }) || g.group.length / known.length > 0.6 || g.ratio < 1.25) continue;
-    const top = [...g.group].sort((a, b) => b.value - a.value), v = perPost(g);
-    if (!v || median(top.slice(1).map((x) => x.value)) / (median(g.rest.map((x) => x.value)) || 1) < 1.1) continue;
-    if (told(g.group)) continue;
+    if (!g || groups.length < 2 || NOT_A_PATH.has(g.value) || !clear({ dim, value: g.value }) || g.group.length / known.length > 0.6 || g.ratio < 1.15) continue;
+    const top = [...g.group].sort((a, b) => b.value - a.value), v = perPost(g, 1.15);
+    if (!v || median(top.slice(1).map((x) => x.value)) / (median(g.rest.map((x) => x.value)) || 1) < 1.05 || told(g.group)) continue;
     if (dim === "format" && !bestFormat) bestFormat = g.value;
-    const name = dim === "subject" ? low(g.value) : dim === "format" ? (FORMAT[g.value]?.[1] ?? g.value).toLowerCase() : (WORDS.goal?.[g.value]?.[1] ?? g.value).toLowerCase();
-    content.push(point(`ate-${dim}`, `Melhor ${label} até agora: ${name}`, g, v, 0.1));
+    const name = dim === "subject" ? cap(g.value) : dim === "format" ? FORMAT[g.value]?.[1] ?? g.value : WORDS[dim]?.[g.value]?.[1] ?? g.value;
+    content.push(point(`ate-${dim}`, `${name}: ${label} com mais interações`, g, v, 0.1));
+  }
+  // As publicações que passaram o habitual da sua rede: há sempre exemplos reais para completar a lista.
+  const stars = [...ownSamples].sort((a, b) => b.value - a.value).filter((x, i, l) => l.findIndex((y) => firstLine(y.item.caption) === firstLine(x.item.caption)) === i).slice(0, 8);
+  for (const x of stars) {
+    if (content.length >= POOL || shown.has(x.item) || (x.value < 1.1 && content.length >= PER_PAGE)) continue;
+    const p = x.item, net = p.platforms[0], v = interactionsOf(p), angle = tagOf(p)?.angle?.trim() ?? "", eg = proof(p);
+    shown.add(p);
+    content.push({ id: `pub-${p.id}`, title: x.value >= 1.3 ? `“${clip(eg.quote, 48)}” teve ${x1(x.value)} o habitual` : `“${clip(eg.quote, 48)}” somou ${many(v, "interação", "interações")}`, text: `${x.value >= 1.3 ? `**${many(v, "interação", "interações")}** no ${net}, a ${dm(p.date)}` : `No ${net}, a ${dm(p.date)} O habitual são **${n0(v / x.value)}**.`}${angle && !/\d/.test(angle) ? ` ${cap(clip(angle, 90)).replace(/\.$/, "")}.` : ""}`, basis: `O habitual no ${net} são ${n0(v / x.value)} interações por publicação, em ${days} dias, sem passatempos`, post: eg, href: "/analitica", source: "Analítica", score: 0, items: new Set() });
   }
 
   /* O que produzir a seguir */
@@ -257,7 +268,7 @@ export function overviewReading(brand: Brand, db: PlanDb, today: string): Overvi
   const stems = nicheStems([...activeKw(brand, ["nucleo", "nicho"]), ...catalog.map((p) => p.name)]), niche = (t: string) => !stems.length || isNicheText(t, stems);
   const last90 = within(published, addDays(today, -89), today), talks = (term: string, l: Post[]) => l.filter((p) => kwRegex(term).test(norm(`${p.title} ${p.caption} ${covers[p.id] ?? ""}`))).length;
   /** O que a marca já fez sobre o assunto: é o outro lado de cada proposta. */
-  const coverage = (term: string) => { const n = talks(term, last90); return n ? `Em 90 dias, ${n === 1 ? "só uma publicação da marca refere este tema" : `${n0(n)} publicações da marca referem este tema`}.` : "Em 90 dias, nenhuma publicação da marca refere este tema."; };
+  const coverage = (term: string) => { const n = talks(term, last90); return n ? `A marca publicou ${n === 1 ? "uma vez" : `${n0(n)} vezes`} sobre isto em 90 dias.` : "A marca não refere o tema há 90 dias."; };
   const shape = bestFormat || "Imagem única", asFormat = (f: string) => ONE[f] ?? f;
   /** Com pouca cobertura vale mais; com o assunto já planeado, a proposta não faz falta. */
   const room = (term: string) => (last90.length < 4 || talks(term, planned) ? 0 : 1 / (1 + talks(term, last90) / 3));
@@ -273,19 +284,19 @@ export function overviewReading(brand: Brand, db: PlanDb, today: string): Overvi
   }
   const nameByTag = new Map((radar?.networks ?? []).map((n) => [n.tag, n.k]));
   const seen = (age: number | null) => age !== null && age <= 60;
-  for (const { tag, videos } of radar?.tiktok?.keyword ?? []) {
+  if (has.includes("TikTok")) for (const { tag, videos } of radar?.tiktok?.keyword ?? []) {
     const k = nameByTag.get(tag), best = videos.filter((v) => (v.views ?? 0) >= 10000 && seen(ageDays(v.date)) && looksPT(v.caption) && !isSensitive(v.caption) && !GIVEAWAY.test(v.caption)).sort((a, b) => (b.views ?? 0) - (a.views ?? 0))[0];
     if (!k || !best || !room(k)) continue;
     make.push({ kind: "rede", about: k, id: `tt-${tag}`, title: `Vídeo curto sobre ${low(k)}`, format: "Reel", text: `Um vídeo com #${tag} chegou às **${n0(best.views!)} visualizações** no TikTok. ${coverage(k)}`, basis: `Vídeos com #${tag} recolhidos nas Tendências, dos últimos 60 dias`, post: { id: best.url, quote: quoteOf(best.caption) || `#${tag}`, net: "TikTok", url: best.url, cover: best.cover || undefined }, href: "/tendencias", source: "TikTok", score: (0.55 + Math.min(0.4, Math.log10(best.views! / 10000) / 4)) * room(k) });
   }
-  for (const { tag, posts } of radar?.instagram?.tags ?? []) {
-    const k = nameByTag.get(tag), best = posts.filter((p) => num(p.likes) >= 500 && seen(ageDays(p.date)) && looksPT(p.caption) && !isSensitive(p.caption) && !GIVEAWAY.test(p.caption)).sort((a, b) => num(b.likes) - num(a.likes))[0];
+  if (has.includes("Instagram")) for (const { tag, posts } of radar?.instagram?.tags ?? []) {
+    const k = nameByTag.get(tag), best = posts.filter((p) => num(p.likes) >= 200 && seen(ageDays(p.date)) && looksPT(p.caption) && !isSensitive(p.caption) && !GIVEAWAY.test(p.caption)).sort((a, b) => num(b.likes) - num(a.likes))[0];
     if (!k || !best || !room(k)) continue;
-    make.push({ kind: "rede", about: k, id: `ig-${tag}`, title: `${asFormat(shape)} sobre ${low(k)}`, format: shape, text: `Uma publicação com #${tag} chegou aos **${n0(num(best.likes))} gostos** no Instagram. ${coverage(k)}`, basis: `Publicações com #${tag} recolhidas nas Tendências, dos últimos 60 dias`, post: { id: best.url, quote: quoteOf(best.caption) || `#${tag}`, net: "Instagram", url: best.url, cover: best.image || undefined }, href: "/tendencias", source: "Instagram", score: (0.5 + Math.min(0.35, Math.log10(num(best.likes) / 500) / 4)) * room(k) });
+    make.push({ kind: "rede", about: k, id: `ig-${tag}`, title: `${asFormat(shape)} sobre ${low(k)}`, format: shape, text: `Uma publicação com #${tag} chegou aos **${n0(num(best.likes))} gostos** no Instagram. ${coverage(k)}`, basis: `Publicações com #${tag} recolhidas nas Tendências, dos últimos 60 dias`, post: { id: best.url, quote: quoteOf(best.caption) || `#${tag}`, net: "Instagram", url: best.url, cover: best.image || undefined }, href: "/tendencias", source: "Instagram", score: (0.5 + Math.min(0.35, Math.log10(num(best.likes) / 200) / 4)) * room(k) });
   }
   for (const n of radar?.networks ?? []) for (const q of n.google?.questions ?? []) {
     if (isSensitive(q) || GIVEAWAY.test(q) || !niche(q) || talks(q.replace(/^(como|qual|quais|quando|quanto|quanta|onde|porqu[eê]|o que|que)\s+(se\s+|[eé]\s+)?/i, "").replace(/\?$/, ""), [...last90, ...planned])) continue;
-    make.push({ ...google, kind: "pergunta", about: n.k, id: `perg-${q}`, title: `Responder a “${clip(q.replace(/\?$/, ""), 60)}”`, format: shape, text: `É uma pergunta feita no Google com “${n.k}”. **A marca ainda não respondeu** em 90 dias de publicações.`, basis: "Perguntas do Google recolhidas nas Tendências. É o assunto da publicação; a frase da peça escreve-se no tom da marca", score: 0.45 });
+    make.push({ ...google, kind: "pergunta", about: n.k, id: `perg-${q}`, title: `Responder a “${clip(q.replace(/\?$/, ""), 60)}”`, format: shape, text: "É uma pesquisa feita no Google a que **a marca não respondeu** em 90 dias.", basis: "Perguntas do Google recolhidas nas Tendências. É o assunto da publicação; a frase da peça escreve-se no tom da marca", score: 0.45 });
     break;
   }
   const said = aboutBrand(db.insights, brand).filter((c) => c.date && c.platform !== "Google" && c.date.slice(0, 10) >= addDays(today, -89)), asked = said.filter((c) => c.text.includes("?"));
@@ -293,6 +304,13 @@ export function overviewReading(brand: Brand, db: PlanDb, today: string): Overvi
   if (said.length >= 10 && asked.length >= 4 && kinds.l.length >= 3) make.push({ kind: "publico", about: kinds.label, id: "perguntas", title: kinds.label, text: `**${n0(kinds.l.length)} das ${n0(asked.length)} perguntas** nos comentários são sobre isto. Por exemplo: “${clip(kinds.l[0].text.replace(/@[\p{L}\p{N}._]+/gu, ""), 60)}”`, basis: `${n0(said.length)} comentários dos últimos 90 dias`, href: "/marca?tab=publico", source: "Comentários", score: 0.6 + Math.min(0.4, kinds.l.length / 20) });
   const wanted = last90.length >= 8 ? catalog.map((p) => ({ p, n: said.filter((c) => mentions(p.name, c.text, brand.name)).length })).filter((x) => x.n >= 2 && ![...last90, ...planned].some((y) => mentions(x.p.name, `${y.title} ${y.caption}`, brand.name))).sort((a, b) => b.n - a.n)[0] : undefined;
   if (wanted) make.push({ kind: "publico", about: wanted.p.name, id: `prod-${wanted.p.id}`, title: `${asFormat(shape)} sobre ${clip(wanted.p.name, 50)}`, format: shape, text: `O público fala dele em **${n0(wanted.n)} comentários**. A marca não o refere pelo nome há 90 dias.`, basis: `${n0(said.length)} comentários e ${n0(last90.length)} legendas dos últimos 90 dias`, href: "/marca?tab=publico", source: "Comentários", score: 0.7 });
+  const silent = (name: string) => last90.length >= 4 && ![...last90, ...planned].some((y) => mentions(name, `${y.title} ${y.caption}`, brand.name));
+  for (const p of catalog.filter((x) => silent(x.name)).slice(0, 4)) make.push({ kind: "produto", about: p.name, id: `site-${p.id}`, title: `${asFormat(shape)} sobre ${clip(p.name, 50)}`, format: shape, text: "Está à venda no site e **a marca não o refere** há 90 dias.", basis: `${n0(last90.length)} legendas dos últimos 90 dias, comparadas com os produtos do site`, href: "/marca?tab=produtos", source: "Site", score: 0.35 });
+  for (const k of activeKw(brand, ["nucleo"]).filter((x) => room(x) === 1).slice(0, 4)) make.push({ ...google, kind: "tema", about: k, id: `kw-${k}`, title: `${asFormat(shape)} sobre ${low(k)}`, format: shape, text: "É uma palavra-chave da marca **sem publicações** em 90 dias.", basis: `${n0(last90.length)} publicações dos últimos 90 dias`, score: 0.3 });
+  for (const x of stars.slice(0, 6).filter((y, i) => y.value >= 1.3 || i < 2)) {
+    const p = x.item, subject = normTag(tagOf(p) ?? ({} as PostTags)).subject, eg = proof(p);
+    make.push({ kind: "repetir", about: subject || eg.quote, id: `rep-${p.id}`, title: subject ? `Mais uma publicação sobre ${low(subject)}` : `Uma continuação de “${clip(eg.quote, 44)}”`, format: p.format, text: `${x.value >= 1.3 ? `${subject ? "Uma das anteriores" : "Essa publicação"} teve **${x1(x.value)}** o habitual` : `${subject ? "Uma das anteriores" : "Essa publicação"} somou **${many(interactionsOf(p), "interação", "interações")}**`} no ${p.platforms[0]}.`, basis: `Publicação de ${dm(p.date)} “${eg.quote}”`, post: eg, href: "/analitica", source: "Analítica", score: 0.25 + Math.min(0.2, (x.value - 1) / 20) });
+  }
 
   /* O que resulta nos concorrentes e a marca quase não faz */
   const rivalTags = data<TagsData>(db, `tags-rivals-${brand.id}`)?.tags ?? {}, since = new Date(Date.parse(`${today}T12:00:00Z`) - 90 * DAY).toISOString(), until = `${settled}T23:59:59Z`;
@@ -309,38 +327,91 @@ export function overviewReading(brand: Brand, db: PlanDb, today: string): Overvi
     make.push({ kind: "concorrentes", about: idea?.theme ?? f.key, id: `riv-${f.key}`, title: `Mais ${w.lead.replace(/^(As|Os) /, "")}`, format: fmt, text: `Nos concorrentes renderam **${gap(f.ratio)}**. ${mine.length ? `A marca só fez ${n0(mine.length)} em ${days} dias.` : `A marca não fez ${w.male ? "nenhum" : "nenhuma"} em ${days} dias.`}${idea ? ` Por exemplo: “${clip(idea.title, 70)}”` : ""}`, basis: `${n0(f.n)} publicações de ${names(who.map((id) => rivalName.get(id) ?? "um concorrente"))}, em 90 dias`, post: { id: best.id, quote: quoteOf(best.caption) || best.media_type, net: best.platform, url: best.url || "/concorrentes", cover: best.media_url || undefined }, href: "/concorrentes?separador=oportunidades", source: "Concorrentes", score: 0.5 + f.score });
   }
 
-  return { content: content.sort((a, b) => Number(!!a.down) - Number(!!b.down) || b.score - a.score).slice(0, PER_LIST).map(({ items: _, ...x }) => x), make: spread(make), move: movement(), read: { own: own.length, rivals: rivalSamples.length, days } };
+  return { facts: balance(facts()), content: mix(content).map(({ items: _, ...x }) => x), make: spread(make), read: { own: own.length, rivals: rivalSamples.length, days } };
 
-  /** 30 dias face aos 30 anteriores: fica só a rede em que a diferença pesa mais, com o que a explica. */
-  function movement(): OverviewInsight | undefined {
+  /** Os factos possíveis: 30 dias face aos 30 anteriores em cada rede, seguidores, concorrentes, avaliações e procura no Google. */
+  function facts(): Fact[] {
+    const out: Fact[] = [], add = (about: string, tone: Fact["tone"], score: number, title: string, why?: string, href = "/analitica") => out.push({ id: `${about}-${out.length}`, about, tone, score, title, why, href });
     const from = addDays(today, -29), pTo = addDays(from, -1), pFrom = addDays(from, -30), sum = (l: Post[]) => l.reduce((s, p) => s + interactionsOf(p), 0);
-    return nets.flatMap((net): OverviewInsight[] => {
-      const l = live.filter((p) => p.platforms[0] === net), cur = within(l, from, today), prev = within(l, pFrom, pTo);
-      // Sem publicações recolhidas desde o início do período anterior, a comparação seria falsa.
-      if (cur.length < 3 || prev.length < 3 || !l.some((p) => p.date <= pFrom)) return [];
-      // Se faltam os números de muitas publicações num dos períodos, a diferença pode ser só da recolha.
-      const gone = (a: string, b: string, has: number) => 1 - has / Math.max(1, within(published, a, b).filter((p) => p.platforms[0] === net).length);
-      if (gone(from, today, cur.length) > 0.2 || gone(pFrom, pTo, prev.length) > 0.2) return [];
-      const I = change(sum(cur), sum(prev));
-      if (Math.abs(I) < 20) return [];
-      const word = (x: number) => (x < 0 ? "desceram" : "subiram"), strip = (x: Post[]) => x.filter((p) => !isPrize(p));
-      const prizes = [...prev, ...cur].filter(isPrize), a = strip(cur), b = strip(prev), J = a.length >= 3 && b.length >= 3 ? change(sum(a), sum(b)) : null;
-      const P = change(cur.length, prev.length), each = change(median(cur.map(interactionsOf)), median(prev.map(interactionsOf)));
-      const top = [...(I < 0 ? prev : cur)].sort((x, y) => interactionsOf(y) - interactionsOf(x))[0], alone = interactionsOf(top) >= Math.abs(sum(cur) - sum(prev)) * 0.6;
-      const why = prizes.length && J !== null && (Math.sign(J) !== Math.sign(I) || Math.abs(J) <= Math.abs(I) * 0.75)
-        ? `Sem ${prizes.length === 1 ? `o passatempo de ${dm(prizes[0].date)}` : "os passatempos"}, teriam ${Math.abs(J) < 10 ? "ficado quase iguais" : `${J < 0 ? "descido" : "subido"} ${pc(Math.abs(J))}`}.`
-        : alone ? `Uma só publicação, de ${dm(top.date)}, somou ${n0(interactionsOf(top))}.`
-          : Math.sign(P) === Math.sign(I) && Math.abs(P) >= 20 && Math.abs(each) < 10 ? `Cada publicação rende o mesmo: publicou-se ${P < 0 ? "menos" : "mais"} (${n0(cur.length)} em vez de ${n0(prev.length)}).`
-            : Math.sign(each) === Math.sign(I) && Math.abs(each) >= 10 ? `Cada publicação rende ${each < 0 ? "menos" : "mais"} ${pc(Math.abs(each))}.` : "";
-      return [{ id: `evo-${net}`, title: `As interações no ${net} ${word(I)} ${pc(Math.abs(I))} em 30 dias`, text: `De ${n0(sum(prev))} para **${n0(sum(cur))}**. ${why}`.trim(), basis: `${n0(cur.length)} publicações ${span([from, today])} e ${n0(prev.length)} ${span([pFrom, pTo])}`, down: I < 0 || undefined, href: "/analitica", source: "Analítica", score: Math.abs(sum(cur) - sum(prev)) }];
-    }).sort((a, b) => b.score - a.score)[0];
+    const sign = (x: number) => (x < 0 ? -1 : 1), word = (x: number, m = false) => (x < 0 ? "desceram" : "subiram") + ` ${pc(Math.abs(x))}${m ? "" : " em 30 dias"}`;
+    const strip = (x: Post[]) => x.filter((p) => !isPrize(p));
+    for (const net of nets) {
+      const l = live.filter((p) => p.platforms[0] === net), cur = within(l, from, today), prev = within(l, pFrom, pTo), mid = median(within(strip(l), addDays(today, -89), today).map(interactionsOf));
+      const best = [...strip(cur)].sort((a, b) => interactionsOf(b) - interactionsOf(a))[0];
+      if (best && mid > 0 && interactionsOf(best) >= mid * 1.5) add(`melhor-${net}`, 1, 0.7, `Uma publicação no ${net} teve ${x1(interactionsOf(best) / mid)} as interações habituais`, `“${quoteOf(best.caption)}”, ${n0(interactionsOf(best))} interações`);
+      // Sem história completa dos dois períodos, ou com muitos números em falta, a comparação seria falsa.
+      const gone = (a: string, b: string, n: number) => 1 - n / Math.max(1, within(published, a, b).filter((p) => p.platforms[0] === net).length);
+      if (cur.length < 3 || prev.length < 3 || !l.some((p) => p.date <= pFrom) || gone(from, today, cur.length) > 0.2 || gone(pFrom, pTo, prev.length) > 0.2) continue;
+      const I = change(sum(cur), sum(prev)), a = strip(cur), b = strip(prev), J = a.length >= 3 && b.length >= 3 && a.length + b.length < cur.length + prev.length ? change(sum(a), sum(b)) : null;
+      const each = change(median(a.map(interactionsOf)), median(b.map(interactionsOf))), totals = `De ${n0(sum(prev))} para ${n0(sum(cur))}, com ${n0(prev.length)} e ${n0(cur.length)} publicações`;
+      if (Math.abs(I) >= 5) add(`inter-${net}`, sign(I), 1 + Math.min(1, Math.abs(I) / 100), `As interações no ${net} ${word(I)}`, totals);
+      // Quando um passatempo muda a leitura, diz-se o que aconteceu ao resto.
+      if (J !== null && Math.abs(J - I) >= 15 && Math.abs(J) >= 5) add(`cada-${net}`, sign(J), 1.2, `Sem os passatempos, as interações no ${net} ${word(J)}`, `De ${n0(sum(b))} para ${n0(sum(a))}`);
+      if (a.length >= 3 && b.length >= 3 && Math.abs(each) >= 8) add(`cada-${net}`, sign(each), 0.8 + Math.min(0.6, Math.abs(each) / 100), `Cada publicação no ${net} rende ${each < 0 ? "menos" : "mais"} ${pc(Math.abs(each))} do que no mês anterior`, `${n0(median(a.map(interactionsOf)))} interações, em vez de ${n0(median(b.map(interactionsOf)))}, sem passatempos`);
+      const talk = (x: Post[]) => x.reduce((s, p) => s + num(p.comments), 0), C = change(talk(a), talk(b));
+      if (talk(b) >= 10 && Math.abs(C) >= 10) add(`coment-${net}`, sign(C), 0.6 + Math.min(0.4, Math.abs(C) / 150), `Os comentários no ${net} ${word(C)}`, `De ${n0(talk(b))} para ${n0(talk(a))}, sem passatempos`);
+      const seenBy = (x: Post[]) => x.filter((p) => num(p.views) > 0).map((p) => num(p.views)), va = seenBy(cur), vb = seenBy(prev), V = change(median(va), median(vb));
+      if (va.length >= 3 && vb.length >= 3 && Math.abs(V) >= 10) add(`vis-${net}`, sign(V), 0.6 + Math.min(0.4, Math.abs(V) / 150), `As visualizações por vídeo no ${net} ${word(V)}`, `De ${n0(median(vb))} para ${n0(median(va))}`);
+      const moves = rivals.flatMap((c) => { const day = (x: string, y: string) => rivalAll.filter((p) => p.competitor_id === c.id && p.platform === net && p.posted_at.slice(0, 10) >= x && p.posted_at.slice(0, 10) <= y).map((p) => num(p.likes) + num(p.comments) + num(p.shares)), now = day(from, today), old = day(pFrom, pTo); return now.length >= 3 && old.length >= 3 && median(old) > 0 ? [change(median(now), median(old))] : []; });
+      if (moves.length >= 2 && Math.abs(median(moves)) >= 10) add(`setor-${net}`, 0, 0.4, `Nos concorrentes, cada publicação no ${net} rende ${median(moves) < 0 ? "menos" : "mais"} ${pc(Math.abs(median(moves)))} do que no mês anterior`, `Mediana de ${n0(moves.length)} contas`, "/concorrentes");
+    }
+    for (const net of has) {
+      const rows = db.stats.filter((s) => s.brand_id === brand.id && s.platform === net && s.followers > 0 && s.date <= today && s.date >= addDays(today, -36)).sort((a, b) => a.date.localeCompare(b.date)), last = rows.at(-1);
+      if (!last || last.date < addDays(today, -6)) continue;
+      const first = rows.filter((s) => s.date <= addDays(today, -30)).at(-1) ?? rows[0], g = last.followers - first.followers, span = Math.round((Date.parse(last.date) - Date.parse(first.date)) / DAY);
+      if (span >= 5 && g) add(`seg-${net}`, sign(g), 0.9, `O ${net} ${g > 0 ? "ganhou" : "perdeu"} ${many(Math.abs(g), "seguidor", "seguidores")} em ${span} dias`, `De ${n0(first.followers)} para ${n0(last.followers)}`);
+    }
+    const bench = has.includes("Instagram") ? benchmark(db.competitors, db.competitor_posts.filter(counted), brand.id, from, today, "Instagram") : [], me = bench.find((b) => b.self), rated = bench.filter((b) => !b.self && b.posts >= 3 && b.rate !== null);
+    if (me && me.posts >= 3 && me.rate !== null && rated.length >= 2) {
+      const r = median(rated.map((b) => b.rate!)), k = r > 0 ? me.rate / r : 1;
+      if (k >= 1.15 || k <= 0.85) add("taxa", k > 1 ? 1 : -1, 0.75, `No Instagram, a marca tem ${n1(me.rate)} interações por cada 100 seguidores, contra ${n1(r)} nos concorrentes`, `Média por publicação, em 30 dias, com ${names(rated.map((b) => b.name.normalize("NFKC")))}`, "/concorrentes");
+    }
+    const reviews = aboutBrand(db.insights, brand).filter((c) => c.platform === "Google" && typeof c.stars === "number").map((c) => c.stars!), avg = reviews.reduce((s, x) => s + x, 0) / Math.max(1, reviews.length);
+    if (reviews.length >= 5) add("google", avg >= 4.2 ? 1 : avg <= 3.7 ? -1 : 0, 0.6, `${n1(avg)} estrelas em média nas ${n0(reviews.length)} avaliações do Google recolhidas`, undefined, "/marca?tab=publico");
+    for (const t of trends) {
+      const d = demandChange(t.timeline ?? []), up = d ? change(d.now, d.before) : 0;
+      if (d && d.now >= 10 && Math.abs(up) >= 15 && !isSensitive(t.term)) add("procura", up > 0 ? 1 : 0, up > 0 ? 0.65 + Math.min(0.3, up / 200) : 0.2, `As pesquisas por “${t.term}” no Google ${up < 0 ? "desceram" : "subiram"} ${pc(Math.abs(up))} em 4 semanas`, undefined, "/tendencias");
+    }
+    // O retrato do período, para haver sempre factos mesmo sem história para comparar.
+    const l90 = within(live, addDays(today, -89), today), bestNet = nets.map((net) => ({ net, l: l90.filter((p) => p.platforms[0] === net) })).filter((x) => x.l.length >= 3).map((x) => ({ net: x.net, n: x.l.length, mid: median(strip(x.l).map(interactionsOf)) })).sort((a, b) => b.mid - a.mid);
+    if (bestNet.length > 1 && bestNet[1].mid > 0 && bestNet[0].mid >= bestNet[1].mid * 1.2) add("redes", 1, 0.5, `O ${bestNet[0].net} é a rede com mais interações por publicação: ${n0(bestNet[0].mid)}, contra ${n0(bestNet[1].mid)} no ${bestNet[1].net}`);
+    for (const x of bestNet) {
+      if (x.mid > 0) add(`normal-${x.net}`, 0, 0.15, `Cada publicação no ${x.net} soma, em regra, ${many(x.mid, "interação", "interações")}`);
+      add(`total-${x.net}`, 0, 0.1, `A marca publicou ${n0(x.n)} vezes no ${x.net} em 90 dias`);
+    }
+    const all90 = strip(l90), peak = [...all90].sort((a, b) => interactionsOf(b) - interactionsOf(a))[0], forms = [...new Set(all90.map((p) => p.format))].map((f) => ({ f, n: all90.filter((p) => p.format === f).length })).sort((a, b) => b.n - a.n)[0];
+    if (peak && all90.length >= 3) add(within(strip(live), from, today).includes(peak) && interactionsOf(peak) >= median(all90.filter((p) => p.platforms[0] === peak.platforms[0]).map(interactionsOf)) * 1.5 ? `melhor-${peak.platforms[0]}` : "topo", 1, 0.3, `A publicação com mais interações em 90 dias somou ${n0(interactionsOf(peak))}`, `“${quoteOf(peak.caption)}”, no ${peak.platforms[0]}`);
+    if (forms && all90.length >= 3) add("formato", 0, forms.n < all90.length ? 0.12 : 0.05, `${forms.n === all90.length ? "Todas as" : `${pc((forms.n / all90.length) * 100)} das`} publicações dos últimos 90 dias são ${(FORMAT[forms.f]?.[1] ?? forms.f).toLowerCase()}`);
+    const s90 = all90.reduce((s, p) => s + interactionsOf(p), 0);
+    if (all90.length >= 2 && s90 > 0) add("soma", 0, 0.04, `As publicações dos últimos 90 dias somaram ${many(s90, "interação", "interações")}`);
+    const c90 = all90.reduce((s, p) => s + num(p.comments), 0);
+    if (c90 >= 5) add("conversa", 0, 0.11, `A marca recebeu ${n0(c90)} comentários em 90 dias`);
+    return out;
   }
 }
 
-/** As propostas mais fortes, uma por tipo de dado enquanto houver outros, e nunca duas sobre o mesmo produto. */
+/** Entre 5 e 6 factos, um por assunto, a alternar bons e a precisar de atenção; nunca mais negativos do que positivos enquanto houver positivos. */
+function balance(all: Fact[]): Fact[] {
+  const once = [...all].sort((a, b) => b.score - a.score).filter((x, i, l) => l.findIndex((y) => y.about === x.about) === i), of = (t: number) => once.filter((x) => x.tone === t);
+  const good = of(1).slice(0, 4), bad = of(-1).slice(0, Math.max(1, Math.min(3, good.length))), out: Fact[] = [];
+  for (let i = 0; i < 4; i++) for (const x of [good[i], bad[i]]) if (x && out.length < MAX_FACTS) out.push(x);
+  for (const x of [...of(0), ...of(1), ...of(-1)]) if (out.length < MIN_FACTS && !out.includes(x)) out.push(x);
+  return out;
+}
+
+/** Em cada 3, no máximo um que rende menos, e sempre depois dos que rendem mais. */
+function mix<T extends OverviewInsight>(all: T[]): T[] {
+  const up = all.filter((x) => !x.down).sort((a, b) => b.score - a.score), down = all.filter((x) => x.down).sort((a, b) => b.score - a.score), out: T[] = [];
+  while (out.length < POOL && (up.length || down.length)) out.push(...up.splice(0, down.length ? 2 : 3), ...down.splice(0, 1));
+  return out.slice(0, POOL);
+}
+
+/** As propostas mais fortes, a alternar os dados que as motivam, e nunca duas sobre o mesmo produto. */
 function spread(all: Candidate[]): OverviewInsight[] {
   const sorted = [...all].sort((a, b) => b.score - a.score), out: Candidate[] = [];
   const same = (a: string, b: string) => norm(a) === norm(b) || kwFamilies([a, b]).length === 1;
-  for (const max of [1, 2]) for (const x of sorted) if (out.length < PER_LIST && !out.includes(x) && out.filter((y) => y.kind === x.kind).length < max && !out.some((y) => same(x.about, y.about))) out.push(x);
+  for (const max of [1, 2, 3, 4]) for (const x of sorted) if (out.length < POOL && !out.includes(x) && out.filter((y) => y.kind === x.kind).length < max && !out.some((y) => same(x.about, y.about))) out.push(x);
+  // Uma marca de um só produto: antes duas propostas sobre ele do que menos de 3.
+  for (const x of sorted) if (out.length < PER_PAGE && !out.includes(x) && !out.some((y) => y.title === x.title)) out.push(x);
   return out.map(({ kind: _k, about: _a, ...x }) => x);
 }
