@@ -365,7 +365,7 @@ export const TOOLS: Record<string, Tool> = {
       (b.site ? `O que foi lido no site e nos links:\n${str(b.site, 12000)}\n\n` : `Links da marca (abre-os para ler o site e a bio):\n${str(b.links, 2000)}\n\n`) +
       `Contas públicas (marca e concorrentes, com números):\n${str(b.accounts, 4000) || "(nenhuma recolhida)"}\n\n` +
       `Publicações da marca (id · data · rede e tipo · interações · vezes a mediana da conta · legenda):\n${str(b.posts, 24000) || "(nenhuma recolhida)"}\n\n` +
-      `Sinais do público (comentários guardados):\n${str(b.signals, 4000) || "(nenhum)"}\n\nFicha da marca:\n${brandContext(b.brand ?? {})}`,
+      `Sinais do público (comentários e avaliações reais):\n${str(b.signals, 14000) || "(nenhum)"}\n\nFicha da marca:\n${brandContext(b.brand ?? {})}`,
     needs: (b) => (str(b.links).trim().length > 8 ? null : "Indica pelo menos o link do site ou de uma rede."),
   },
 };

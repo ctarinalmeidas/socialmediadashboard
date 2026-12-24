@@ -35,7 +35,7 @@ function Quote({ c, many }: { c: PublicComment; /** Várias fichas: diz de qual 
   );
 }
 
-export function BrandComments({ brand }: { brand: Brand }) {
+export function BrandComments({ brand, onReading }: { brand: Brand; /** Diz se a primeira recolha ainda está a decorrer. */ onReading?: (on: boolean) => void }) {
   const { db, ready, upsert } = useStore();
   const data = useComments(brand.id);
   const [src, setSrc] = useState<FeedbackSource | "">("");
@@ -45,14 +45,15 @@ export function BrandComments({ brand }: { brand: Brand }) {
   const due = isLive && ready && hasPosts && !data?.fullAt;
   useEffect(() => {
     const k = `smd-comentarios-${brand.id}`;
-    if (!due || sessionStorage.getItem(k)) return;
+    if (!ready) return;
+    if (!due || sessionStorage.getItem(k)) { if (!busy) onReading?.(false); return; }
     sessionStorage.setItem(k, "1");
     setBusy(true);
     postApi<CommentsData>("/api/comments", { brand_id: brand.id })
       .then((r) => upsert("insights", { id: COMMENTS_ID(brand.id), brand_id: brand.id, kind: "comments", data: r as unknown as never, sources: [], created_at: r.fetched_at }))
-      .catch(() => undefined).finally(() => setBusy(false));
+      .catch(() => undefined).finally(() => { setBusy(false); onReading?.(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [due, brand.id]);
+  }, [ready, due, brand.id]);
 
   const all = data?.comments ?? [], places = data?.places ?? [];
   const counts = FEEDBACK_SOURCES.map((s) => [s, all.filter((c) => c.platform === s).length] as const).filter(([, n]) => n);

@@ -3628,6 +3628,15 @@ body.dragging * { cursor: grabbing !important; }
 .mk-stars svg { width: 12px; height: 12px; color: #c7c7cc; }
 .mk-stars .on { color: var(--ink); fill: currentColor; }
 .mk-quiet { color: var(--muted); }
+.mk-small { font-size: 12.5px; }
+.mk-alt { display: grid; gap: 8px; justify-items: start; padding: 16px 18px; border-radius: 14px; background: #f5f5f7; }
+.mk-alt h3 { font-size: 14px; }
+.mk-alt p { line-height: 1.5; }
+.mk-proofs { border-top: 1px solid var(--line); padding-top: 18px; }
+.mk-proofs li { display: grid; gap: 2px; justify-items: start; margin-bottom: 5px; }
+.mk-proof { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.mk-proofs small, .mk-proofs a { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; color: var(--muted); }
+.mk-proofs a svg { width: 13px; height: 13px; }
 .modal:has(.mk-det) { width: min(940px, calc(100vw - 28px)); overflow: hidden; background: #fff; }
 .mk-det { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: min(620px, calc(100vh - 40px)); }
 .mk-det-im { height: 100%; min-height: 0; background: #f5f5f7 !important; }

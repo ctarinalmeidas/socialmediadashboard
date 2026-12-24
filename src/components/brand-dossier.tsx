@@ -16,6 +16,7 @@ import { stratOf } from "@/lib/strategy";
 import { today } from "@/lib/format";
 import type { Brand } from "@/lib/types";
 import { AutoText } from "./brief";
+import { AudienceProfile } from "./audience-profile";
 import { BrandComments } from "./brand-comments";
 import { BrandAssets } from "./brand-assets";
 import { ReadLogList } from "./brand-audit";
@@ -72,7 +73,7 @@ export function BrandSummary({ brand, save }: { brand: Brand; save: Save }) {
   const fields = BRAND_FIELDS.filter((f) => !ELSEWHERE.has(f.key));
   const filled = fields.filter((f) => fieldValue(brand, f.key).trim()), blank = fields.filter((f) => !fieldValue(brand, f.key).trim());
   const intel = db.brand_intel.filter((i) => i.brand_id === brand.id).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-  const proposed = intel ? BRAND_FIELDS.filter((f) => { const v = intel.proposal[f.key]?.trim(); return v && v !== fieldValue(brand, f.key).trim(); }).length : 0;
+  const proposed = intel ? BRAND_FIELDS.filter((f) => f.key !== "audience").filter((f) => { const v = intel.proposal[f.key]?.trim(); return v && v !== fieldValue(brand, f.key).trim(); }).length : 0;
   const one = brand.profile?.oneLiner || st.audit?.oneLiner || "";
   const areas = [...new Set((know?.facts ?? []).map((f) => f.area))].map((a) => ({ area: a, facts: know!.facts.filter((f) => f.area === a) }));
   return (
@@ -163,12 +164,10 @@ export function BrandAudience({ brand, save }: { brand: Brand; save: Save }) {
   const seen = st.audit?.audience ?? [];
   const signals = [...(brand.signals ?? [])].sort((a, b) => b.count - a.count);
   const kinds = [...new Set(signals.map((s) => s.kind))];
+  const [reading, setReading] = useState(true);
   return (
     <div className="mk-stack">
-      <section className="mk-card">
-        <header><h2>Público</h2><Link href="/estrategia?passo=publico">Editar segmentos na Estratégia</Link></header>
-        <AutoText value={fieldValue(brand, "audience")} editable placeholder="Descrição do público" label="Público" onCommit={(v) => save(setField(brand, "audience", v))} />
-      </section>
+      <AudienceProfile brand={brand} save={save} waiting={reading} />
       {personas.length > 0 && (
         <div className="mk-grid">
           {personas.map((p) => (
@@ -189,7 +188,7 @@ export function BrandAudience({ brand, save }: { brand: Brand; save: Save }) {
           <div className="mk-facts">{kinds.map((k) => <div key={k}><h3>{SIGNAL[k] ?? "Comentários"}</h3><ul>{signals.filter((s) => s.kind === k).slice(0, 5).map((s) => <li key={s.text}>“{s.text}”</li>)}</ul></div>)}</div>
         </section>
       )}
-      <BrandComments brand={brand} />
+      <BrandComments brand={brand} onReading={setReading} />
     </div>
   );
 }

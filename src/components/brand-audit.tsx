@@ -14,7 +14,8 @@ import { Publico } from "./estrategia/publico";
 import { Voz } from "./estrategia/voz";
 import { Pilares } from "./estrategia/pilares";
 import { LINKS } from "./brand-links";
-import { COMMENTS_ID, type CommentsData } from "@/lib/feedback-shared";
+import { COMMENTS_ID, commentsOf, type CommentsData } from "@/lib/feedback-shared";
+import { readAudience } from "./audience-profile";
 import { isRival } from "@/lib/handles";
 import { fetchBrandAssets } from "./brand-assets";
 import { refreshKeywords } from "@/lib/use-keywords";
@@ -71,7 +72,10 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
       accounts: stats.map((s) => `${s.kind === "marca" ? "MARCA" : "concorrente"} ${s.name}: ${s.followers ?? "?"} seguidores · ${n1(s.perWeek)} por semana · ${Math.round((s.video ?? 0) * 100)}% vídeo · mediana ${n1(s.medianInter)} interações · ${n1(s.perThousand)} por mil seguidores`).join("\n"),
       posts: mine.slice().sort((a, b) => b.post.posted_at.localeCompare(a.post.posted_at)).slice(0, 60)
         .map((s) => `${s.post.id} · ${s.post.posted_at.slice(0, 10)} · ${s.post.platform} ${s.post.media_type} · ${s.total} · ${s.ratio ? s.ratio.toFixed(1) + "×" : "?"} · ${clip(s.post.caption, 260)}`).join("\n"),
-      signals: (brand.signals ?? []).slice(0, 40).map((s) => `- ${s.kind}: "${clip(s.text, 160)}" (${s.source})`).join("\n"),
+      signals: [
+        ...(brand.signals ?? []).slice(0, 40).map((s) => `- ${s.kind}: "${clip(s.text, 160)}" (${s.source})`),
+        ...(["Google", "Instagram", "Facebook"] as const).flatMap((n) => (commentsOf(db.insights, brand.id)?.comments ?? []).filter((c) => c.platform === n).slice(0, 20)).map((c) => `- ${c.platform === "Google" ? `avaliação do Google${c.stars ? `, ${c.stars} de 5` : ""}` : `comentário no ${c.platform}`}: "${clip(c.text, 160)}"`),
+      ].join("\n"),
     });
   };
 
@@ -100,7 +104,7 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
   // Auditoria completa: corre sozinha quando a marca é criada (?auto=1) e reúne tudo de uma vez:
   // concorrentes, publicações (marca e concorrentes), imagens, comentários, diagnóstico, temas,
   // público, tom de voz, pilares, tendências e a ficha proposta. Cada etapa da Estratégia abre já com o resultado.
-  type AutoStep = "produtos" | "palavras" | "concorrentes" | "posts" | "tom" | "imagens" | "comentarios" | "auditoria" | "ficha" | "temas" | "publico" | "voz" | "pilares" | "tendencias";
+  type AutoStep = "produtos" | "palavras" | "concorrentes" | "posts" | "tom" | "imagens" | "comentarios" | "auditoria" | "ficha" | "temas" | "publico" | "voz" | "pilares" | "tendencias" | "descricao";
   const AUTO_STEPS: [AutoStep, string][] = [
     ["produtos", "Produtos e serviços, com a página de cada um"],
     ["palavras", "Site completo (sobre, história, produtos) e palavras-chave do nicho"],
@@ -116,6 +120,7 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
     ["voz", "Tom de voz"],
     ["pilares", "Pilares de conteúdo"],
     ["tendencias", "Tendências e perguntas do público"],
+    ["descricao", "Descrição do público, com todas as fontes"],
   ];
   const TOOL_PHASES: AutoStep[] = ["temas", "publico", "voz", "pilares"];
   const [deep, setDeep] = useState<{ start: string; phase: AutoStep | "" } | null>(null);
@@ -215,7 +220,14 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
     mark("tendencias", "on");
     postApi("/api/trends", { brand })
       .then((r) => { upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "trends", data: r as never, sources: [], created_at: new Date().toISOString() }); mark("tendencias", "ok"); }, () => mark("tendencias", "erro"))
-      .finally(() => setDeep((x) => (x ? { ...x, phase: "" } : x)));
+      .finally(() => setDeep((x) => (x ? { ...x, phase: "descricao" } : x)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deep?.phase]);
+  // 8. Descrição do público, no fim, para usar tudo o que as etapas anteriores recolheram.
+  useEffect(() => {
+    if (deep?.phase !== "descricao") return;
+    mark("descricao", "on");
+    readAudience(() => latest.current, save, upsert).then(() => mark("descricao", "ok"), () => mark("descricao", "erro")).finally(() => setDeep((x) => (x ? { ...x, phase: "" } : x)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deep?.phase]);
   const autoOn = Object.keys(prog).length > 0 && AUTO_STEPS.some(([k]) => prog[k] !== "ok" && prog[k] !== "erro");
