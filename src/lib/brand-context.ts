@@ -15,7 +15,7 @@ export function brandContext(b: Partial<Brand>): string {
   const personas = (b.personas ?? []).filter((x) => x.name).map((x) =>
     `- ${x.name}${x.age ? ` (${x.age})` : ""}${x.evidence === "confirmado" ? "" : " [hipótese]"}: ${x.description} Quer conseguir: ${x.job ?? ""} Deseja: ${x.needs} Impede: ${x.pains} Hesita: ${x.objections ?? ""} Acredita: ${x.beliefs ?? ""} Onde está: ${x.channels}` +
     (x.language ? `\n  Nas palavras deles: ${x.language.replace(/\n/g, " | ")}` : ""));
-  const channels = (b.channels ?? []).filter((c) => c.role !== "fora").map((c) => `${c.platform} (${c.role}${c.perWeek ? `, ${c.perWeek}/semana` : ""})`);
+  const channels = (b.channels ?? []).filter((c) => c.role !== "fora").map((c) => `${c.platform} (${c.role === "foco" ? "principal" : "secundário"}${c.perWeek ? `, ${c.perWeek}/semana` : ""})`);
   const journey = (b.journey ?? []).filter((j) => j.goal || j.content).map((j) => `- ${j.stage}: objetivo ${j.goal}; conteúdo ${j.content}; canais ${j.channels}; medir ${j.kpi}`);
   return [
     `Marca: ${b.name}`, b.handle ? `Handle: @${b.handle}` : "", ...links, ...rows,
