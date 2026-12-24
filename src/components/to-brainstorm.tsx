@@ -16,7 +16,7 @@ export function ToBrainstorm({ brand, draft, img }: { brand: Brand; draft: IdeaD
     <button type="button" className={`idea-save${on ? " on" : ""}`} aria-pressed={on} aria-label={`Levar para o Brainstorm de Ideias: ${draft.title}`} title={on ? "No Brainstorm de Ideias. Retirar" : "Levar para o Brainstorm de Ideias"}
       onClick={(e) => {
         e.preventDefault(); e.stopPropagation();
-        const r = toggle(p), go = { label: "Abrir o Brainstorm de Ideias", href: "/brainstorm" };
+        const r = toggle(p), go = { label: "Abrir o Brainstorm de Ideias", href: "/brainstorm?vista=cruzar" };
         if (r === "junto") toast("Na mesa do Brainstorm de Ideias.", go);
         else if (r === "cheio") toast("A mesa já tem 4 dados. Este ficou na lista.", go);
         else toast("Retirado do Brainstorm de Ideias.");

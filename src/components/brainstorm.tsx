@@ -1,78 +1,73 @@
 "use client";
 /**
- * Página Brainstorm de Ideias (plano aprovado pela Cat a 23/12). À esquerda as conclusões de cada página do painel, com o número que as
- * sustenta; ao centro a mesa onde se cruzam até quatro; por baixo as publicações que saem delas, só com a copy, e a semana do calendário
- * para onde se arrastam. Tudo o que se arrasta tem também um botão. Sem imagens nos cartões e só em tons neutros, a pedido dela.
+ * Página Brainstorm de Ideias (plano aprovado pela Cat a 23/12; navegação simplificada a 24/12, "muito difícil de navegar e bastante confusa").
+ * Uma tarefa de cada vez, em três separadores: Ideias (escolher), Cruzar dados (as conclusões e a mesa) e Em preparação (as que já se começou a refinar).
+ * Uma ideia escolhida passa sempre pelo momento de estratégia (`refine.tsx`) e só daí vai para o calendário.
  */
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowDown, ArrowUp, ArrowUpRight, Bookmark, CalendarPlus, Check, ChevronLeft, ChevronRight, Copy, GripVertical, ImagePlus, Plus, RefreshCw, Search, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUpRight, Bookmark, Check, ImagePlus, Plus, RefreshCw, Search, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { isLive, postApi } from "@/lib/api-client";
-import { addDays, dayMonth, today, uid } from "@/lib/format";
+import { dayMonth, today, uid } from "@/lib/format";
 import { resizeImage } from "@/lib/backend";
 import { findIdea, usedBy } from "@/lib/idea-bank";
 import {
-  addBatch, buildAsk, DAILY_NEED, dailyPoints, finish, fitSections, ideasFor, MAX_POINTS, missing, noteOfIdea, openIdeas, pointId, pointsFor, postOfIdea, relatedIdeas, sizeOf, TAG_LABEL, tidy,
-  type BrainstormAsk, type BrainstormData, type BsIdea, type BsSlide, type Point, type PointSource, type RawIdea, type TagOrigin,
+  addBatch, buildAsk, DAILY_NEED, dailyPoints, finish, fitSections, ideasFor, MAX_POINTS, missing, noteOfIdea, openIdeas, pointId, pointsFor, relatedIdeas, tidy,
+  type BrainstormAsk, type BrainstormData, type BsIdea, type Point, type PointSource, type RawIdea,
 } from "@/lib/brainstorm-shared";
+import { fitNetwork, ownNetworks } from "@/lib/networks";
+import { isRunning, setRunning, useRunning } from "@/lib/running";
 import { LEAN_LABEL, MIN_PER_SOURCE, POINT_SOURCES, shortReason, SOURCE_LABEL, type Lean } from "@/lib/conclusions";
 import { useOpportunities } from "@/lib/use-opportunities";
 import { useBrainstorm } from "@/lib/use-brainstorm";
 import { useVoice } from "@/lib/use-voice";
 import { useDrag } from "@/lib/use-drag";
 import { norm } from "@/lib/keywords-shared";
-import { creativeKind, frameName } from "@/lib/posts";
 import type { Brand, Post } from "@/lib/types";
 import { ToolStatus } from "./tool-ui";
 import { usePiece } from "./piece-copy";
 import { useIdeaBank } from "./save-idea";
+import { RefinePage } from "./refine";
 
 const GROUP = ["", "A partir de um dado", "Cruzam dois dados", "Cruzam três dados", "Cruzam quatro dados"];
 const LIST = 15;
 const GRID = 12;
 type Read = { title: string; note: string; detail: string; img: string; ok: boolean };
-type Dragged = { t: "ponto"; p: Point } | { t: "ideia"; i: BsIdea };
-/** Pedidos em curso, por marca: continuam quando se sai da página, e ao voltar o estado é o verdadeiro. */
-const running = new Set<string>(), watchers = new Set<() => void>();
-const setRunning = (id: string, on: boolean) => { if (on) running.add(id); else running.delete(id); watchers.forEach((f) => f()); };
-const watch = (f: () => void) => { watchers.add(f); return () => { watchers.delete(f); }; };
+type View = "ideias" | "cruzar" | "preparar";
 /** Pedidos seguidos, no máximo, para cada secção chegar às quatro ideias. */
 const ROUNDS = 3;
 /** Só para testes visuais locais: respostas injetadas no navegador, com a mesma validação das reais. */
 type Mock = (ask: BrainstormAsk) => { ideas: RawIdea[] };
 const mockOf = () => (isLive || typeof window === "undefined" ? undefined : (window as unknown as { __smdTool?: Record<string, Mock> }).__smdTool?.brainstorm);
-const DOW = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const dow = (d: string) => DOW[new Date(`${d}T12:00:00`).getDay()];
 const draftOf = (i: BsIdea) => ({ title: i.title, page: "Brainstorm" as const, section: "Ideias", href: `/brainstorm?ideia=${i.id}`, why: noteOfIdea(i), pillar: i.pillar, format: i.format });
 
 /** O que se faz com uma ideia, igual no cartão, ao arrastar e na ficha: guardar no banco ou criar a publicação. */
-function useIdeaActions(brand: Brand, save: ReturnType<typeof useBrainstorm>["save"]) {
-  const { db, upsert, toast } = useStore();
+export function useIdeaActions(brand: Brand, save: ReturnType<typeof useBrainstorm>["save"]) {
+  const { db, upsert } = useStore();
   const bank = useIdeaBank(brand);
   const patch = (id: string, p: Partial<BsIdea>) => save((d) => ({ ...d, ideas: d.ideas.map((x) => (x.id === id ? { ...x, ...p } : x)) }));
   const saved = (i: BsIdea) => !!bank.savedAs(draftOf(i));
-  const keep = (i: BsIdea, only = false) => {
-    if (saved(i)) { if (only) return toast("Esta ideia já está no banco de ideias."); bank.undo(draftOf(i)); if (i.state === "guardada") patch(i.id, { state: undefined }); return; }
+  const keep = (i: BsIdea) => {
+    if (saved(i)) { bank.undo(draftOf(i)); if (i.state === "guardada") patch(i.id, { state: undefined }); return; }
     bank.save(draftOf(i));
     if (i.state !== "usada") patch(i.id, { state: "guardada" });
   };
-  const create = async (i: BsIdea, date = ""): Promise<Post> => {
+  /** A publicação sai sempre do momento de estratégia (`refine.tsx`), já com as escolhas feitas. */
+  const create = async (i: BsIdea, p: Post) => {
     const old = findIdea(db.ideas, brand.id, i.title), at = new Date().toISOString(), d = draftOf(i);
-    const p = postOfIdea(i, brand.id, uid("p_"), uid, date);
     await upsert("posts", p);
     // Fica no banco como usada, ligada à publicação: apagar a publicação volta a deixá-la por usar.
     await upsert("ideas", usedBy(old ?? { id: uid("i_"), brand_id: brand.id, title: i.title, source: "Brainstorm", pillar: i.pillar, format: i.format, link: "", notes: d.why, used: false, created_at: at, stage: "ideia", signal: "", score: { from: [{ page: "Brainstorm", section: d.section, href: d.href, why: d.why, url: "", at }] } }, p.id));
     patch(i.id, { state: "usada", post: p.id });
-    return p;
   };
   const postOf = (i: BsIdea) => (i.post ? db.posts.find((p) => p.id === i.post) : undefined);
   return { patch, saved, keep, create, postOf };
 }
 
 export function BrainstormPage({ brand }: { brand: Brand }) {
-  const { db, toast, upload, upsert } = useStore();
+  const { db, toast, upload } = useStore();
   const { data, save } = useBrainstorm(brand);
   const voice = useVoice(brand);
   const router = useRouter();
@@ -87,13 +82,20 @@ export function BrainstormPage({ brand }: { brand: Brand }) {
   const [focus, setFocus] = useState<string>("");
   const [from, setFrom] = useState<PointSource | "">("");
   const [more, setMore] = useState(GRID);
-  const busy = useSyncExternalStore(watch, () => running.has(brand.id), () => false);
+  const busy = useRunning(brand.id);
   const touched = useRef(false);
   const file = useRef<HTMLInputElement>(null);
-  const ideas = useMemo(() => openIdeas(data), [data]);
-  const shown = ideasFor(data, selected);
+  // As ideias antigas para uma rede que a marca não tem passam para a rede principal.
+  const nets = useMemo(() => ownNetworks(brand, db.competitor_posts, db.competitors), [brand, db.competitor_posts, db.competitors]);
+  const ideas = useMemo(() => openIdeas(data).map((i) => fitNetwork(i, nets)), [data, nets]);
+  const shown = ideasFor(data, selected).map((i) => fitNetwork(i, nets));
   const full = !missing(shown, selected.length).some(Boolean);
-  const open = data.ideas.find((i) => i.id === params.get("ideia"));
+  const found = data.ideas.find((i) => i.id === params.get("ideia"));
+  const open = found && fitNetwork(found, nets);
+  const doing = ideas.filter((i) => i.refine && !act.postOf(i));
+  const asked = params.get("vista") as View | null;
+  const view: View = asked === "cruzar" || (asked === "preparar" && doing.length) ? asked : "ideias";
+  const go = (v: View) => { setMore(GRID); router.replace(v === "ideias" ? "/brainstorm" : `/brainstorm?vista=${v}`, { scroll: false }); };
 
   /** Conclusões por origem, com as da equipa à frente. As da mesa continuam na lista, assinaladas. */
   const library = useMemo(() => {
@@ -116,23 +118,12 @@ export function BrainstormPage({ brand }: { brand: Brand }) {
     if (isFull) toast(`A mesa já tem ${MAX_POINTS} dados. Este ficou na lista.`);
   };
 
-  const schedule = async (i: BsIdea, date: string) => {
-    const old = act.postOf(i);
-    const label = `${dow(date)}, ${dayMonth(date)}`;
-    if (old) await upsert("posts", { ...old, date, updated_at: new Date().toISOString() });
-    const p = old ?? await act.create(i, date);
-    toast(`No calendário: ${label}.`, { label: "Abrir publicação", href: `/publicacao/${p.id}?editar=1` });
-  };
-  const drag = useDrag<Dragged>((x, to) => {
-    if (x.t === "ponto") { if (to === "mesa" && !isOn(x.p)) toggle(x.p); return; }
-    if (to === "banco") act.keep(x.i, true);
-    else if (to.startsWith("dia:")) void schedule(x.i, to.slice(4));
-  });
+  const drag = useDrag<Point>((p, to) => { if (to === "mesa" && !isOn(p)) toggle(p); });
 
   /** `daily`: as ideias do dia, a partir das conclusões mais recentes de cada origem. Senão, as da combinação que está na mesa. */
   const generate = async (daily = false) => {
     const points = daily ? dailyPoints(auto, data) : selected, mock = mockOf();
-    if (running.has(brand.id) || !points.length) return;
+    if (isRunning(brand.id) || !points.length) return;
     if (!isLive && !mock) return setEnd({ error: "", setup: true });
     setRunning(brand.id, true);
     setEnd({ error: "", setup: false });
@@ -163,7 +154,7 @@ export function BrainstormPage({ brand }: { brand: Brand }) {
   const due = !open && !voice.waiting && data.daily !== now && auto.length >= 3 && (new Date().getHours() >= 9 || !data.ideas.length) && (isLive || !!mockOf());
   useEffect(() => {
     const flag = `smd-brainstorm-dia-${brand.id}-${now}${voice.ready ? "-voz" : ""}`;
-    if (!due || running.has(brand.id) || sessionStorage.getItem(flag)) return;
+    if (!due || isRunning(brand.id) || sessionStorage.getItem(flag)) return;
     sessionStorage.setItem(flag, "1");
     void generate(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -176,7 +167,7 @@ export function BrainstormPage({ brand }: { brand: Brand }) {
   const situation = `smd-brainstorm-${brand.id}-${selected.map((p) => p.id).join("|")}-${away}`;
   useEffect(() => { if (open) touched.current = false; }, [open]);
   useEffect(() => {
-    if (!refill || touched.current || running.has(brand.id) || sessionStorage.getItem(situation)) return;
+    if (!refill || touched.current || isRunning(brand.id) || sessionStorage.getItem(situation)) return;
     sessionStorage.setItem(situation, "1");
     void generate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -221,16 +212,15 @@ export function BrainstormPage({ brand }: { brand: Brand }) {
     } catch { /* a loja já avisou */ } finally { setReading(false); if (file.current) file.current.value = ""; }
   };
 
-  if (open) return <Detail key={open.id} brand={brand} i={open} save={save} />;
+  if (open) return <RefinePage key={open.id} brand={brand} i={open} data={data} save={save} auto={auto} nets={nets} />;
 
-  const card = (i: BsIdea) => (
-    <IdeaCard key={i.id} brand={brand} i={i} on={!!focus && i.points.some((p) => p.id === focus)} dim={!!focus && !i.points.some((p) => p.id === focus)} saved={act.saved(i)} post={act.postOf(i)} drag={drag.bind({ t: "ideia", i }, i.title)}
-      onKeep={() => act.keep(i)} onCreate={async () => { const p = await act.create(i); toast("A ideia passou a publicação. Falta escolher a data."); router.push(`/publicacao/${p.id}?editar=1`); }} />
-  );
+  const card = (i: BsIdea) => <IdeaCard key={i.id} brand={brand} i={i} saved={act.saved(i)} post={act.postOf(i)} onKeep={() => act.keep(i)} />;
   const focused = library.find((p) => p.id === focus) ?? ideas.flatMap((i) => i.points).find((p) => p.id === focus);
   const pool = focus ? ideas.filter((i) => i.points.some((p) => p.id === focus)) : from ? ideas.filter((i) => i.points.some((p) => p.source === from)) : ideas;
-  const near = selected.length ? relatedIdeas(data, selected) : [];
+  const near = selected.length ? relatedIdeas(data, selected).map((i) => fitNetwork(i, nets)) : [];
   const groups = [4, 3, 2, 1].map((n) => ({ n, list: shown.filter((i) => i.points.length === n) })).filter((g) => g.list.length);
+  const origins = POINT_SOURCES.filter((s) => ideas.some((i) => i.points.some((p) => p.source === s)));
+  const wait = <ToolStatus t={{ busy, ...end }} busyText="A cruzar os dados da marca. Demora alguns minutos; pode continuar noutra página do painel." />;
 
   return (
     <div className="bi">
@@ -239,63 +229,68 @@ export function BrainstormPage({ brand }: { brand: Brand }) {
         <span className="spacer" />
         <Freshness brand={brand} data={data} />
       </div>
+      <nav className="bi-views" aria-label="Brainstorm de Ideias">
+        {([["ideias", "Ideias", ideas.length], ["cruzar", "Cruzar dados", 0], ["preparar", "Em preparação", doing.length]] as [View, string, number][]).filter(([v, , n]) => v !== "preparar" || n > 0).map(([v, label, n]) => (
+          <button key={v} type="button" aria-current={view === v ? "page" : undefined} onClick={() => go(v)}>{label}{n > 0 && <span>{n}</span>}</button>
+        ))}
+      </nav>
 
-      <div className="bi-cols">
-        <Library brand={brand} list={library} uses={uses} isOn={isOn} onToggle={toggle} onIdeas={(p) => { if (selected.length) choose([]); setFrom(""); setFocus(p.id); document.getElementById("bi-ideias")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); }} drag={(p) => drag.bind({ t: "ponto", p }, p.title)} now={now}
-          onDrop={(p) => save((d) => ({ ...d, inputs: d.inputs.filter((x) => x.id !== p.id), selected: d.selected?.filter((x) => x.id !== p.id) ?? null }))} />
-
-        <div className="bi-main">
-          <section className={`bi-table${drag.active?.t === "ponto" ? " ready" : ""}${drag.over === "mesa" ? " over" : ""}`} data-drop="mesa" aria-label="Mesa: dados a cruzar">
-            <div className="bi-slots">
-              {Array.from({ length: MAX_POINTS }, (_, k) => {
-                const p = selected[k];
-                return p ? (
-                  <article key={p.id} className="bi-slot on">
-                    <span>{SOURCE_LABEL[p.source]}</span><b>{p.title}</b><small>{p.note}</small>
-                    <button type="button" onClick={() => toggle(p)} aria-label={`Retirar da mesa: ${p.title}`}><X /></button>
-                  </article>
-                ) : <div key={k} className="bi-slot" aria-hidden>{k === selected.length ? <><Plus /><span>{k ? "Cruzar com outro dado" : "Arraste um dado para aqui"}</span></> : null}</div>;
-              })}
+      {view === "ideias" && (
+        <section className="bi-out" aria-label="Ideias de publicação" aria-busy={busy}>
+          {focused ? <div className="bi-oh"><span className="muted">A partir de</span><button type="button" className="bi-focus" onClick={() => setFocus("")}><span>{focused.title}</span><X aria-label="Mostrar todas as ideias" /></button></div> : origins.length > 1 && (
+            <div className="bi-tabs" role="group" aria-label="Filtrar ideias por origem">
+              {(["", ...origins] as (PointSource | "")[]).map((s) => <button key={s} type="button" aria-pressed={from === s} onClick={() => { setFrom(s); setMore(GRID); }}>{s ? SOURCE_LABEL[s] : "Todas"}</button>)}
             </div>
-            <div className="bi-bar">
-              <form className="bi-ask" onSubmit={submit}>
-                <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Escrever uma necessidade ou colar um link" aria-label="Escrever uma necessidade ou colar um link" />
-                <input ref={file} type="file" accept="image/*" hidden onChange={(e) => pickImage(e.target.files?.[0])} />
-                <button type="button" className="bi-ic" onClick={() => file.current?.click()} disabled={reading} aria-label="Adicionar uma imagem de referência" title="Adicionar imagem"><ImagePlus /></button>
-                {text.trim() && <button className="btn sm" disabled={reading}>Adicionar</button>}
-              </form>
-              {selected.length > 0 && <button className="btn ghost" onClick={() => choose([])}>Limpar mesa</button>}
-              {selected.length > 0 && <button className={`btn${full ? "" : " primary"}`} onClick={() => generate()} disabled={busy || reading}><RefreshCw className={busy ? "spin" : ""} /> {full ? "Atualizar ideias" : covered ? "Completar ideias" : "Gerar ideias"}</button>}
-            </div>
-            {reading && <p className="tool-busy small" role="status"><span className="tool-dot" aria-hidden />A ler a referência.</p>}
-          </section>
+          )}
+          {wait}
+          {pool.length ? <div className="bi-grid">{pool.slice(0, more).map(card)}</div> : !busy && <p className="muted bi-none">{auto.length ? "Ainda não há ideias. Use “Cruzar dados” para gerar as primeiras." : "As ideias aparecem depois da primeira recolha de dados da marca."}</p>}
+          {pool.length > more && <button className="btn bi-more" onClick={() => setMore(more + GRID)}>Ver mais ideias</button>}
+        </section>
+      )}
 
-          <section id="bi-ideias" className="bi-out" aria-label="Ideias de publicação" aria-busy={busy}>
-            <ToolStatus t={{ busy, ...end }} busyText="A cruzar os dados da marca. Demora alguns minutos; pode continuar noutra página do painel." />
-            {selected.length ? (
-              <>
-                {groups.map((g) => <div key={g.n}><h2 className="bi-h">{GROUP[g.n]} <span>{g.list.length}</span></h2><div className="bi-grid">{g.list.map(card)}</div></div>)}
-                {!groups.length && !busy && <p className="muted bi-none">Esta combinação ainda não tem ideias.</p>}
-                {near.length > 0 && <div><h2 className="bi-h">Outras ideias com estes dados <span>{near.length}</span></h2><div className="bi-grid">{near.slice(0, more).map(card)}</div></div>}
-              </>
-            ) : (
-              <>
-                <div className="bi-oh">
-                  <h2 className="bi-h">{focused ? "Ideias a partir deste dado" : "Ideias"} <span>{pool.length}</span></h2>
-                  {focused ? <button type="button" className="bi-focus" onClick={() => setFocus("")}><span>{focused.title}</span><X aria-label="Mostrar todas as ideias" /></button> : ideas.length > 0 && (
-                    <div className="bi-tabs" role="group" aria-label="Filtrar ideias por origem">
-                      {(["", ...POINT_SOURCES] as (PointSource | "")[]).filter((s) => !s || ideas.some((i) => i.points.some((p) => p.source === s))).map((s) => <button key={s} type="button" aria-pressed={from === s} onClick={() => { setFrom(s); setMore(GRID); }}>{s ? SOURCE_LABEL[s] : "Todas"}</button>)}
-                    </div>
-                  )}
-                </div>
-                {pool.length ? <div className="bi-grid">{pool.slice(0, more).map(card)}</div> : !busy && <p className="muted bi-none">{auto.length ? "Cruze dados na mesa para gerar as primeiras ideias." : "As ideias aparecem depois da primeira recolha de dados da marca."}</p>}
-              </>
-            )}
-            {(selected.length ? near.length : pool.length) > more && <button className="btn bi-more" onClick={() => setMore(more + GRID)}>Ver mais ideias</button>}
-          </section>
+      {view === "preparar" && <section className="bi-out" aria-label="Ideias em preparação"><div className="bi-grid">{doing.map(card)}</div></section>}
+
+      {view === "cruzar" && (
+        <div className="bi-cols">
+          <Library brand={brand} list={library} uses={uses} isOn={isOn} onToggle={toggle} onIdeas={(p) => { setFrom(""); setFocus(p.id); go("ideias"); window.scrollTo({ top: 0 }); }} drag={(p) => drag.bind(p, p.title)} now={now}
+            onDrop={(p) => save((d) => ({ ...d, inputs: d.inputs.filter((x) => x.id !== p.id), selected: d.selected?.filter((x) => x.id !== p.id) ?? null }))} />
+
+          <div className="bi-main">
+            <section className={`bi-table${drag.active ? " ready" : ""}${drag.over === "mesa" ? " over" : ""}`} data-drop="mesa" aria-label="Mesa: dados a cruzar">
+              <div className="bi-slots">
+                {Array.from({ length: MAX_POINTS }, (_, k) => {
+                  const p = selected[k];
+                  return p ? (
+                    <article key={p.id} className="bi-slot on">
+                      <span>{SOURCE_LABEL[p.source]}</span><b>{p.title}</b><small>{p.note}</small>
+                      <button type="button" onClick={() => toggle(p)} aria-label={`Retirar da mesa: ${p.title}`}><X /></button>
+                    </article>
+                  ) : <div key={k} className="bi-slot" aria-hidden>{k === selected.length ? <><Plus /><span>{k ? "Cruzar com outro dado" : "Escolha um dado da lista"}</span></> : null}</div>;
+                })}
+              </div>
+              <div className="bi-bar">
+                <form className="bi-ask" onSubmit={submit}>
+                  <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Escrever uma necessidade ou colar um link" aria-label="Escrever uma necessidade ou colar um link" />
+                  <input ref={file} type="file" accept="image/*" hidden onChange={(e) => pickImage(e.target.files?.[0])} />
+                  <button type="button" className="bi-ic" onClick={() => file.current?.click()} disabled={reading} aria-label="Adicionar uma imagem de referência" title="Adicionar imagem"><ImagePlus /></button>
+                  {text.trim() && <button className="btn sm" disabled={reading}>Adicionar</button>}
+                </form>
+                {selected.length > 0 && <button className="btn ghost" onClick={() => choose([])}>Limpar mesa</button>}
+                {selected.length > 0 && <button className={`btn${full ? "" : " primary"}`} onClick={() => generate()} disabled={busy || reading}><RefreshCw className={busy ? "spin" : ""} /> {full ? "Atualizar ideias" : covered ? "Completar ideias" : "Gerar ideias"}</button>}
+              </div>
+              {reading && <p className="tool-busy small" role="status"><span className="tool-dot" aria-hidden />A ler a referência.</p>}
+            </section>
+
+            <section className="bi-out" aria-label="Ideias desta combinação" aria-busy={busy}>
+              {wait}
+              {groups.map((g) => <div key={g.n}><h2 className="bi-h">{GROUP[g.n]} <span>{g.list.length}</span></h2><div className="bi-grid">{g.list.map(card)}</div></div>)}
+              {selected.length > 0 && !groups.length && !busy && <p className="muted bi-none">Esta combinação ainda não tem ideias.</p>}
+              {near.length > 0 && <div><h2 className="bi-h">Outras ideias com estes dados <span>{near.length}</span></h2><div className="bi-grid">{near.slice(0, more).map(card)}</div></div>}
+              {near.length > more && <button className="btn bi-more" onClick={() => setMore(more + GRID)}>Ver mais ideias</button>}
+            </section>
+          </div>
         </div>
-      </div>
-      {ideas.length > 0 && <Week posts={db.posts.filter((p) => p.brand_id === brand.id)} now={now} active={drag.active?.t === "ideia"} over={drag.over} bank={db.ideas.filter((x) => x.brand_id === brand.id && !x.used && x.stage !== "parte").length} />}
+      )}
       {drag.layer}
     </div>
   );
@@ -312,7 +307,7 @@ function Freshness({ brand, data }: { brand: Brand; data: BrainstormData }) {
 
 /* ---------- Conclusões ---------- */
 
-type DragProps = ReturnType<ReturnType<typeof useDrag<Dragged>>["bind"]>;
+type DragProps = ReturnType<ReturnType<typeof useDrag<Point>>["bind"]>;
 
 function Library({ brand, list, uses, isOn, onToggle, onIdeas, onDrop, drag, now }: { brand: Brand; list: Point[]; uses: Map<string, number>; isOn: (p: Point) => boolean; onToggle: (p: Point) => void; onIdeas: (p: Point) => void; onDrop: (p: Point) => void; drag: (p: Point) => DragProps; now: string }) {
   const { db } = useStore();
@@ -378,150 +373,16 @@ function Library({ brand, list, uses, isOn, onToggle, onIdeas, onDrop, drag, now
 /** O que se lê primeiro na publicação: o texto da capa e a frase que o acompanha. */
 const cover = (i: BsIdea) => { const s = i.slides[0]; const h = s?.title || i.title; return { h, t: s?.text || (norm(h) !== norm(i.title) ? i.title : i.slides[1]?.title ?? "") }; };
 
-function IdeaCard({ brand, i, saved, post, on, dim, drag, onKeep, onCreate }: { brand: Brand; i: BsIdea; saved: boolean; post?: Post; on: boolean; dim: boolean; drag: DragProps; onKeep: () => void; onCreate: () => void }) {
-  const raw = cover(i), piece = usePiece(brand)(raw.h, raw.t), c = { h: piece.head, t: piece.sub }, sources = [...new Set(i.points.map((p) => SOURCE_LABEL[p.source]))];
+function IdeaCard({ brand, i, saved, post, onKeep }: { brand: Brand; i: BsIdea; saved: boolean; post?: Post; onKeep: () => void }) {
+  const raw = cover(i), c = usePiece(brand)(raw.h, raw.t), sources = [...new Set(i.points.map((p) => SOURCE_LABEL[p.source]))], href = `/brainstorm?ideia=${i.id}`;
   return (
-    <article className={`bi-card${on ? " on" : ""}${dim ? " dim" : ""}`} {...drag}>
-      <Link href={`/brainstorm?ideia=${i.id}`} className="bi-copy" draggable={false} aria-label={`Abrir a ideia: ${i.title}`}><b className={[...c.h].length > 48 ? "long" : ""}>{c.h}</b>{c.t && <span>{c.t}</span>}</Link>
+    <article className="bi-card">
+      <Link href={href} className="bi-copy" aria-label={`Abrir a ideia: ${i.title}`}><b className={[...c.head].length > 48 ? "long" : ""}>{c.head}</b>{c.sub && <span>{c.sub}</span>}</Link>
       <div className="bi-meta"><b>{i.format}</b><span>{sources.join(" + ")}</span></div>
-      <div className="bi-act" data-nodrag>
-        {post ? <Link className="btn sm" href={`/publicacao/${post.id}`}>{post.date ? `${dow(post.date)}, ${dayMonth(post.date)}` : "Abrir publicação"}</Link> : <button type="button" className="btn sm" onClick={onCreate}>Criar a ideia</button>}
+      <div className="bi-act">
+        {post ? <Link className="btn sm" href={`/publicacao/${post.id}`}>{post.date ? dayMonth(post.date) : "Abrir publicação"}</Link> : <Link className="btn sm" href={href}>{i.refine ? "Continuar" : "Refinar ideia"}</Link>}
         <button type="button" className="bi-ic" aria-pressed={saved} onClick={onKeep} aria-label={saved ? "Retirar do banco de ideias" : "Adicionar ao banco de ideias"} title={saved ? "No banco de ideias. Retirar" : "Adicionar ao banco de ideias"}><Bookmark fill={saved ? "currentColor" : "none"} /></button>
       </div>
     </article>
-  );
-}
-
-/** A semana do calendário e o banco de ideias, sempre à mão para receber uma ideia arrastada. */
-function Week({ posts, now, active, over, bank }: { posts: Post[]; now: string; active: boolean; over: string; bank: number }) {
-  const [w, setW] = useState(0);
-  const days = Array.from({ length: 7 }, (_, k) => addDays(now, w * 7 + k));
-  return (
-    <section className={`bi-week${active ? " ready" : ""}`} aria-label="Calendário e banco de ideias">
-      <button type="button" className="bi-ic" onClick={() => setW(w - 1)} disabled={w === 0} aria-label="Semana anterior"><ChevronLeft /></button>
-      <div className="bi-days">
-        {days.map((d) => {
-          const l = posts.filter((p) => p.date === d && p.status !== "Rejeitado");
-          return (
-            <div key={d} className={`bi-day${over === `dia:${d}` ? " over" : ""}`} data-drop={`dia:${d}`}>
-              <span>{d === now ? "Hoje" : dow(d)} <b>{Number(d.slice(8))}</b></span>
-              {l.slice(0, 2).map((p) => <Link key={p.id} href={`/publicacao/${p.id}`} title={p.title}>{p.title || "Sem título"}</Link>)}
-              {l.length > 2 && <small>mais {l.length - 2}</small>}
-            </div>
-          );
-        })}
-      </div>
-      <button type="button" className="bi-ic" onClick={() => setW(w + 1)} disabled={w >= 7} aria-label="Semana seguinte"><ChevronRight /></button>
-      <Link href="/calendario#ideias" className={`bi-bank${over === "banco" ? " over" : ""}`} data-drop="banco"><Bookmark aria-hidden /><span>Banco de ideias</span><b>{bank}</b></Link>
-    </section>
-  );
-}
-
-/* ---------- Ficha da ideia ---------- */
-
-const partLabel = (i: BsIdea, k: number) => {
-  const kind = creativeKind(i.format), n = i.slides.length;
-  if (kind === "image") return "Texto e imagem";
-  const name = kind === "video" ? "Plano" : frameName(i.format);
-  return `${name} ${k + 1}${i.slides[k].time ? ` · ${i.slides[k].time}` : kind === "carousel" && k === 0 ? " · Capa" : kind === "carousel" && k === n - 1 ? " · Fecho" : ""}`;
-};
-
-/** Texto que se edita no próprio sítio; guarda ao sair do campo. */
-function Edit({ value, onSave, label, className = "", placeholder = "" }: { value: string; onSave: (v: string) => void; label: string; className?: string; placeholder?: string }) {
-  const [v, setV] = useState(value);
-  const last = useRef(value);
-  useEffect(() => { if (value !== last.current) { last.current = value; setV(value); } }, [value]);
-  const ref = useRef<HTMLTextAreaElement>(null);
-  // A altura acompanha o texto em todos os navegadores.
-  useLayoutEffect(() => { const el = ref.current; if (el) { el.style.height = "0"; el.style.height = `${el.scrollHeight}px`; } }, [v]);
-  return <textarea ref={ref} className={`bi-edit ${className}`} rows={1} value={v} placeholder={placeholder} aria-label={label} onChange={(e) => setV(e.target.value)} onBlur={() => { const t = v.trim(); if (t !== value) { last.current = t; onSave(t); } }} />;
-}
-
-function Detail({ brand, i, save }: { brand: Brand; i: BsIdea; save: ReturnType<typeof useBrainstorm>["save"] }) {
-  const { toast } = useStore();
-  const router = useRouter();
-  const act = useIdeaActions(brand, save);
-  const [date, setDate] = useState("");
-  const [tag, setTag] = useState("");
-  const saved = act.saved(i), post = act.postOf(i), size = sizeOf(i.platform, i.format);
-  const patch = (p: Partial<BsIdea>) => act.patch(i.id, p);
-  const slide = (k: number, p: Partial<BsSlide>) => patch({ slides: i.slides.map((s, j) => (j === k ? { ...s, ...p } : s)) });
-  const move = (k: number, to: number) => { if (to < 0 || to >= i.slides.length || to === k) return; const l = [...i.slides], [s] = l.splice(k, 1); l.splice(to, 0, s); patch({ slides: l }); };
-  const drag = useDrag<number>((k, to) => { if (to.startsWith("slide:")) move(k, Number(to.slice(6))); });
-  const create = async () => { const p = await act.create(i, date); toast(date ? `No calendário: ${dow(date)}, ${dayMonth(date)}.` : "A ideia passou a publicação. Falta escolher a data."); router.push(`/publicacao/${p.id}?editar=1`); };
-  const dismiss = () => { patch({ state: "dispensada" }); toast("Ideia dispensada. Não volta a ser proposta."); router.replace("/brainstorm"); };
-  const copy = async (s: string) => { try { await navigator.clipboard.writeText(s); toast("Copiado."); } catch { toast("Não foi possível copiar."); } };
-  const addTag = (e: React.FormEvent) => { e.preventDefault(); const t = `#${tag.replace(/^#+/, "").replace(/[^\p{L}\p{N}_]/gu, "").toLowerCase()}`; setTag(""); if (t.length > 1 && !i.tags.some((x) => x.tag === t)) patch({ tags: [...i.tags, { tag: t, from: "equipa" }] }); };
-  const why = (Object.keys(TAG_LABEL) as TagOrigin[]).filter((o) => i.tags.some((t) => t.from === o)).map((o) => TAG_LABEL[o].toLowerCase());
-
-  return (
-    <div className="bi bi-det">
-      <Link href="/brainstorm" className="bi-back"><ChevronLeft aria-hidden /> Todas as ideias</Link>
-      <header className="bi-dh">
-        <div><span className="muted">{[i.format, i.platform, size ? `${size.ratio}, ${size.px}` : "", i.pillar].filter(Boolean).join(" · ")}</span><h1>{i.title}</h1></div>
-        <div className="bi-dact">
-          {post ? <Link className="btn primary" href={`/publicacao/${post.id}`}>Abrir publicação</Link> : i.state !== "dispensada" && (
-            <>
-              <button className="btn ghost" onClick={dismiss}>Dispensar</button>
-              <button className="btn" aria-pressed={saved} onClick={() => act.keep(i)}><Bookmark fill={saved ? "currentColor" : "none"} /> {saved ? "No banco de ideias" : "Adicionar ao banco de ideias"}</button>
-              <input type="date" className="input bi-date" value={date} min={today()} onChange={(e) => setDate(e.target.value)} aria-label="Data da publicação (opcional)" />
-              <button className="btn primary" onClick={create}><CalendarPlus /> Criar a ideia</button>
-            </>
-          )}
-        </div>
-      </header>
-
-      <ol className="bi-slides">
-        {i.slides.map((s, k) => (
-          <li key={k} className={drag.over === `slide:${k}` ? "over" : ""} data-drop={`slide:${k}`}>
-            <div className="bi-sh">
-              {i.slides.length > 1 && <span className="bi-grip" {...drag.bind(k, s.title || partLabel(i, k))} aria-hidden><GripVertical /></span>}
-              <span>{partLabel(i, k)}</span>
-              {i.slides.length > 1 && <><button type="button" className="bi-ic" onClick={() => move(k, k - 1)} disabled={k === 0} aria-label={`Mover para trás: ${partLabel(i, k)}`}><ArrowUp /></button><button type="button" className="bi-ic" onClick={() => move(k, k + 1)} disabled={k === i.slides.length - 1} aria-label={`Mover para a frente: ${partLabel(i, k)}`}><ArrowDown /></button></>}
-            </div>
-            <div className="bi-sc">
-              <Edit className="big" value={s.title} label={`Título: ${partLabel(i, k)}`} placeholder="Título" onSave={(v) => slide(k, { title: v })} />
-              <Edit value={s.text} label={`Texto: ${partLabel(i, k)}`} placeholder="Texto" onSave={(v) => slide(k, { text: v })} />
-            </div>
-            {(s.voice || creativeKind(i.format) === "video") && <Edit className="note" value={s.voice} label={`Voz off: ${partLabel(i, k)}`} placeholder="Voz off" onSave={(v) => slide(k, { voice: v })} />}
-            <Edit className="note" value={s.visual} label={`Indicações para o designer: ${partLabel(i, k)}`} placeholder="Indicações para o designer" onSave={(v) => slide(k, { visual: v })} />
-          </li>
-        ))}
-      </ol>
-
-      <div className="bi-dcols">
-        <section className="card bi-pn">
-          <h2>Briefing</h2>
-          <Edit value={i.brief} label="Briefing" onSave={(v) => patch({ brief: v })} />
-          {i.objective && <><h3>Objetivo</h3><p>{i.objective}</p></>}
-          {i.audio && <><h3>Áudio</h3><p>{i.audio}</p></>}
-          {i.confirm.length > 0 && <><h3>A confirmar com a marca</h3><ul>{i.confirm.map((c) => <li key={c}>{c}</li>)}</ul></>}
-        </section>
-        <section className="card bi-pn">
-          <div className="bi-ph"><h2>Legenda</h2><button type="button" className="bi-ic" onClick={() => copy([i.caption, i.tags.map((t) => t.tag).join(" ")].filter(Boolean).join("\n\n"))} aria-label="Copiar a legenda e as hashtags" title="Copiar"><Copy /></button></div>
-          <Edit value={i.caption} label="Legenda" onSave={(v) => patch({ caption: v })} />
-          <h3>Hashtags</h3>
-          <div className="bi-tags">
-            {i.tags.map((t) => <span key={t.tag} title={TAG_LABEL[t.from]}>{t.tag}<button type="button" onClick={() => patch({ tags: i.tags.filter((x) => x.tag !== t.tag) })} aria-label={`Retirar ${t.tag}`}><X /></button></span>)}
-            <form onSubmit={addTag}><input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="Acrescentar" aria-label="Acrescentar hashtag" /></form>
-          </div>
-          {why.length > 0 && <p className="small muted">Escolhidas por: {why.join("; ")}.</p>}
-        </section>
-        <section className="card bi-pn">
-          <h2>O que cada dado decidiu</h2>
-          <ul className="bi-dec">
-            {i.points.map((p) => (
-              <li key={p.id}>
-                <span className="muted small">{SOURCE_LABEL[p.source]}</span>
-                {i.decided?.[p.id] && <b>{i.decided[p.id]}</b>}
-                <p>{p.href ? <Link href={p.href}>{p.title}</Link> : p.url ? <a href={p.url} target="_blank" rel="noreferrer">{p.title}</a> : p.title}<small>{p.note}</small></p>
-              </li>
-            ))}
-            {i.evidence.map((e) => <li key={e.label}><span className="muted small">{e.source}</span><p>{e.href ? <Link href={e.href}>{e.label}</Link> : e.label}</p></li>)}
-          </ul>
-        </section>
-      </div>
-      {drag.layer}
-    </div>
   );
 }

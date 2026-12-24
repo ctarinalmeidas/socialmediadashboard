@@ -23,6 +23,7 @@ import { noDashes, writingFaults } from "./idea-method";
 import { ideaMethod, voiceData, voiceFaults, voiceOf, voiceText, type Voice } from "./voice-shared";
 import { creativeKind, patchSlide } from "./posts";
 import { emptyPost } from "./seed";
+import { fitNetwork, formatsFor, ownNetworks } from "./networks";
 import { rivalScored, type Point, type PointSource } from "./conclusions";
 import { GENERIC, FACT_CODE } from "./post-recs";
 
@@ -63,6 +64,8 @@ export interface BsIdea {
   at: string;
   state?: "guardada" | "usada" | "dispensada";
   post?: string;
+  /** O momento de estratégia antes do calendário (`refine-shared.ts`). */
+  refine?: import("./refine-shared").Refine;
 }
 export interface BrainstormData {
   /** Pontos acrescentados pela equipa ou vindos de outras páginas. */
@@ -81,7 +84,7 @@ export const brainstormOf = (insights: Insight[], brandId: string): BrainstormDa
   retire({ ...EMPTY, ...((insights.find((i) => i.id === BRAINSTORM_ID(brandId))?.data as unknown as Partial<BrainstormData>) ?? {}) }, !!voiceData(insights, brandId)?.book);
 /** Com o tom real lido, as ideias escritas antes dele saem e pedem-se outras. As que a equipa guardou, usou ou dispensou ficam. */
 export function retire(d: BrainstormData, voiced: boolean): BrainstormData {
-  const old = voiced ? d.ideas.filter((i) => !i.voice && !i.state) : [];
+  const old = voiced ? d.ideas.filter((i) => !i.voice && !i.state && !i.refine) : [];
   if (!old.length) return d;
   return { ...d, ideas: d.ideas.filter((i) => !old.includes(i)), past: [...new Set([...old.map((i) => i.title), ...d.past])].slice(0, 160), daily: undefined };
 }
@@ -91,6 +94,7 @@ const quoted = (s: string) => `“${s}”`;
 
 /* ---------- Pedido ---------- */
 
+const netsOf = (a: BrainstormAsk) => (a.networks?.length ? a.networks : ["Instagram"]);
 export interface AskPoint extends Point { key: string }
 export interface BrainstormAsk {
   brand: Brand;
@@ -106,6 +110,8 @@ export interface BrainstormAsk {
   need: number[];
   /** As publicações reais da marca, para escrever como ela. null = ainda sem leitura. */
   voice?: Voice | null;
+  /** As redes que a marca tem: nunca se propõe para outras. */
+  networks?: string[];
 }
 
 /** Hashtags que a proposta pode usar: as da marca pelo desempenho, as do nicho e as que resultam nos concorrentes. */
@@ -136,7 +142,7 @@ export function buildAsk(brand: Brand, db: PlanDb, points: Point[], data: Brains
   const recent = db.posts.filter((p) => p.brand_id === brand.id && (p.date === "" || p.date >= addDays(today, -60))).map((p) => p.title);
   const bank = db.ideas.filter((i) => i.brand_id === brand.id && !points.some((p) => p.idea === i.id)).map((i) => i.title);
   return {
-    brand, facts, need, voice: voiceOf(db, brand.id), points: points.map((p, i) => ({ ...p, key: `P${i + 1}` })), profile: copyProfile(brand, db.posts, db.competitor_posts, today), tags: tagPool(brand, db, today),
+    brand, facts, need, networks: ownNetworks(brand, db.competitor_posts, db.competitors), voice: voiceOf(db, brand.id), points: points.map((p, i) => ({ ...p, key: `P${i + 1}` })), profile: copyProfile(brand, db.posts, db.competitor_posts, today), tags: tagPool(brand, db, today),
     avoid: [...new Set([...data.ideas.map((i) => i.title), ...recent, ...bank, ...data.past].filter(Boolean))].slice(0, 90),
     liked: data.ideas.filter((i) => i.state === "guardada" || i.state === "usada").slice(0, 8).map((i) => `${i.title} (${i.format})`),
     dropped: data.ideas.filter((i) => i.state === "dispensada").slice(0, 10).map((i) => `${i.title} (${i.format})`),
@@ -191,7 +197,7 @@ export function optionsPrompt(a: BrainstormAsk, context: string): string {
     `- ${n > 1 ? `Quantas ideias e quantos pontos cada uma usa: ${plan.map((s) => `${s.ask} usam ${sizeText(s.size, n)}`).join("; ")}. Varia os pontos escolhidos de ideia para ideia. Combinar é o produto ou tema de um ponto, dito com o mecanismo de outro, no formato ou áudio de outro.` : "Todas partem do ponto escolhido, com abordagens diferentes entre si."} insights = as chaves P usadas a sério na ideia.\n` +
     "- Cada ideia é sobre um produto, serviço ou tema desta marca e responde ao que a Analítica mostra. facts = os F que a sustentam (pelo menos um de Analítica, Concorrentes, Tendências, Público ou Auditoria). Nunca escolhas um formato que os dados mostram abaixo do habitual da marca.\n" +
     (a.voice ? "- question = o que a pessoa sente, procura ou precisa nesse momento. learns = o que leva da publicação (uma receita, um facto, uma memória, uma vontade), já concreto. how" : "- question = a dúvida ou tarefa real da pessoa, nas palavras dela. learns = o que fica a saber no fim, já com a informação concreta (não a promessa). how") + " = o que se mostra, passo a passo, numa frase.\n" +
-    `- format: um de ${FORMATS.join(", ")}.\n` +
+    `- format: um de ${formatsFor(netsOf(a)).join(", ")}. A marca só tem ${netsOf(a).join(" e ")}: um dado de outra rede serve de inspiração, nunca de destino.\n` +
     (a.voice ? "- Reparte as ideias pelos tipos de publicação da marca, na proporção em que ela os faz, e varia os formatos. title = o texto que fica escrito na peça, tal como a marca o escreveria.\n" : "- Varia os mecanismos (receita, erros e solução, comparação, plano, resposta a uma pergunta, escolha, processo) e os formatos. title até 9 palavras e diz do que se trata.\n") +
     "- Sem passatempos, sorteios nem “marque um amigo”.\n" +
     (a.avoid.length ? `- Já existem, não repitas nem reformules: ${a.avoid.map((t) => quoted(clip(t, 80))).join("; ")}.\n` : "") +
@@ -211,7 +217,7 @@ const FIELD_RULES = (a: BrainstormAsk) => {
     `- hashtags: ${tagN} da lista permitida, as mais próximas do tema.\n` +
     "- objective: o que se quer (guardados, partilhas, comentários, visitas) e porque esta publicação o consegue, numa frase curta.\n" +
     "- audio: só quando um ponto traz um áudio e o formato é vídeo ou imagem com som; senão vazio.\n" +
-    `- pillar: ${a.brand.pillars?.length ? `um de ${a.brand.pillars.join(", ")}` : "vazio"}. platform: uma das redes da marca. format: um de ${FORMATS.join(", ")}.\n` +
+    `- pillar: ${a.brand.pillars?.length ? `um de ${a.brand.pillars.join(", ")}` : "vazio"}. platform: só ${netsOf(a).join(" ou ")}, as redes que a marca tem. format: um de ${formatsFor(netsOf(a)).join(", ")}.\n` +
     "- insights e facts: as chaves P e F que sustentam a ideia. decided: por cada P usado, uma frase curta (até 18 palavras) com o que esse dado decidiu nesta publicação, concreta (ex.: “A capa abre com um número, a abertura que mais rende na conta”). Nunca escrevas as chaves P ou F dentro dos textos. confirm: o que falta confirmar com a marca antes de publicar (vazio quando não falta nada).\n"
   );
 };
@@ -263,10 +269,10 @@ export function sameIdea(a: string, b: string): boolean {
 export function tidy(raw: RawIdea, a: BrainstormAsk): RawIdea {
   const noEmoji = !!a.profile && a.profile.emoji < 0.05;
   const t = (s: unknown) => { const x = noDashes(typeof s === "string" ? s : "").replace(/\*\*/g, "").replace(FACT_CODE, ""); return (noEmoji ? x.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "") : x).replace(/[ \t]{2,}/g, " ").trim(); };
-  const nets = (a.brand.channels ?? []).filter((c) => c.role !== "fora").map((c) => c.platform);
-  const platform = PLATFORMS.find((x) => norm(x) === norm(raw.platform || "")) ?? nets[0] ?? "Instagram";
+  const nets = netsOf(a), ask = PLATFORMS.find((x) => norm(x) === norm(raw.platform || ""));
+  const { platform, format } = fitNetwork({ platform: ask ?? nets[0], format: fixFormat(raw.format) }, nets);
   return {
-    ...raw, title: t(raw.title).replace(/\.$/, "").replace(/^["“]|["”]$/g, ""), brief: t(raw.brief), objective: t(raw.objective), audio: t(raw.audio), caption: withoutTags(t(raw.caption)), format: fixFormat(raw.format), platform,
+    ...raw, title: t(raw.title).replace(/\.$/, "").replace(/^["“]|["”]$/g, ""), brief: t(raw.brief), objective: t(raw.objective), audio: t(raw.audio), caption: withoutTags(t(raw.caption)), format, platform,
     pillar: (a.brand.pillars ?? []).find((p) => norm(p) === norm(raw.pillar || "")) ?? "",
     slides: (raw.slides ?? []).map((s) => ({ title: t(s.title), text: t(s.text), visual: t(s.visual), voice: t(s.voice), time: t(s.time) })).filter((s) => s.title || s.text || s.visual),
     decided: (raw.decided ?? []).map((d) => ({ key: String(d.key ?? "").trim().toUpperCase(), text: t(d.text) })).filter((d) => d.key && d.text),
@@ -340,7 +346,7 @@ export function finish(i: RawIdea, a: BrainstormAsk, id: string, at: string): Bs
 
 /** Guarda uma leva nova: as guardadas e usadas ficam; as anteriores ficam enquanto couberem; o resto passa à lista do que não se repete. `fill` só acrescenta às que estão no ecrã. */
 export function addBatch(d: BrainstormData, batch: BsIdea[], points: Point[], fill = false, max = 64): BrainstormData {
-  const keep = d.ideas.filter((i) => i.state === "guardada" || i.state === "usada");
+  const keep = d.ideas.filter((i) => i.state !== "dispensada" && (i.state || i.refine));
   const rest = d.ideas.filter((i) => !keep.includes(i));
   const same = (i: BsIdea) => groupKey(i.points) !== "" && i.points.every((p) => points.some((q) => q.id === p.id));
   // Com os mesmos pontos, a leva nova substitui a anterior no ecrã; a completar, as do ecrã são as primeiras a ficar.
