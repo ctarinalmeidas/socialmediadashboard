@@ -1,0 +1,73 @@
+/**
+ * O que as pessoas dizem da marca (Cat, 24/12): comentários do Instagram e do Facebook e avaliações do Google, tal como foram escritos.
+ * Guardado em `insights` id `comments-<marca>` (`kind = 'comments'`, sem migração). Nunca se guarda quem escreveu. Sem servidor nem React.
+ */
+import type { Brand, Insight } from "./types";
+
+export type FeedbackSource = "Instagram" | "Facebook" | "Google";
+export interface PublicComment {
+  text: string; platform: FeedbackSource;
+  /** A publicação comentada ou a ficha avaliada. */
+  post_url: string; date: string; likes: number | null;
+  /** Só nas avaliações do Google. */
+  stars?: number | null; place?: string;
+}
+export interface PlaceHit { id: string; name: string; url: string; website: string; rating: number | null; count: number | null; address: string }
+export interface CommentsData {
+  comments: PublicComment[]; errors: string[]; fetched_at: string;
+  /** Fichas da marca no Google, com a nota e o total de avaliações. */
+  places?: PlaceHit[];
+  /** Última leitura das avaliações e do conjunto das publicações (a leitura diária só vê as dos últimos dias). */
+  googleAt?: string; fullAt?: string;
+}
+
+export const COMMENTS_ID = (brandId: string) => `comments-${brandId}`;
+export const FEEDBACK_SOURCES: FeedbackSource[] = ["Google", "Instagram", "Facebook"];
+export const IG_POST = /instagram\.com\/(?:[^/?#]+\/)?(?:p|reel|reels)\/[^/?#]+/i;
+export const FB_POST = /facebook\.com|fb\.watch/i;
+const MAX = 400;
+
+/** Um comentário só com emojis, menções ou hashtags não diz nada. */
+export const saysSomething = (text: string) => text.replace(/[@#][\p{L}\p{N}._]+/gu, "").replace(/\p{Extended_Pictographic}/gu, "").trim().length >= 3;
+const flat = (s: string) => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const same = (c: PublicComment) => `${c.platform}|${flat(c.text) || c.text.trim()}|${c.date}`;
+
+/** Junta o novo ao que já havia, sem repetidos, do mais recente para o mais antigo. O que já foi recolhido nunca se perde por uma recolha vazia. */
+export function mergeComments(fresh: PublicComment[], old: PublicComment[]): PublicComment[] {
+  const seen = new Set<string>();
+  const all = [...fresh, ...old].filter((c) => { const k = same(c); if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const n = new Map<string, number>();
+  return all.filter((c) => { const k = (n.get(c.platform) ?? 0) + 1; n.set(c.platform, k); return k <= MAX; });
+}
+
+/** Tudo o que está guardado da marca, incluindo as recolhas anteriores a haver uma linha única. */
+export function commentsOf(insights: Pick<Insight, "id" | "brand_id" | "kind" | "data" | "created_at">[], brandId: string): CommentsData | undefined {
+  const rows = insights.filter((i) => i.brand_id === brandId && i.kind === "comments").sort((a, b) => b.created_at.localeCompare(a.created_at)).map((i) => i.data as unknown as CommentsData);
+  if (!rows.length) return undefined;
+  const main = rows.find((r) => r.places || r.fullAt || r.googleAt);
+  return { ...rows[0], ...(main ? { places: main.places, googleAt: main.googleAt, fullAt: main.fullAt } : {}), comments: mergeComments([], rows.flatMap((r) => r.comments ?? [])) };
+}
+
+const host = (u: string) => { try { return new URL(/^https?:/i.test(u) ? u : `https://${u}`).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; } };
+const sameSite = (a: string, b: string) => !!a && !!b && (a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`));
+
+/**
+ * As fichas que são mesmo da marca: o site da ficha é o da marca. Sem nenhuma, só uma ficha com exatamente o mesmo nome, de duas ou mais
+ * palavras, e sem outro site (um nome de uma só palavra repete-se facilmente noutro negócio).
+ * Na dúvida não entra nenhuma: avaliações de outra empresa seriam dados falsos.
+ */
+export function ownPlaces(brand: Pick<Brand, "name" | "links">, hits: PlaceHit[]): PlaceHit[] {
+  const site = host(brand.links.site ?? ""), name = flat(brand.name);
+  const bySite = hits.filter((h) => sameSite(host(h.website), site));
+  if (bySite.length) return bySite.slice(0, 4);
+  if (!name.includes(" ")) return [];
+  const byName = hits.filter((h) => flat(h.name) === name && !host(h.website));
+  return byName.length === 1 ? byName : [];
+}
+
+/** Reconhece quem responde em nome da marca: o @ do Instagram, o endereço da página ou o próprio nome. */
+export function isBrandAuthor(brand: Pick<Brand, "name" | "links">): (author: string) => boolean {
+  const tail = (u?: string) => (u ?? "").replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop()?.replace(/^@/, "") ?? "";
+  const mine = new Set([brand.name, tail(brand.links.instagram), tail(brand.links.facebook)].map(flat).filter(Boolean));
+  return (author) => mine.has(flat(author));
+}

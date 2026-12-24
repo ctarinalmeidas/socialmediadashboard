@@ -1,4 +1,5 @@
 import { ideaMethod, voiceText, type Voice } from "./voice-shared";
+import { PIECE_RULE } from "./piece-text";
 import { brandContext } from "./brand-context";
 import { CAPTION_RULES } from "./caption-check";
 import { FORMATS } from "./constants";
@@ -131,7 +132,7 @@ export const TOOLS: Record<string, Tool> = {
     maxTokens: 20000,
     schema: obj({
       direction: obj({ theme: S, basis: arr(S), weeks: arr(obj({ week: I, focus: S, basis: arr(S) })), avoid: arr(obj({ text: S, basis: arr(S) })) }),
-      items: arr(obj({ slot: S, format: S, title: S, hook: S, concept: S, cta: S, intent: en(INTENTS), basis: arr(S), why: S })),
+      items: arr(obj({ slot: S, format: S, title: S, sub: S, hook: S, concept: S, cta: S, intent: en(INTENTS), basis: arr(S), why: S })),
     }),
     prompt: (b) =>
       `Preenche o calendário de ${str(b.from, 10)} a ${str(b.to, 10)} desta marca. Os lugares já estão decididos pela estratégia (dia, rede, pilar; formato quando o ritmo o fixa). Devolve exatamente um item por lugar, com slot = id do lugar.\n\n${ideaMethod(voice(b))}\n\n` +
@@ -140,6 +141,7 @@ export const TOOLS: Record<string, Tool> = {
       "- basis: 2 a 4 ids de factos. Pelo menos um tem de ser de Analítica, Concorrentes, Tendências, Público, Auditoria ou Ideias (a estratégia sozinha não chega). Se não houver facto que sustente uma ideia para aquele lugar, usa o facto mais próximo do pilar e diz isso em why; nunca inventes. Quando a publicação mostra um produto ou serviço, cita também o facto [Produtos] dele e usa só as características, o preço e a promoção que lá estão; uma promoção nunca passa da data de fim. Distribui os produtos pelas gamas.\n" +
       "- format: se o lugar traz formato, usa esse. Senão escolhe com base nos factos (formato que rende acima da mediana na marca ou no setor; evita o que fica abaixo) e cita o facto. Exatamente um de: " + FORMATS.join(", ") + ". Stories só no Instagram e no Facebook; Texto / LinkedIn só no LinkedIn, Facebook e X.\n" +
       (voice(b) ? "- title: o texto que fica escrito na peça, tal como a marca o escreveria.\n" : "- title: curto e concreto (o tema da publicação, não o pilar).\n") +
+      `- ${PIECE_RULE}\n` +
       "- hook: a primeira linha, nativa da rede do lugar. Nunca começa pelo nome da marca, por 'Nós' nem por saudação. Quando um facto traz um gancho que resultou (da marca ou de um concorrente), usa o mesmo padrão com outras palavras, nunca copiado. Usa palavras-chave do nicho quando os factos as trazem.\n" +
       "- concept: 2 a 4 frases com o conteúdo já resolvido, por ordem (o que diz cada slide, cena ou imagem: os passos, as quantidades, o erro e a solução, a resposta). Quem lê fica com a informação, não com a promessa. Uma só ideia por publicação.\n" +
       "- cta: uma só ação, coerente com o objetivo da estratégia.\n" +

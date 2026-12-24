@@ -14,6 +14,7 @@ import { Publico } from "./estrategia/publico";
 import { Voz } from "./estrategia/voz";
 import { Pilares } from "./estrategia/pilares";
 import { LINKS } from "./brand-links";
+import { COMMENTS_ID, type CommentsData } from "@/lib/feedback-shared";
 import { isRival } from "@/lib/handles";
 import { fetchBrandAssets } from "./brand-assets";
 import { refreshKeywords } from "@/lib/use-keywords";
@@ -107,7 +108,7 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
     ["posts", "Publicações da marca e dos concorrentes"],
     ["tom", "Texto das publicações da marca, com cada peça lida duas vezes"],
     ["imagens", "Logótipo, ícone, favicon e imagens"],
-    ["comentarios", "Comentários das últimas publicações"],
+    ["comentarios", "Comentários das redes e avaliações do Google"],
     ["auditoria", "Diagnóstico por área"],
     ["ficha", "Ficha da marca proposta"],
     ["temas", "Temas e espaço livre face aos concorrentes"],
@@ -162,8 +163,8 @@ export function BrandAudit({ brand, save, children }: { brand: Brand; save: (b: 
     await Promise.all([
       readAll(brand.id).then(() => mark("tom", "ok"), () => mark("tom", "erro")),
       fetchBrandAssets(brand, upsert).then(() => mark("imagens", "ok"), () => mark("imagens", "erro")),
-      postApi<{ comments: unknown[] }>("/api/comments", { brand_id: brand.id }).then((r) => {
-        upsert("insights", { id: uid("in_"), brand_id: brand.id, kind: "comments", data: r as unknown as never, sources: [], created_at: new Date().toISOString() });
+      postApi<CommentsData>("/api/comments", { brand_id: brand.id }).then((r) => {
+        void upsert("insights", { id: COMMENTS_ID(brand.id), brand_id: brand.id, kind: "comments", data: r as unknown as never, sources: [], created_at: r.fetched_at });
         mark("comentarios", "ok");
       }, () => mark("comentarios", "erro")),
     ]);

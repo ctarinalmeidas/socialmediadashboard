@@ -10,7 +10,8 @@ import type { AudienceSignal, Persona, Reach } from "@/lib/types";
 import { ToolStatus } from "../tool-ui";
 import { SaveIdea } from "../save-idea";
 import type { IdeaDraft } from "@/lib/idea-bank";
-import { ReadComments, SIGNAL_KINDS, useComments, type CommentsData } from "../audience-signals";
+import { ReadComments, SIGNAL_KINDS, useComments } from "../audience-signals";
+import type { CommentsData } from "@/lib/feedback-shared";
 import { NeedData, Quote, found, saveStrat, type StepProps } from "./shared";
 
 type Where = Reach["where"][number];

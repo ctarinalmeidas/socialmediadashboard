@@ -21,6 +21,8 @@ import { BRAND_FORMAT, diagnosis, isLate, verified, sectorHeat, sectorStatus, si
 import { countryName } from "@/lib/country-check";
 import { useVoice } from "@/lib/use-voice";
 import type { Brand, Insight, Post } from "@/lib/types";
+import { pieceNote } from "@/lib/piece-text";
+import { PieceCopy } from "./piece-copy";
 import { recView, type PostRec } from "@/lib/post-recs";
 
 const PLURAL: Record<string, string> = { Reel: "Reels", Carrossel: "Carrosséis", "Imagem única": "Imagens únicas", Stories: "Stories" };
@@ -43,11 +45,12 @@ export function useFirstMorning(brand: Brand | null, latest?: Insight) {
   const hasData = !!id && db.competitor_posts.some((p) => p.brand_id === id);
   const voice = useVoice(brand);
   // As recomendações escritas antes de haver leitura do tom refazem-se uma vez.
-  const old = !!latest && voice.ready && !latest.data.postsVoice;
+  const plainPosts = !!latest?.data.posts?.length && !latest.data.posts.some((p) => p.sub);
+  const old = !!latest && voice.ready && (!latest.data.postsVoice || plainPosts);
   useEffect(() => {
     // Volta a correr quando a leitura é anterior às publicações recomendadas (sem `posts`).
     if (!isLive || !id || voice.waiting || (latest && latest.data.recs && latest.data.posts && !old) || !hasData || busy) return;
-    const k = `morning-${old ? "voz-" : latest ? "posts-" : ""}${id}`;
+    const k = `morning-${old ? "voz2-" : latest ? "posts-" : ""}${id}`;
     if (sessionStorage.getItem(k)) return;
     sessionStorage.setItem(k, "1");
     setBusy(true);
@@ -343,7 +346,7 @@ export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insi
   const router = useRouter();
   const recs: PostRec[] = latest?.data.posts ?? [];
   const [open, setOpen] = useState<Set<number>>(new Set());
-  const notes = (r: PostRec) => { const v = recView(r); return [`Primeira linha: “${v.hook}”`, v.concept, ...v.steps.map((x, k) => `${k + 1}. ${x}`), v.why, r.measure ? `Medir: ${r.measure}` : "", ...v.sources.map((x) => x.text)].filter(Boolean).join("\n"); };
+  const notes = (r: PostRec) => { const v = recView(r); return [pieceNote(r.title, r.sub), `Primeira linha: “${v.hook}”`, v.concept, ...v.steps.map((x, k) => `${k + 1}. ${x}`), v.why, r.measure ? `Medir: ${r.measure}` : "", ...v.sources.map((x) => x.text)].filter(Boolean).join("\n"); };
   const toPost = (r: PostRec) => {
     const p = { ...emptyPost(uid("p_"), brand.id, ""), title: r.title, concept: notes(r), slides: (r.steps ?? []).map((x) => ({ id: uid("s_"), text: x })), status: "Ideia" as const, format: r.format, platforms: [r.platform], pillar: r.pillar, kpi: r.measure, caption: r.hook };
     upsert("posts", p);
@@ -373,7 +376,7 @@ export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insi
                   <button className="ov-icon" onClick={() => toPost(r)} aria-label={`Criar publicação: ${r.title}`} title="Criar publicação"><Plus size={14} /></button>
                 </span>
               </div>
-              <b className="ov-pr-t">{r.title}</b>
+              <PieceCopy brand={brand} text={r.title} sub={r.sub} />
               <p className="ov-pr-c">{v.reason}</p>
               <button type="button" className="btn sm ov-pr-b" aria-expanded={on} aria-controls={`ov-pr-${i}`} onClick={() => setOpen((x) => { const n = new Set(x); if (!n.delete(i)) n.add(i); return n; })}>{on ? "Fechar explicação" : "Ver explicação"}</button>
               {on && (

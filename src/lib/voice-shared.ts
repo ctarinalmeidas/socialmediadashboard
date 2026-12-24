@@ -11,6 +11,7 @@ import type { CompetitorPost, Insight } from "./types";
 import { hasEmoji, withoutTags } from "./copy-profile";
 import { IDEA_METHOD } from "./idea-method";
 import { scorePosts } from "./outliers";
+import { PIECE_RULE, pieceText, properNames } from "./piece-text";
 
 export const VOICE_ID = (brandId: string) => `voice-${brandId}`;
 /** Muda quando a leitura muda de método: os textos transcritos ficam, a leitura refaz-se. */
@@ -81,6 +82,9 @@ export function voiceOf(db: { insights: Pick<Insight, "id" | "data">[]; competit
   return pieces.length >= MIN_PIECES ? { pieces, book: d.book } : null;
 }
 
+/** Os nomes próprios da marca, para os textos das peças em maiúsculas passarem a maiúsculas e minúsculas normais. */
+export const namesOf = (brand: string, posts: Pick<CompetitorPost, "caption">[]) => properNames(brand, posts.map((p) => withoutTags(p.caption)));
+
 /* ---------- Medidas ---------- */
 
 export const plain = (s: string) => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -114,7 +118,8 @@ export function voiceFaults(title: string, v: Voice | null | undefined, caption 
   }
   const mine = plain(t);
   // Uma assinatura da marca pode repetir-se dentro do texto; a peça inteira não.
-  if (mine && v.pieces.some((p) => plain(p.cover) === mine)) out.push("repete o texto de uma peça já publicada");
+  const signed = new Set(v.book.signatures.map(plain));
+  if (mine && v.pieces.some((p) => plain(p.cover) === mine || (wordsIn(t) >= 3 && !signed.has(mine) && plain(pieceText(p.cover).head) === mine))) out.push("repete o texto de uma peça já publicada");
   if (copied(caption, v)) out.push("copia uma frase inteira de uma legenda já publicada");
   return out;
 }
@@ -166,6 +171,7 @@ export function voiceText(v: Voice | null | undefined, full = true): string {
     full ? `Legendas completas, tal como foram publicadas:\n${samples(v, 12, 14000).map((p) => `<legenda peça="${oneLine(p.cover).replace(/"/g, "'")}">\n${p.caption.trim()}\n</legenda>`).join("\n")}` : "",
     "COMO USAR A VOZ\n" +
     "- Cada publicação pertence a um dos tipos acima, na proporção em que a marca os faz. O título é o texto que fica escrito na peça: tem de poder estar no meio da lista sem se notar a diferença (mesma construção, comprimento, emoção e pontuação). Escreve-o em maiúsculas e minúsculas normais, mesmo que nas peças esteja todo em maiúsculas: isso é do design.\n" +
+    `- Nas propostas com title e sub: ${PIECE_RULE}\n` +
     "- Os dados escolhem o assunto, o produto e o formato; nunca a frase. Uma pesquisa do Google, uma palavra-chave ou uma conclusão da Analítica não se escreve no título nem na legenda: o que ela decidiu explica-se nos campos de justificação.\n" +
     "- A legenda segue o ritmo, o tamanho, o tratamento, os emojis e o fecho das legendas acima. Frases novas, nunca copiadas.\n" +
     "- Se a marca não faz tutoriais nem listas, não proponhas tutoriais nem listas. Se faz receitas, a receita vai completa.",

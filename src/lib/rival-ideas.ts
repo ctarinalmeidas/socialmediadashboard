@@ -9,6 +9,7 @@ import { admin } from "./server";
 import { structured } from "./claude-run";
 import { brandContext } from "./brand-context";
 import { ideaMethod, voiceFaults, voiceText, type Voice } from "./voice-shared";
+import { PIECE_RULE, pieceText, properNames } from "./piece-text";
 import { inVoice, loadVoice } from "./voice";
 import { activeKw } from "./keywords-shared";
 import { TAGS_ID, type TagsData } from "./content-shared";
@@ -22,8 +23,8 @@ const schema = {
     ideas: {
       type: "array",
       items: {
-        type: "object", additionalProperties: false, required: ["key", "theme", "title", "hook", "visual", "structure", "basedOn"],
-        properties: { key: S, theme: S, title: S, hook: S, visual: S, structure: { type: "array", items: S }, basedOn: { type: "array", items: S } },
+        type: "object", additionalProperties: false, required: ["key", "theme", "title", "sub", "hook", "visual", "structure", "basedOn"],
+        properties: { key: S, theme: S, title: S, sub: S, hook: S, visual: S, structure: { type: "array", items: S }, basedOn: { type: "array", items: S } },
       },
     },
   },
@@ -47,6 +48,7 @@ function prompt(b: Brand, asks: IdeaAsk[], themes: string[], voice: Voice | null
     `Regras:`,
     `- Específica: nomeia o produto, a receita, o momento ou o lugar concreto. Nada de "partilhar dicas" ou "mostrar o produto": diz qual dica e qual produto, em que cena.`,
     voice ? `- title: o texto que fica escrito na peça, tal como a marca o escreveria.` : `- title: a ideia numa frase (até 90 caracteres).`,
+    `- ${PIECE_RULE}`,
     `- hook: a primeira frase da legenda, já escrita, no tom da marca, sem o nome da marca, sem números que não estejam nos dados.`,
     `- visual: o que se vê, em concreto (enquadramento, objetos, pessoas, luz), numa frase.`,
     `- structure: 3 a 5 partes por ordem, cada uma com a informação concreta (o passo, a quantidade, o erro e a solução) e começada pela parte (ex.: "Capa: …", "Slide 2: …", "Plano 1: …", "Legenda: …", "Fecho: …").`,
@@ -74,16 +76,18 @@ export async function buildRivalIdeas(brandId: string, asks: IdeaAsk[]): Promise
   if (list.length && themes.length) {
     const voice = await loadVoice(brandId);
     data.voice = !!voice;
+    const names = properNames(b.name, voice?.pieces.map((p) => p.caption) ?? []);
     const res = await structured<{ ideas: (RivalIdea & { key: string })[] }>(prompt(b, list, themes, voice), schema, { effort: "medium", maxTokens: 6000 });
     const factsOf = (a: IdeaAsk) => [a.why, ...a.sources.map((s) => `${s.caption} ${s.angle} ${s.visual} ${n1(s.ratio)}`)].join(" ");
-    const said = await inVoice(voice, (res.ideas ?? []).map((i) => ({ key: String(i.key).trim(), about: `${i.theme}. ${i.visual}`, texts: [{ label: "Texto da peça", text: i.title }, { label: "Primeira frase da legenda", text: i.hook }] })), list.map(factsOf).join("\n"));
+    const said = await inVoice(voice, (res.ideas ?? []).map((i) => ({ key: String(i.key).trim(), about: `${i.theme}. ${i.visual}`, texts: [{ label: "Texto da peça", text: i.title }, { label: "Primeira frase da legenda", text: i.hook }, { label: "Frase que acompanha o título na peça", text: i.sub ?? "" }] })), list.map(factsOf).join("\n"));
     for (const a of list) {
       const x = (res.ideas ?? []).find((i) => String(i.key).trim() === a.key);
       if (!x) continue;
-      const [title, hook] = said.get(a.key) ?? [x.title, x.hook];
+      const [t, hook, s] = said.get(a.key) ?? [x.title, x.hook, x.sub ?? ""];
+      const { head: title, sub } = pieceText(t, names, s);
       if (voiceFaults(title, voice).length) continue;
       const facts = factsOf(a);
-      const ok = checkIdea({ ...x, title, hook }, { themes, brandName: b.name, sourceIds: a.sources.map((s) => s.id), facts });
+      const ok = checkIdea({ ...x, title, sub, hook }, { themes, brandName: b.name, sourceIds: a.sources.map((s) => s.id), facts });
       if (ok) data.ideas[a.key] = ok;
     }
   }

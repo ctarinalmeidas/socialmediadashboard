@@ -6,6 +6,7 @@ import { isLive, LIVE_HINT, postApi } from "@/lib/api-client";
 import { BRAND_FIELDS } from "@/lib/constants";
 import { fieldValue, setField } from "@/lib/brand";
 import { uid } from "@/lib/format";
+import { LINKS } from "./brand-links";
 import type { Brand, BrandField, BrandIntel } from "@/lib/types";
 
 /** O Claude lê os links da marca e propõe a ficha. A pessoa escolhe campo a campo o que entra. */
@@ -15,7 +16,7 @@ export function BrandResearch({ brand, auto }: { brand: Brand; auto?: boolean })
   const [busy, setBusy] = useState(false);
   const [sel, setSel] = useState<Record<string, boolean>>({});
   const [dismissed, setDismissed] = useState("");
-  const urls = Object.values(brand.links).filter(Boolean) as string[];
+  const urls = LINKS.map((l) => brand.links[l.key]).filter(Boolean) as string[];
 
   useEffect(() => {
     if (!latest) return;

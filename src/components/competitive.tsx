@@ -7,6 +7,8 @@ import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { fmt } from "@/lib/metrics";
 import type { IdeaDraft } from "@/lib/idea-bank";
+import { pieceNote } from "@/lib/piece-text";
+import { PieceCopy } from "./piece-copy";
 import { IdeaActions } from "./to-brainstorm";
 import { setMedians, type ContentPlan, type ContentRec, type SetRow, type TagPlan, type TagRec } from "@/lib/competitive";
 import { firstLine as capLine, type PostTags } from "@/lib/content-shared";
@@ -117,7 +119,7 @@ export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, self
   const [open, setOpen] = useState<number | null>(null);
   const draft = (r: TagRec, idea?: RivalIdea): IdeaDraft => ({
     title: idea?.title ?? r.action, page: "Concorrentes", section: "Recomendações", href: "/concorrentes?separador=oportunidades", url: r.examples[0]?.post.url, pillar: idea?.theme ?? (r.dim === "subject" ? r.value : ""),
-    why: idea ? [`Tema: ${idea.theme}`, `Abertura: ${idea.hook}`, `Imagem: ${idea.visual}`, `Estrutura: ${idea.structure.join(" / ")}`, `Porquê: ${r.why}`].join("\n") : `${r.why} ${r.how}`,
+    why: idea ? [pieceNote(idea.title, idea.sub), `Tema: ${idea.theme}`, `Abertura: ${idea.hook}`, `Imagem: ${idea.visual}`, `Estrutura: ${idea.structure.join(" / ")}`, `Porquê: ${r.why}`].filter(Boolean).join("\n") : `${r.why} ${r.how}`,
   });
   const ex = (x: Scored, own: boolean) => {
     const t = (own ? selfTag : rivalTag)(x.post.id);
@@ -166,7 +168,7 @@ export function TagRecommendations({ plan, brand, onPost, nameOf, rivalTag, self
                     <div id={id} className="cr-detail">
                       {idea && (
                         <dl className="cr-post">
-                          <dt>Publicação</dt><dd className="cr-hook">{idea.title}</dd>
+                          <dt>Publicação</dt><dd><PieceCopy brand={brand} text={idea.title} sub={idea.sub} /></dd>
                           <dt>Abertura</dt><dd>{idea.hook}</dd>
                           <dt>Imagem</dt><dd>{idea.visual}</dd>
                           <dt>Estrutura</dt><dd><ol className="cr-steps">{idea.structure.map((x) => <li key={x}>{x}</li>)}</ol></dd>

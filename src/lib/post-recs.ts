@@ -16,6 +16,7 @@ import { verified } from "./overview";
 import { FORMATS, PLATFORMS } from "./constants";
 import { productText } from "./products-shared";
 import { CLICHE, noDashes, unknownClaims, VAGUE_TITLE } from "./idea-method";
+import { PIECE_RULE, pieceText, properNames } from "./piece-text";
 import { ideaMethod, voiceFaults, voiceText, type Voice } from "./voice-shared";
 
 /** Um facto sobre a própria marca (o que é, o que vende, de onde vem), com a origem. */
@@ -26,6 +27,8 @@ export interface PostRecEvidence { id: string; source: string; label: string; hr
 export interface PostRec {
   /** A ideia, específica (nunca só o formato ou a mecânica). */
   title: string;
+  /** A frase mais pequena que acompanha o título na peça (as leituras até 24/12 não têm). */
+  sub?: string;
   format: string;
   platform: string;
   pillar: string;
@@ -105,7 +108,8 @@ export function recPrompt(brand: Brand, m: BrandFact[], facts: Fact[], context: 
     "6) why = uma frase com os números dos factos citados (multiplicador face à mediana, interações, número de publicações). Só números que existem nos factos.\n" +
     "7) measure = a métrica que diz se resultou, ligada ao padrão citado (ex.: guardados, partilhas, comentários, visualizações).\n" +
     "8) Proibido: passatempos, sorteios, concursos, 'marca um amigo', datas comemorativas genéricas, bom dia, dicas genéricas, perguntas vazias ao público, inventar produtos, preços, prémios ou números que não estão nos factos.\n" +
-    (voice ? "9) As 6 diferentes entre si, repartidas pelos tipos de publicação da marca na proporção em que ela os faz." : "9) As 6 diferentes entre si (temas e formatos variados). title até 10 palavras, diz a ideia e não o formato.")
+    (voice ? "9) As 6 diferentes entre si, repartidas pelos tipos de publicação da marca na proporção em que ela os faz." : "9) As 6 diferentes entre si (temas e formatos variados). title até 10 palavras, diz a ideia e não o formato.") +
+    `\n10) ${PIECE_RULE}`
   );
 }
 
@@ -116,9 +120,9 @@ export const recSchema = {
       type: "array",
       items: {
         type: "object", additionalProperties: false,
-        required: ["title", "format", "platform", "pillar", "hook", "concept", "steps", "why", "measure", "facts"],
+        required: ["title", "sub", "format", "platform", "pillar", "hook", "concept", "steps", "why", "measure", "facts"],
         properties: {
-          title: { type: "string" }, format: { type: "string" }, platform: { type: "string" }, pillar: { type: "string" },
+          title: { type: "string" }, sub: { type: "string" }, format: { type: "string" }, platform: { type: "string" }, pillar: { type: "string" },
           hook: { type: "string" }, concept: { type: "string" }, steps: { type: "array", items: { type: "string" } }, why: { type: "string" }, measure: { type: "string" },
           facts: { type: "array", items: { type: "string" } },
         },
@@ -147,8 +151,9 @@ export function checkRecs(raw: PostRec[], brand: Pick<Brand, "name" | "pillars">
   const rejected: { title: string; why: RecReject }[] = [];
   const seen = new Set<string>();
   const brandName = norm(brand.name || "");
+  const names = properNames(brand.name || "", voice?.pieces.map((p) => p.caption) ?? []);
   for (const r of raw ?? []) {
-    const title = plain(noDashes(r.title)), hook = plain(noDashes(r.hook)), concept = plain(noDashes(r.concept));
+    const { head: title, sub } = pieceText(plain(noDashes(r.title)), names, plain(noDashes(r.sub ?? ""))), hook = plain(noDashes(r.hook)), concept = plain(noDashes(r.concept));
     const steps = (r.steps ?? []).map((x) => plain(noDashes(x)).replace(/^(slide|plano|cena|frame)\s*\d+\s*[:.·-]\s*/i, "")).filter(Boolean).slice(0, 8);
     const reject = (why: RecReject) => rejected.push({ title, why });
     if (!title || !hook || !concept) { reject("incompleta"); continue; }
@@ -157,14 +162,14 @@ export function checkRecs(raw: PostRec[], brand: Pick<Brand, "name" | "pillars">
     const fs = ids.map((id) => fById.get(id)).filter((x): x is Fact => !!x);
     if (!ms.length) { reject("sem-factos-marca"); continue; }
     if (!fs.some((f) => EVIDENCE_SOURCES.includes(f.source))) { reject("sem-evidencia"); continue; }
-    const body = `${title} ${hook} ${concept}`;
+    const body = `${title} ${sub} ${hook} ${concept}`;
     if (GENERIC.test(body) || VAGUE_TITLE.test(title) || CLICHE.test(`${body} ${steps.join(" ")}`)) { reject("generica"); continue; }
     if (voiceFaults(title, voice).length) { reject("fora-do-tom"); continue; }
     if (unknownClaims(steps.join("\n"), allText).length) { reject("numeros"); continue; }
     // Específica: o texto partilha pelo menos uma palavra com significado com os factos da marca citados.
     const mStems = new Set(ms.flatMap((x) => words(x.text)).map(stem));
     if (!words(body).some((w) => mStems.has(stem(w)))) { reject("nao-especifica"); continue; }
-    const said = `${hook}. ${concept}`.replace(/\s+/g, " ").trim();
+    const said = `${sub ? `${sub}. ` : ""}${hook}. ${concept}`.replace(/\s+/g, " ").trim();
     if (verified(said, allText) !== said) { reject("numeros"); continue; }
     if (brandName && norm(hook).startsWith(brandName)) { reject("nome-da-marca"); continue; }
     const key = norm(title);
@@ -172,7 +177,7 @@ export function checkRecs(raw: PostRec[], brand: Pick<Brand, "name" | "pillars">
     seen.add(key);
     const pillar = (brand.pillars ?? []).find((p) => norm(p) === norm(r.pillar || "")) ?? "";
     ok.push({
-      title, hook: hook.replace(/^["“”']+|["“”']+$/g, ""), concept, steps,
+      title, ...(sub ? { sub } : {}), hook: hook.replace(/^["“”']+|["“”']+$/g, ""), concept, steps,
       format: fixFormat(r.format) || "Carrossel", platform: fixPlatform(r.platform) || "Instagram", pillar,
       why: verified(plain(r.why), allText), measure: (r.measure || "").trim(),
       facts: [...ms.map((x) => x.id), ...fs.map((x) => x.id)],

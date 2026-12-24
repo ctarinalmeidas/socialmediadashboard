@@ -16,12 +16,14 @@ import { stratOf } from "@/lib/strategy";
 import { today } from "@/lib/format";
 import type { Brand } from "@/lib/types";
 import { AutoText } from "./brief";
+import { BrandComments } from "./brand-comments";
 import { BrandAssets } from "./brand-assets";
 import { ReadLogList } from "./brand-audit";
 import { BrandKeywords } from "./brand-keywords";
 import { BrandLinksCard } from "./brand-links";
 import { BrandResearch } from "./brand-research";
 import { IntegrationsPanel } from "./integrations";
+import { PieceCopy } from "./piece-copy";
 import { Media } from "./ui";
 
 type Save = (b: Brand) => void;
@@ -137,7 +139,7 @@ export function BrandTone({ brand, save, onPosts }: { brand: Brand; save: Save; 
                   <div className="mk-fam-t"><h3>{f.name}</h3><span>{Math.round((f.posts.length / total) * 100)}%</span></div>
                   <p>{f.when}</p>
                   <div className="mk-fam-x">
-                    {f.posts.filter((id) => pieces.has(id)).slice(0, 3).map((id) => { const p = pieces.get(id)!; return <figure key={id}><Media url={media.get(id)} seed={id} /><figcaption>{(p.cover || p.caption).replace(/\s*\n\s*/g, " ")}</figcaption></figure>; })}
+                    {f.posts.filter((id) => pieces.has(id)).slice(0, 3).map((id) => { const p = pieces.get(id)!; return <figure key={id}><Media url={media.get(id)} seed={id} /><figcaption>{p.cover ? <PieceCopy brand={brand} text={p.cover} /> : p.caption}</figcaption></figure>; })}
                   </div>
                   <dl><dt>Texto da peça</dt><dd>{f.cover}</dd><dt>Legenda</dt><dd>{f.caption}</dd></dl>
                 </article>
@@ -183,11 +185,11 @@ export function BrandAudience({ brand, save }: { brand: Brand; save: Save }) {
       )}
       {kinds.length > 0 && (
         <section className="mk-card">
-          <header><h2>O que dizem nos comentários</h2></header>
+          <header><h2>Dúvidas e opiniões</h2></header>
           <div className="mk-facts">{kinds.map((k) => <div key={k}><h3>{SIGNAL[k] ?? "Comentários"}</h3><ul>{signals.filter((s) => s.kind === k).slice(0, 5).map((s) => <li key={s.text}>“{s.text}”</li>)}</ul></div>)}</div>
         </section>
       )}
-      {!personas.length && !seen.length && !kinds.length && <None title="Sem segmentos" text="A auditoria identifica o público a partir do site e dos comentários." />}
+      <BrandComments brand={brand} />
     </div>
   );
 }
