@@ -11,7 +11,7 @@ import { activeKw, TIER_LABEL, type KwTier } from "./keywords-shared";
 import { scorePosts } from "./outliers";
 import { priceLine, productPrefs, PRODUCTS_ID, shownProducts, type ProductsData } from "./products-shared";
 import { stratOf } from "./strategy";
-import { piecesOf, voiceData, voicePosts } from "./voice-shared";
+import { piecesOf, sureCovers, voiceData, voicePosts } from "./voice-shared";
 
 export interface DossierLine { label: string; text: string; url?: string }
 export interface DossierSection { id: string; title: string; source: string; lines: DossierLine[]; href?: string; hrefLabel?: string }
@@ -82,7 +82,7 @@ export function brandDossier(brand: Brand, db: DossierDb, today: string): Dossie
 
   // Os textos tal como foram publicados: é daqui que sai o tom de todas as recomendações (Cat, 24/12).
   const published = voicePosts(db.competitor_posts, brand.id), url = new Map(published.map((p) => [p.id, p.url]));
-  const texts = piecesOf(published, heard?.covers ?? {});
+  const texts = piecesOf(published, sureCovers(heard));
   add({
     id: "textos", title: "Textos publicados", source: `${texts.length} publicações, sem alterações`, lines: texts.flatMap((p) => [
       { label: `${p.platform}, ${day(p.date)}`, text: p.cover ? `Na peça:\n${p.cover}` : "", url: url.get(p.id) || undefined },

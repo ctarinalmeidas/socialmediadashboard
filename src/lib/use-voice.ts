@@ -2,13 +2,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { isLive, postApi } from "./api-client";
 import { useStore } from "./store";
-import { bookDue, piecesOf, unread, voiceData, voicePosts } from "./voice-shared";
+import { MIN_PIECES, voiceData, voicePosts } from "./voice-shared";
 import type { Brand } from "./types";
 
 const running = new Set<string>();
 
 /**
- * Lê sozinho o tom real da marca quando falta ou há publicações novas (no máximo 3 pedidos por sessão).
+ * A leitura das publicações faz-se na auditoria (Cat, 24/12). Aqui só se lê sozinho o tom de uma marca que ainda não tem nenhum, para as
+ * recomendações não saírem sem ele (no máximo 3 pedidos por sessão).
  * `ready`: já há leitura. `waiting`: a primeira leitura está a caminho, vale a pena esperar por ela antes de pedir recomendações.
  */
 export function useVoice(brand: Brand | null | undefined): { ready: boolean; waiting: boolean } {
@@ -17,8 +18,7 @@ export function useVoice(brand: Brand | null | undefined): { ready: boolean; wai
   const data = useMemo(() => voiceData(db.insights, id), [db.insights, id]);
   const due = useMemo(() => {
     if (!id) return false;
-    const posts = voicePosts(db.competitor_posts, id);
-    return unread(posts, data).length > 0 || bookDue(piecesOf(posts, data?.covers ?? {}).length, data);
+    return !data?.book && voicePosts(db.competitor_posts, id).length >= MIN_PIECES;
   }, [db.competitor_posts, data, id]);
   const [busy, setBusy] = useState(false);
   const [gaveUp, setGaveUp] = useState("");

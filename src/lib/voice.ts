@@ -4,22 +4,23 @@ import "server-only";
  * proposta, compara-a com os textos reais e reescreve o que não soa à marca. Gemini no nível gratuito (ou o Claude, se houver chave).
  */
 import { admin, liveServer } from "./server";
-import { see, structured } from "./claude-run";
+import { NoImages, see, structured } from "./claude-run";
 import { secondsLeft } from "./apify";
 import { unknownClaims, noDashes } from "./idea-method";
-import { bookDue, piecesOf, plain, unread, voiceData, voiceFaults, voiceOf, voicePosts, voiceText, VOICE_ID, VOICE_VERSION, type Voice, type VoiceBook, type VoiceData, type VoicePiece } from "./voice-shared";
+import { bookDue, piecesOf, plain, SAMPLE_MIN, sameText, sureCovers, unread, voiceData, voiceFaults, voiceOf, voicePosts, voiceText, VOICE_ID, VOICE_VERSION, type Voice, type VoiceBook, type VoiceData, type VoicePiece } from "./voice-shared";
 import type { CompetitorPost, Insight } from "./types";
 
 const S = { type: "string" }, L = { type: "array", items: S };
 const obj = (properties: Record<string, unknown>) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
-const BATCH = 10;
+/** Poucas imagens por pedido, para o texto de uma não passar para outra. */
+const BATCH = 6;
 const MAX_READ = 120;
 
 async function load(brandId: string): Promise<{ row: Pick<Insight, "id" | "data">[]; posts: CompetitorPost[] }> {
-  const sb = admin(), since = new Date(Date.now() - 365 * 86400000).toISOString();
+  const sb = admin();
   const [a, b] = await Promise.all([
     sb.from("insights").select("id, data").eq("id", VOICE_ID(brandId)),
-    sb.from("competitor_posts").select("*").eq("competitor_id", `self-${brandId}`).gte("posted_at", since).order("posted_at", { ascending: false }).limit(400),
+    sb.from("competitor_posts").select("*").eq("competitor_id", `self-${brandId}`).order("posted_at", { ascending: false }).limit(400),
   ]);
   if (a.error || b.error) throw new Error((a.error ?? b.error)!.message);
   return { row: (a.data ?? []) as Pick<Insight, "id" | "data">[], posts: (b.data ?? []) as CompetitorPost[] };
@@ -37,10 +38,50 @@ const COVER_ASK =
   "Mantém também as maiúsculas. Uma linha do desenho por linha, pela ordem de leitura, incluindo as frases em letra manuscrita e as assinaturas da marca. " +
   "Fica de fora: o logótipo, o que está impresso em embalagens, rótulos ou objetos, e os botões da rede. Sem texto por cima da imagem ou sem imagem, devolve \"\". Usa os ids dados.\n\nPUBLICAÇÕES";
 
-async function readCovers(posts: CompetitorPost[]): Promise<Record<string, string>> {
-  const r = await see<{ posts: { id: string; text: string }[] }>(COVER_ASK, posts.map((p) => ({ label: `[${p.id}]`, image: p.media_url })), obj({ posts: { type: "array", items: obj({ id: S, text: S }) } }), { light: true, maxTokens: 5000 });
-  const ids = new Set(posts.map((p) => p.id));
-  return Object.fromEntries((r.posts ?? []).filter((x) => ids.has(x.id)).map((x) => [x.id, String(x.text ?? "").replace(/[ \t]+/g, " ").trim()]));
+/** Segunda leitura, com outro pedido e outra ordem, para não repetir o mesmo engano. */
+const CHECK_ASK =
+  "Para cada imagem, escreve letra a letra as frases que o designer pôs na composição. Lê devagar: acentos, vírgulas, pontos de exclamação, palavras partidas em duas linhas e letra manuscrita. " +
+  "Se uma palavra não se lê com certeza, escreve o que está visível, sem adivinhar nem completar pelo sentido. Segue a ordem de leitura e mantém as maiúsculas e as linhas. " +
+  "Ignora o logótipo, os rótulos e embalagens dos produtos e os botões da rede. Sem frases na composição, devolve \"\". Cada texto pertence só à imagem que vem logo a seguir ao seu id.\n\nIMAGENS";
+
+/** Uma leitura das imagens. Só devolve as que abriram: uma imagem que não abriu não é uma peça sem texto. */
+async function transcribe(ask: string, posts: CompetitorPost[], light: boolean): Promise<{ text: Record<string, string>; shut: string[] }> {
+  const opened = new Set<number>();
+  try {
+    const r = await see<{ posts: { id: string; text: string }[] }>(ask, posts.map((p) => ({ label: `[${p.id}]`, image: p.media_url })), obj({ posts: { type: "array", items: obj({ id: S, text: S }) } }), { light, maxTokens: 5000, opened });
+    const ids = new Set(posts.filter((_, i) => opened.has(i)).map((p) => p.id));
+    return {
+      text: Object.fromEntries((r.posts ?? []).map((x) => ({ ...x, id: x.id.replace(/^\[|\]$/g, "") })).filter((x) => ids.has(x.id)).map((x) => [x.id, String(x.text ?? "").replace(/[ \t]+/g, " ").trim()])),
+      shut: posts.filter((p) => !ids.has(p.id)).map((p) => p.id),
+    };
+  } catch (e) {
+    if (e instanceof NoImages) return { text: {}, shut: posts.map((p) => p.id) };
+    throw e;
+  }
+}
+
+/** Lê cada imagem duas vezes em separado. Se não coincidem, uma terceira leitura desempata; sem acordo, o texto fica em dúvida. */
+async function readCovers(posts: CompetitorPost[]): Promise<Required<Pick<VoiceData, "covers" | "checks" | "closed">>> {
+  const out: Awaited<ReturnType<typeof readCovers>> = { covers: {}, checks: {}, closed: {} }, now = new Date().toISOString();
+  const [a, b] = await Promise.all([transcribe(COVER_ASK, posts, true), transcribe(CHECK_ASK, [...posts].reverse(), true)]);
+  const shut = a.shut.filter((id) => b.shut.includes(id));
+  shut.forEach((id) => { out.closed[id] = now; });
+  const split: CompetitorPost[] = [];
+  for (const p of posts) {
+    const x = a.text[p.id], y = b.text[p.id];
+    if (shut.includes(p.id) || (x === undefined && y === undefined)) continue;
+    if (x !== undefined && y !== undefined && sameText(x, y)) { out.covers[p.id] = x; out.checks[p.id] = "ok"; } else split.push(p);
+  }
+  if (split.length) {
+    const c = await transcribe(COVER_ASK, split, false);
+    for (const p of split) {
+      const z = c.text[p.id], x = a.text[p.id], y = b.text[p.id];
+      if (z === undefined) continue; // fica por ler; volta na próxima vez
+      const agreed = [x, y].some((t) => t !== undefined && sameText(t, z));
+      out.covers[p.id] = z; out.checks[p.id] = agreed ? "ok" : "duvida";
+    }
+  }
+  return out;
 }
 
 const bookSchema = obj({
@@ -76,7 +117,7 @@ async function readBook(name: string, pieces: VoicePiece[]): Promise<VoiceBook> 
 }
 
 /** Lê o que falta (texto das peças novas) e refaz a leitura do tom quando é preciso. O que não couber no tempo fica para a vez seguinte. */
-export async function readVoice(brandId: string, max = MAX_READ): Promise<{ added: number; left: number; book: boolean }> {
+export async function readVoice(brandId: string, max = MAX_READ): Promise<{ added: number; left: number; book: boolean; /** Publicações da amostra e textos confirmados. */ posts: number; sure: number }> {
   const sb = admin();
   const { data: brand } = await sb.from("brands").select("name").eq("id", brandId).maybeSingle();
   if (!brand) throw new Error("Marca não encontrada.");
@@ -92,32 +133,23 @@ export async function readVoice(brandId: string, max = MAX_READ): Promise<{ adde
   for (let i = 0; i < todo.length; i += BATCH * 2) {
     if (secondsLeft() < 110) break;
     const got = await Promise.allSettled([todo.slice(i, i + BATCH), todo.slice(i + BATCH, i + BATCH * 2)].filter((l) => l.length).map(readCovers));
-    const covers = Object.assign({}, ...got.map((g) => (g.status === "fulfilled" ? g.value : {}))) as Record<string, string>;
-    if (!Object.keys(covers).length) { const f = got.find((g): g is PromiseRejectedResult => g.status === "rejected"); if (f) console.warn("[voz]", brandId, f.reason); break; }
-    added += Object.keys(covers).length;
-    d = { ...d, covers: { ...d.covers, ...covers } };
+    const done = got.flatMap((g) => (g.status === "fulfilled" ? [g.value] : []));
+    if (!done.some((x) => Object.keys(x.checks).length + Object.keys(x.closed).length)) { const f = got.find((g): g is PromiseRejectedResult => g.status === "rejected"); if (f) console.warn("[voz]", brandId, f.reason); break; }
+    for (const x of done) {
+      added += Object.keys(x.checks).length;
+      d = { ...d, covers: { ...d.covers, ...x.covers }, checks: { ...d.checks, ...x.checks }, closed: { ...d.closed, ...x.closed } };
+    }
     await save();
   }
-  const left = unread(posts, d).length, pieces = piecesOf(posts, d.covers);
+  const left = unread(posts, d).length, pieces = piecesOf(posts, sureCovers(d));
   let book = false;
   // Com peças por ler, espera pela vez seguinte, a não ser que já haja uma amostra que chegue.
-  if (bookDue(pieces.length, d) && (!left || Object.values(d.covers).length >= 30 || !added) && secondsLeft() > 60) {
+  if (bookDue(pieces.length, d) && (!left || !added || (!d.book && pieces.length >= SAMPLE_MIN)) && secondsLeft() > 60) {
     d = { ...d, book: await readBook(brand.name as string, pieces), read: pieces.length, bookAt: new Date().toISOString(), v: VOICE_VERSION };
     await save();
     book = true;
   }
-  return { added, left, book };
-}
-/** Cron da manhã: todas as marcas, primeiro as que ainda não têm leitura. */
-export async function readVoices(): Promise<Record<string, string>> {
-  const sb = admin(), out: Record<string, string> = {};
-  const [{ data: brands }, { data: rows }] = await Promise.all([sb.from("brands").select("id"), sb.from("insights").select("brand_id, created_at").eq("kind", "voice")]);
-  const at = new Map((rows ?? []).map((r) => [r.brand_id as string, r.created_at as string]));
-  for (const id of (brands ?? []).map((b) => b.id as string).sort((a, b) => (at.get(a) ?? "").localeCompare(at.get(b) ?? ""))) {
-    if (secondsLeft() < 120) { out[id] = "fica para a próxima"; continue; }
-    try { const r = await readVoice(id); out[id] = `${r.added} peças lidas${r.book ? ", tom atualizado" : ""}`; } catch (e) { out[id] = e instanceof Error ? e.message : "erro"; }
-  }
-  return out;
+  return { added, left, book, posts: posts.length, sure: posts.filter((p) => d.checks?.[p.id] === "ok").length };
 }
 
 /* ---------- Comparação com os textos reais ---------- */

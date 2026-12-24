@@ -2,19 +2,11 @@ import { NextResponse } from "next/server";
 import { withBudget } from "@/lib/apify";
 import { liveServer, requireTeam } from "@/lib/server";
 import { apiError, aiReady, NO_AI } from "@/lib/claude-run";
-import { readVoice, readVoices } from "@/lib/voice";
+import { readVoice } from "@/lib/voice";
 
 export const maxDuration = 300;
 
-/** Cron da manhã (vercel.json), entre a recolha das publicações e a leitura do dia: o tom de todas as marcas. */
-async function handleGET(req: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
-  if (!liveServer || !aiReady()) return NextResponse.json({ skipped: true });
-  return NextResponse.json(await readVoices());
-}
-
-/** O tom de uma marca, na auditoria ou ao abrir uma página que o usa. Body: { brand_id }. */
+/** Lê os textos das publicações e o tom de uma marca: na auditoria (marca nova ou "Refazer a auditoria"). Body: { brand_id }. */
 async function handlePOST(req: Request) {
   const auth = await requireTeam(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -30,5 +22,4 @@ async function handlePOST(req: Request) {
   }
 }
 
-export const GET = (req: Request) => withBudget(280_000, () => handleGET(req));
 export const POST = (req: Request) => withBudget(280_000, () => handlePOST(req));

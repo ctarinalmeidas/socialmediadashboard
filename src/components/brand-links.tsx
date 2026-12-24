@@ -18,7 +18,7 @@ export const LINKS: { key: keyof BrandLinks; label: string; icon: string }[] = [
 export function BrandLinksCard({ brand, save, bare }: { brand: Brand; save: (b: Brand) => void; bare?: boolean }) {
   return (
     <div className={bare ? "col" : "card pad"} id="links">
-            <div className="section-title"><h2>Links</h2><span className="muted small">ponto de partida da auditoria e da recolha de dados públicos</span></div>
+            <div className="section-title"><h2>Site e redes</h2></div>
             <div className="grid g3" style={{ gap: 12 }}>
               {LINKS.map((l) => (
                 <label key={l.key} className="field">

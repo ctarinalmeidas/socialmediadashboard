@@ -63,18 +63,6 @@ export function isVideo(post: Post) {
   return VIDEO_FORMATS.includes(post.format);
 }
 
-/** O que falta ao brief para os criativos poderem avançar. */
-export function briefGaps(post: Post): string[] {
-  const gaps: string[] = [];
-  if (!post.concept.trim()) gaps.push("conceito");
-  if (!post.spec.trim()) gaps.push("especificações");
-  if (!post.due) gaps.push("data de entrega");
-  if (isVideo(post) ? !post.script.trim() && post.slides.length === 0 : post.slides.length === 0) gaps.push("copy do criativo");
-  if (!post.caption.trim()) gaps.push("legenda");
-  if (post.refs.length === 0) gaps.push("referências");
-  return gaps;
-}
-
 export function briefText(post: Post, brandName: string): string {
   const lines = [
     `${brandName} · ${post.title}`,
