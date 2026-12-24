@@ -500,14 +500,3 @@ export function RadarPage({ brand }: { brand: Brand }) {
   );
 }
 
-/** Visão geral: só as oportunidades que tocam a marca, em curto. */
-export function RadarBrief({ brand }: { brand: Brand }) {
-  const { data, busy } = useRadar(brand);
-  if (!data?.ideas.length && !busy) return null;
-  return (
-    <section className="ov-panel" aria-labelledby="ov-trends">
-      <div className="ov-h"><h2 id="ov-trends">Tendências do nicho</h2><span className="ov-meta">{busy ? "Atualização em curso" : "Oportunidades recomendadas, com o dado que as fundamenta"}</span><span className="spacer" /><Link href="/tendencias" className="ov-link">Ver Tendências</Link></div>
-      {data && <div className="rd-ideas compact">{data.ideas.slice(0, 3).map((i) => <IdeaCard key={`${i.source}-${i.trend}`} i={i} brand={brand} />)}</div>}
-    </section>
-  );
-}
