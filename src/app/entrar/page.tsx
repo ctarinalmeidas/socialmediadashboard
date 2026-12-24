@@ -28,7 +28,7 @@ export default function SignIn() {
   return (
     <div className="auth">
       <form className="card" onSubmit={send}>
-        <div className="row"><span className="logo-mark" /><b>Digital Connection</b></div>
+        <div className="row"><span className="logo-mark" /><b>Social Media Dashboard</b></div>
         <h1 style={{ fontSize: 22 }}>Entrar</h1>
         {sent ? (
           <p className="muted">Enviámos um link para <b>{email}</b>. Abre-o neste dispositivo para entrar.</p>

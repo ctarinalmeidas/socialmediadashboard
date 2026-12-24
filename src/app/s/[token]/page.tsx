@@ -83,7 +83,7 @@ function Header({ data, subtitle }: { data: SharePayload; subtitle: string }) {
         <span className="muted">{subtitle}</span>
       </div>
       <span className="spacer" />
-      <span className="row small muted"><span className="logo-mark" style={{ width: 18, height: 18, borderRadius: 6 }} /> Digital Connection</span>
+      <span className="row small muted"><span className="logo-mark" style={{ width: 18, height: 18, borderRadius: 6 }} /> Social Media Dashboard</span>
     </header>
   );
 }

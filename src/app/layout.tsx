@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Digital Connection · Social",
+  title: "Social Media Dashboard",
   description: "Planeamento de conteúdo, briefs para criativos e aprovação de clientes.",
 };
 
