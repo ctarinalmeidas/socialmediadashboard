@@ -18,6 +18,7 @@ import { radarWindow, type RadarData } from "./radar-shared";
 import { brandWorks, diagnosis, sectorHeat, times } from "./overview";
 import { planFacts, type Fact } from "./plan-facts";
 import { brandFacts, checkRecs, recPrompt, recSchema, type PostRec } from "./post-recs";
+import { inVoice, loadVoice } from "./voice";
 import type { Brand, Competitor, CompetitorPost, Idea, Insight, PanoramaData, Post, Stat } from "./types";
 
 const fmtN = (v: number | null) => (v == null ? "sem dado" : Math.round(v).toLocaleString("pt-PT"));
@@ -107,8 +108,8 @@ export async function buildPanorama(brandId: string, opts: { sync?: boolean } = 
   const at = new Date().toISOString();
   const recs = await recommendPosts(b, {
     posts: (cal ?? []) as Post[], stats: (stats ?? []) as Stat[], competitors: accounts, competitor_posts: all, read, radar: radarRow,
-  }).catch((e) => { notes.push(`Publicações recomendadas: ${e instanceof Error ? e.message : "erro"}`); return { posts: [] as PostRec[], note: "A análise das publicações recomendadas falhou nesta leitura." }; });
-  const panorama: PanoramaData = { ...out, ...(read ? { content: read.content, rivals: read.rivals, recs: read.recs } : {}), posts: recs.posts, ...(recs.note ? { postsNote: recs.note } : {}), period: { from: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10), to: at.slice(0, 10) } };
+  }).catch((e) => { notes.push(`Publicações recomendadas: ${e instanceof Error ? e.message : "erro"}`); return { posts: [] as PostRec[], voiced: false, note: "A análise das publicações recomendadas falhou nesta leitura." }; });
+  const panorama: PanoramaData = { ...out, ...(read ? { content: read.content, rivals: read.rivals, recs: read.recs } : {}), posts: recs.posts, ...(recs.note ? { postsNote: recs.note } : {}), ...(recs.voiced ? { postsVoice: true } : {}), period: { from: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10), to: at.slice(0, 10) } };
   await sb.from("insights").insert({ id: crypto.randomUUID(), brand_id: brandId, kind: "panorama", data: panorama, sources: urlsIn(report), created_at: at });
   return { notes };
 }
@@ -121,7 +122,7 @@ export async function buildPanorama(brandId: string, opts: { sync?: boolean } = 
 async function recommendPosts(
   b: Brand,
   d: { posts: Post[]; stats: Stat[]; competitors: Competitor[]; competitor_posts: CompetitorPost[]; read: Awaited<ReturnType<typeof readContent>>; radar: { data: RadarData; created_at: string } | null },
-): Promise<{ posts: PostRec[]; note?: string }> {
+): Promise<{ posts: PostRec[]; note?: string; voiced?: boolean }> {
   const m = brandFacts(b);
   if (!m.length) return { posts: [], note: "Faltam os dados do site e as palavras-chave da marca: as recomendações aparecem depois da auditoria completa." };
   const sb = admin();
@@ -144,10 +145,15 @@ async function recommendPosts(
     add({ source: "Analítica", label: `${r.aspect}: “${p.caption.split("\n")[0].slice(0, 36).trim()}…”`, text: `Publicação da marca que resultou (${p.media_type}, ${p.posted_at.slice(0, 10)}, ${interactions(p).toLocaleString("pt-PT")} interações), ${r.aspect}: ${r.seen} O que repetir: ${r.rec}`, url: p.url || undefined, href: "/analitica", format: p.media_type });
   }
   if (!facts.some((f) => f.source !== "Estratégia")) return { posts: [], note: "Ainda não há publicações nem concorrentes com dados suficientes para recomendar publicações." };
-  const res = await structured<{ posts: PostRec[] }>(recPrompt(b, m, facts, brandContext(b)), recSchema, { effort: "medium", maxTokens: 16000 });
-  const { ok, rejected } = checkRecs(res.posts ?? [], b, m, facts, 3);
+  const voice = await loadVoice(b.id);
+  const res = await structured<{ posts: PostRec[] }>(recPrompt(b, m, facts, brandContext(b), voice), recSchema, { effort: "medium", maxTokens: 16000 });
+  // Antes da validação, cada proposta é posta ao lado das publicações reais e reescrita se não soar à marca.
+  const all = res.posts ?? [];
+  const said = await inVoice(voice, all.map((r, i) => ({ key: `R${i + 1}`, about: `${r.concept} Formato: ${r.format}.`, texts: [{ label: "Texto da peça", text: r.title }, { label: "Primeira frase da legenda", text: r.hook }] })), [...m, ...facts].map((f) => f.text).join("\n"));
+  const written = all.map((r, i) => { const [title, hook] = said.get(`R${i + 1}`) ?? [r.title, r.hook]; return { ...r, title, hook }; });
+  const { ok, rejected } = checkRecs(written, b, m, facts, 3, voice);
   if (rejected.length) console.log(`[panorama] ${b.id} recomendações recusadas:`, rejected);
-  return ok.length ? { posts: ok } : { posts: [], note: "Nenhuma proposta desta leitura estava apoiada nos dados e no que a marca vende; a próxima leitura tenta outra vez." };
+  return ok.length ? { posts: ok, voiced: !!voice } : { posts: [], voiced: !!voice, note: "Nenhuma proposta desta leitura estava apoiada nos dados e no que a marca vende; a próxima leitura tenta outra vez." };
 }
 
 /** Cron das 7h00: a leitura de todas as marcas, as mais antigas primeiro, até ao limite de tempo. */

@@ -7,9 +7,10 @@ import "server-only";
 import { admin } from "./server";
 import { secondsLeft } from "./apify";
 import { generateIdeas } from "./brainstorm";
-import { addBatch, BRAINSTORM_ID, brainstormOf, buildAsk, DAILY_NEED, dailyPoints, pointsFor } from "./brainstorm-shared";
+import { addBatch, BRAINSTORM_ID, brainstormOf, buildAsk, DAILY_NEED, dailyPoints, pointsFor, retire } from "./brainstorm-shared";
 import { TAGS_ID } from "./content-shared";
 import { PRODUCTS_ID } from "./products-shared";
+import { VOICE_ID } from "./voice-shared";
 import { lisbonDay } from "./monthly-report";
 import { addDays } from "./format";
 import type { PlanDb } from "./plan-facts";
@@ -38,7 +39,7 @@ async function loadBrand(brandId: string, today: string): Promise<PlanDb> {
   const [posts, stats, competitors, ideas, competitor_posts, fixed, ...kinds] = await Promise.all([
     of<PlanDb["posts"][number]>("posts"), of<PlanDb["stats"][number]>("stats"), of<PlanDb["competitors"][number]>("competitors"), of<PlanDb["ideas"][number]>("ideas"),
     pages<PlanDb["competitor_posts"][number]>((a, b) => sb.from("competitor_posts").select("*").eq("brand_id", brandId).gte("posted_at", addDays(today, -200)).order("id").range(a, b)),
-    pages<Insight>((a, b) => sb.from("insights").select("*").in("id", [TAGS_ID(brandId), `tags-rivals-${brandId}`, PRODUCTS_ID(brandId), BRAINSTORM_ID(brandId)]).order("id").range(a, b)),
+    pages<Insight>((a, b) => sb.from("insights").select("*").in("id", [TAGS_ID(brandId), `tags-rivals-${brandId}`, PRODUCTS_ID(brandId), BRAINSTORM_ID(brandId), VOICE_ID(brandId)]).order("id").range(a, b)),
     last("panorama"), last("radar", 8), last("trends"), last("oportunidades"), last("gsc"), last("comments"), last("ads"),
   ]);
   return { posts, stats, competitors, ideas, competitor_posts, insights: [...fixed, ...kinds.flat()] };
@@ -52,11 +53,12 @@ export async function dailyForBrand(brandId: string, today: string): Promise<str
   if (data.daily === today) return "já atualizado";
   const points = dailyPoints(pointsFor(brand as Brand, db, today), data);
   if (points.length < 3) return "sem dados suficientes";
-  const { ideas } = await generateIdeas(buildAsk(brand as Brand, db, points, data, today, DAILY_NEED));
+  const ask = buildAsk(brand as Brand, db, points, data, today, DAILY_NEED);
+  const { ideas } = await generateIdeas(ask);
   // A equipa pode ter mexido no Brainstorm entretanto: junta-se à versão mais recente.
   const { data: row, error: re } = await sb.from("insights").select("*").eq("id", BRAINSTORM_ID(brandId)).maybeSingle();
   if (re) throw new Error(re.message);
-  const now = brainstormOf(row ? [row as Insight] : [], brandId);
+  const now = retire(brainstormOf(row ? [row as Insight] : [], brandId), !!ask.voice);
   const { error } = await sb.from("insights").upsert({ id: BRAINSTORM_ID(brandId), brand_id: brandId, kind: "brainstorm", data: { ...addBatch(now, ideas, points, true), daily: today }, sources: [], created_at: new Date().toISOString() });
   if (error) throw new Error(error.message);
   return `${ideas.length} ideias`;

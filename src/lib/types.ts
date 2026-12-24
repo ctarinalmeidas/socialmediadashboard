@@ -318,13 +318,15 @@ export interface PanoramaData {
   posts?: import("./post-recs").PostRec[];
   /** Porque não há publicações recomendadas nesta leitura (falta site, palavras-chave ou dados). */
   postsNote?: string;
+  /** As recomendações foram escritas com o tom real da marca (`voice-shared.ts`). */
+  postsVoice?: boolean;
   period: { from: string; to: string };
 }
 export interface Insight {
   id: string;
   brand_id: string;
   /** panorama = leitura das contas públicas; afinar = sugestões a partir dos resultados (dados noutro formato). */
-  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh" | "tool" | "trends" | "radar" | "rivals" | "tags" | "rivalpool" | "followers" | "rivalideas" | "blogs" | "note" | "report" | "products" | "brainstorm";
+  kind: "panorama" | "afinar" | "oportunidades" | "anuncios" | "gsc" | "ads" | "comments" | "assets" | "refresh" | "tool" | "trends" | "radar" | "rivals" | "tags" | "rivalpool" | "followers" | "rivalideas" | "blogs" | "note" | "report" | "products" | "brainstorm" | "voice";
   data: PanoramaData;
   sources: string[];
   created_at: string;

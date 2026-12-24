@@ -3514,7 +3514,7 @@ body.dragging * { cursor: grabbing !important; }
 .bd-sec > dl > div:first-child { border-top: 0; }
 .bd-sec > dl > div:has(> dt:empty) { padding-top: 0; }
 .bd-sec dt { color: var(--muted); }
-.bd-sec dd { margin: 0; line-height: 1.5; max-width: 80ch; overflow-wrap: anywhere; }
+.bd-sec dd { margin: 0; line-height: 1.5; max-width: 80ch; overflow-wrap: anywhere; white-space: pre-line; }
 .bd-sec dd > a { display: inline-grid; place-items: center; width: 24px; height: 20px; margin-left: 2px; vertical-align: -4px; color: var(--muted); }
 .bd-sec dd > a svg { width: 14px; height: 14px; }
 .bd-sec > .btn.ghost { justify-self: start; margin-left: -10px; }

@@ -15,7 +15,8 @@ import { keywordsOf, kwRegex, norm } from "./keywords-shared";
 import { verified } from "./overview";
 import { FORMATS, PLATFORMS } from "./constants";
 import { productText } from "./products-shared";
-import { CLICHE, IDEA_METHOD, noDashes, unknownClaims, VAGUE_TITLE } from "./idea-method";
+import { CLICHE, noDashes, unknownClaims, VAGUE_TITLE } from "./idea-method";
+import { ideaMethod, voiceFaults, voiceText, type Voice } from "./voice-shared";
 
 /** Um facto sobre a própria marca (o que é, o que vende, de onde vem), com a origem. */
 export interface BrandFact { id: string; area: string; text: string; url?: string; /** Só nos factos de palavras-chave: a lista, para a pílula mostrar as que a publicação usa. */ kw?: string[] }
@@ -86,22 +87,25 @@ export function brandFacts(brand: Pick<Brand, "strat">): BrandFact[] {
 export const brandFactsText = (m: BrandFact[]) => m.map((f) => `${f.id} [${f.area}] ${f.text}`).join("\n");
 
 /** Pedido ao modelo. `facts` são os F de `planFacts` (mais a análise de conteúdo), `m` os factos da marca. */
-export function recPrompt(brand: Brand, m: BrandFact[], facts: Fact[], context: string): string {
+export function recPrompt(brand: Brand, m: BrandFact[], facts: Fact[], context: string, voice: Voice | null = null): string {
   return (
-    `És a social media strategist sénior da marca ${brand.name}. Pensa em 12 ideias e devolve só as 6 melhores, desenvolvidas, para as próximas duas semanas.\n\n${IDEA_METHOD}\n\n` +
+    `És a social media strategist sénior da marca ${brand.name}. Pensa em 12 ideias e devolve só as 6 melhores, desenvolvidas, para as próximas duas semanas.\n\n${ideaMethod(voice)}\n\n` +
     `CONTEXTO DA MARCA\n${context}\n\n` +
+    (voice ? `${voiceText(voice)}\n\n` : "") +
     `FACTOS DA MARCA (o que é, o que vende, de onde vem)\n${brandFactsText(m)}\n\n` +
     `DADOS (desempenho, conteúdo, concorrência, tendências, público, auditoria)\n${facts.map((f) => `${f.id} [${f.source}] ${f.text}`).join("\n")}\n\n` +
     "Regras para cada publicação:\n" +
     "1) É sobre algo ESPECÍFICO desta marca: um produto, processo, origem, prova, pessoa, loja ou história que está nos FACTOS DA MARCA (cita o M). Se trocasse o nome por outra marca do setor e continuasse a fazer sentido, está errada.\n" +
     "2) Usa um padrão que os DADOS mostram que resulta (cita pelo menos um F de Analítica, Auditoria, Concorrentes, Tendências, Público ou Ideias): o formato, o tipo de gancho, o visual ou o tema das publicações que ficaram acima do habitual, uma publicação da concorrência que resultou adaptada à marca, uma pergunta que o público faz, uma tendência do nicho.\n" +
     "3) Formato e rede escolhidos pelos dados (o que rende mais na marca ou no setor), nunca por hábito. Pilar da estratégia quando existe.\n" +
-    "4) hook = a primeira linha da legenda ou o texto da capa, na voz da marca, até 12 palavras, sem o nome da marca, sem emojis, sem pontos de exclamação.\n" +
+    (voice
+      ? "4) title = o texto que fica escrito na peça (na capa, se for carrossel ou vídeo), tal como a marca o escreveria. hook = a primeira frase da legenda, no ritmo das legendas reais.\n"
+      : "4) hook = a primeira linha da legenda ou o texto da capa, na voz da marca, até 12 palavras, sem o nome da marca, sem emojis, sem pontos de exclamação.\n") +
     "5) concept = a ideia em 1 ou 2 frases: que dúvida ou tarefa resolve e com que informação. steps = o conteúdo por ordem, um item por slide, plano ou frame (carrossel 4 a 7, vídeo 3 a 5, stories 2 a 4, imagem única 1): cada item traz a informação escrita por inteiro (o passo, a quantidade, o erro e a solução, o critério) e o que se vê, sem escrever “Slide 1”.\n" +
     "6) why = uma frase com os números dos factos citados (multiplicador face à mediana, interações, número de publicações). Só números que existem nos factos.\n" +
     "7) measure = a métrica que diz se resultou, ligada ao padrão citado (ex.: guardados, partilhas, comentários, visualizações).\n" +
     "8) Proibido: passatempos, sorteios, concursos, 'marca um amigo', datas comemorativas genéricas, bom dia, dicas genéricas, perguntas vazias ao público, inventar produtos, preços, prémios ou números que não estão nos factos.\n" +
-    "9) As 6 diferentes entre si (temas e formatos variados). title até 10 palavras, diz a ideia e não o formato."
+    (voice ? "9) As 6 diferentes entre si, repartidas pelos tipos de publicação da marca na proporção em que ela os faz." : "9) As 6 diferentes entre si (temas e formatos variados). title até 10 palavras, diz a ideia e não o formato.")
   );
 }
 
@@ -128,14 +132,14 @@ const fixFormat = (f: string) => FORMATS.find((x) => norm(x) === norm(f)) ?? FOR
 const fixPlatform = (p: string) => PLATFORMS.find((x) => norm(x) === norm(p)) ?? "";
 
 /** Porque uma proposta foi recusada (para o registo e para os testes). */
-export type RecReject = "sem-factos-marca" | "sem-evidencia" | "generica" | "nao-especifica" | "numeros" | "nome-da-marca" | "repetida" | "incompleta";
+export type RecReject = "sem-factos-marca" | "sem-evidencia" | "generica" | "nao-especifica" | "numeros" | "nome-da-marca" | "repetida" | "incompleta" | "fora-do-tom";
 
 /**
  * Valida as propostas do modelo e devolve no máximo `max`. Recusa: factos que não existem, sem M ou sem F de evidência,
  * mecânicas genéricas, texto que não fala de nada que esteja nos factos da marca citados, números no gancho ou no conceito
  * que não existem nos dados, gancho que começa pelo nome da marca, repetidas. O `why` perde as frases com números desconhecidos.
  */
-export function checkRecs(raw: PostRec[], brand: Pick<Brand, "name" | "pillars">, m: BrandFact[], facts: Fact[], max = 3): { ok: PostRec[]; rejected: { title: string; why: RecReject }[] } {
+export function checkRecs(raw: PostRec[], brand: Pick<Brand, "name" | "pillars">, m: BrandFact[], facts: Fact[], max = 3, voice: Voice | null = null): { ok: PostRec[]; rejected: { title: string; why: RecReject }[] } {
   const mById = new Map(m.map((x) => [x.id, x]));
   const fById = new Map(facts.map((x) => [x.id, x]));
   const allText = [...m.map((x) => x.text), ...facts.map((x) => x.text)].join("\n");
@@ -155,6 +159,7 @@ export function checkRecs(raw: PostRec[], brand: Pick<Brand, "name" | "pillars">
     if (!fs.some((f) => EVIDENCE_SOURCES.includes(f.source))) { reject("sem-evidencia"); continue; }
     const body = `${title} ${hook} ${concept}`;
     if (GENERIC.test(body) || VAGUE_TITLE.test(title) || CLICHE.test(`${body} ${steps.join(" ")}`)) { reject("generica"); continue; }
+    if (voiceFaults(title, voice).length) { reject("fora-do-tom"); continue; }
     if (unknownClaims(steps.join("\n"), allText).length) { reject("numeros"); continue; }
     // Específica: o texto partilha pelo menos uma palavra com significado com os factos da marca citados.
     const mStems = new Set(ms.flatMap((x) => words(x.text)).map(stem));

@@ -11,6 +11,7 @@ import { activeKw, TIER_LABEL, type KwTier } from "./keywords-shared";
 import { scorePosts } from "./outliers";
 import { priceLine, productPrefs, PRODUCTS_ID, shownProducts, type ProductsData } from "./products-shared";
 import { stratOf } from "./strategy";
+import { piecesOf, voiceData, voicePosts } from "./voice-shared";
 
 export interface DossierLine { label: string; text: string; url?: string }
 export interface DossierSection { id: string; title: string; source: string; lines: DossierLine[]; href?: string; hrefLabel?: string }
@@ -60,12 +61,16 @@ export function brandDossier(brand: Brand, db: DossierDb, today: string): Dossie
 
   const mine = st.voice?.measured?.find((m) => m.kind === "marca")?.axes ?? (a?.voicePosts?.length === 4 ? a.voicePosts : null), site = a?.voiceSite?.length === 4 ? a.voiceSite : null;
   const cp = copyProfile(brand, db.posts, db.competitor_posts, today);
+  const heard = voiceData(db.insights, brand.id);
   const tones = (v: number[]) => v.map((n, i) => toneWord(i, n)).join(", ");
   add({
     id: "voz", title: "Tom de voz", source: join(["Site e legendas publicadas", cp ? `${cp.n} legendas` : ""]), lines: [
       { label: "Nas publicações", text: mine ? tones(mine) : "" }, { label: "No site", text: site ? tones(site) : "" },
       ...(a?.voiceTraits ?? []).map((t) => ({ label: t.trait, text: `“${t.quote}”` })),
       ...(brand.voice_traits ?? []).filter((t) => t.trait && !(a?.voiceTraits ?? []).some((x) => x.trait === t.trait)).map((t) => ({ label: t.trait, text: join([t.description, t.example && `“${t.example}”`]) })),
+      ...(heard?.book?.families ?? []).map((f) => ({ label: f.name, text: join([f.when, `Texto da peça: ${f.cover}`, `Legenda: ${f.caption}`], " ") })),
+      { label: "Assinaturas", text: (heard?.book?.signatures ?? []).map((s) => `“${s}”`).join("; ") },
+      ...(heard?.book?.habits ?? []).map((h) => ({ label: "Como escreve", text: h })), ...(heard?.book?.avoid ?? []).map((h) => ({ label: "Nunca faz", text: h })),
       { label: "Palavras a usar", text: brand.words_use }, { label: "Palavras a evitar", text: brand.words_avoid },
       ...(cp ? [
         { label: "Tamanho habitual", text: `${captionRange(cp).join(" a ")} caracteres, em ${cp.paragraphs} ${cp.paragraphs === 1 ? "parágrafo" : "parágrafos"}` },
@@ -73,6 +78,16 @@ export function brandDossier(brand: Brand, db: DossierDb, today: string): Dossie
         { label: "Tratamento", text: cp.address === "tu" ? "Por tu" : cp.address === "voce" ? "Por você" : "" }, { label: "Chamadas à ação", text: cp.ctas.map((c) => `“${c}”`).join("; ") },
       ] : []),
     ],
+  });
+
+  // Os textos tal como foram publicados: é daqui que sai o tom de todas as recomendações (Cat, 24/12).
+  const published = voicePosts(db.competitor_posts, brand.id), url = new Map(published.map((p) => [p.id, p.url]));
+  const texts = piecesOf(published, heard?.covers ?? {});
+  add({
+    id: "textos", title: "Textos publicados", source: `${texts.length} publicações, sem alterações`, lines: texts.flatMap((p) => [
+      { label: `${p.platform}, ${day(p.date)}`, text: p.cover ? `Na peça:\n${p.cover}` : "", url: url.get(p.id) || undefined },
+      { label: p.cover ? "Legenda" : `${p.platform}, ${day(p.date)}`, text: p.caption, url: p.cover ? undefined : url.get(p.id) || undefined },
+    ]),
   });
 
   const own = scorePosts(db.competitor_posts.filter((p) => p.competitor_id === `self-${brand.id}`));

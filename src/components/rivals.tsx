@@ -24,6 +24,7 @@ import { PlatformIcon } from "./platform-icon";
 import { useLastRefresh } from "./freshness";
 import { RivalsPostAnalysis } from "./rivals-posts";
 import { CompetitiveSummary, ContentRecommendations, TagRecommendations } from "./competitive";
+import { useVoice } from "@/lib/use-voice";
 import { useContentTags } from "./content-analysis";
 import { isLive, postApi } from "@/lib/api-client";
 import { fullTag, type PostTags, type TagsData } from "@/lib/content-shared";
@@ -119,23 +120,24 @@ function useRivalTags(brand: Brand, posts: CompetitorPost[]) {
  */
 function useRivalIdeas(brand: Brand, plan: TagPlan | null, rivalTag: (id: string) => PostTags | undefined, selfTag: (id: string) => PostTags | undefined, nameOf: (id: string) => string, active: boolean) {
   const { db } = useStore();
+  const voice = useVoice(brand);
   const data = useMemo(() => db.insights.find((i) => i.id === RIVAL_IDEAS_ID(brand.id))?.data as unknown as RivalIdeasData | undefined, [db.insights, brand.id]);
   const asks = useMemo<IdeaAsk[]>(() => (plan?.recs ?? []).map((r, i) => ({ r, i })).filter(({ r }) => r.kind !== "reduzir").map(({ r, i }) => {
     const src = (x: Scored, own: boolean): IdeaSource => { const t = (own ? selfTag : rivalTag)(x.post.id); return { id: x.post.id, account: own ? brand.name : nameOf(x.post.competitor_id), caption: x.post.caption ?? "", angle: t?.angle ?? "", visual: t?.visual ?? "", ratio: Math.round(x.ratio * 10) / 10, format: x.post.media_type ?? "" }; };
     return { key: String(i + 1), id: `${r.kind}:${r.dim}:${r.value}`, kind: r.kind as "mais" | "manter", question: TAG_DIM_LABEL[r.dim], value: r.value, action: r.action, why: r.why, sources: [...r.examples.map((x) => src(x, false)), ...r.mine.map((x) => src(x, true))] };
   }), [plan, rivalTag, selfTag, nameOf, brand.name]);
   const key = ideasKey(asks);
-  const fresh = !!data && data.key === key && Date.now() - Date.parse(data.at) < 7 * DAY;
+  const fresh = !!data && data.key === key && Date.now() - Date.parse(data.at) < 7 * DAY && (!voice.ready || !!data.voice);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (!isLive || !active || !asks.length || fresh || busy) return;
+    if (!isLive || !active || !asks.length || fresh || busy || voice.waiting) return;
     const k = `smd-rideas-${brand.id}`;
     const runs = Number(sessionStorage.getItem(k) ?? 0);
     if (runs >= 2) return;
     sessionStorage.setItem(k, String(runs + 1));
     setBusy(true);
     postApi("/api/rival-ideas", { brand_id: brand.id, asks }).catch(() => undefined).finally(() => setBusy(false));
-  }, [brand.id, active, asks, fresh, busy]);
+  }, [brand.id, active, asks, fresh, busy, voice.waiting]);
   // Ideias guardadas valem para a recomendação com o mesmo id, mesmo que a ordem tenha mudado.
   const byRec = useMemo(() => {
     const out: Record<string, RivalIdea> = {};
