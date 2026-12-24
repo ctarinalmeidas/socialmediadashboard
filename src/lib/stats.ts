@@ -96,3 +96,37 @@ export function emptyWeeks(dates: string[], from: string, to: string): number {
   }
   return empty;
 }
+
+/**
+ * Mann-Whitney por estratos (van Elteren), bilateral. Cada publicação só se compara com as do mesmo estrato (a mesma rede e a mesma
+ * altura), para uma rede maior ou um mês mais forte não passarem por mérito do conteúdo. A variância vem da permutação dentro de cada
+ * estrato, por isso os empates já estão contados. `used` = publicações do grupo com alguém com quem comparar.
+ */
+export function stratifiedRank(items: { value: number; inGroup: boolean; stratum: string }[]): { p: number; z: number; used: number } | null {
+  const strata = new Map<string, { value: number; inGroup: boolean }[]>();
+  for (const x of items) strata.set(x.stratum, [...(strata.get(x.stratum) ?? []), x]);
+  let diff = 0, variance = 0, used = 0;
+  for (const l of strata.values()) {
+    const n = l.length, k = l.filter((x) => x.inGroup).length;
+    if (!k || k === n) continue;
+    const sorted = l.map((x) => x.value).sort((a, b) => a - b);
+    const rank = (v: number) => (sorted.indexOf(v) + sorted.lastIndexOf(v)) / 2 + 1;
+    const ranks = l.map((x) => rank(x.value)), mean = (n + 1) / 2, w = 1 / (n + 1);
+    const s2 = ranks.reduce((s, r) => s + (r - mean) ** 2, 0) / (n - 1);
+    diff += w * l.reduce((s, x, i) => (x.inGroup ? s + ranks[i] - mean : s), 0);
+    variance += w * w * ((k * (n - k)) / n) * s2;
+    used += k;
+  }
+  if (!variance) return null;
+  const z = diff / Math.sqrt(variance);
+  return { p: Math.min(1, 2 * (1 - cumulativeStdNormalProbability(Math.abs(z)))), z, used };
+}
+
+/** Benjamini-Hochberg: com muitos testes ao mesmo tempo alguns dão positivo por acaso; `q` é o valor p já corrigido por isso. */
+export function falseDiscovery(ps: number[]): number[] {
+  const order = ps.map((p, i) => [p, i] as const).sort((a, b) => b[0] - a[0]);
+  const out = new Array<number>(ps.length);
+  let min = 1;
+  order.forEach(([p, i], k) => { min = Math.min(min, (p * ps.length) / (ps.length - k)); out[i] = min; });
+  return out;
+}

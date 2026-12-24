@@ -42,8 +42,8 @@ function hookOf(caption: string): string {
   if (/^(descobre|conhece|experimenta|prova|aproveita|faz|junta|vem|celebra|partilha|guarda|sabias)/.test(f)) return "Convite direto";
   return "Afirmação";
 }
-const lengthOf = (c: string) => { const n = c.trim().length; return n < 125 ? "Curta (até 125 caracteres)" : n <= 400 ? "Média (125 a 400)" : "Longa (mais de 400)"; };
-const ctaOf = (c: string) => /\b(comenta|comentem|deixa (nos|aqui)|partilha|guarda|marca (um|uma|quem|o teu|a tua)|link na bio|clica|encomenda|compra|visita|reserva|responde|diz-nos|conta-nos)\b/.test(fold(c)) ? "Com chamada à ação" : "Sem chamada à ação";
+export const lengthOf = (c: string) => { const n = c.trim().length; return n < 125 ? "Curta (até 125 caracteres)" : n <= 400 ? "Média (125 a 400)" : "Longa (mais de 400)"; };
+export const ctaOf = (c: string) => /\b(comenta|comentem|deixa (nos|aqui)|partilha|guarda|marca (um|uma|quem|o teu|a tua)|link na bio|clica|encomenda|compra|visita|reserva|responde|diz-nos|conta-nos)\b/.test(fold(c)) ? "Com chamada à ação" : "Sem chamada à ação";
 const tagsOf = (c: string) => { const n = (c.match(/#[\p{L}\p{N}_]+/gu) ?? []).length; return n === 0 ? "Sem hashtags" : n <= 3 ? "1 a 3 hashtags" : n <= 10 ? "4 a 10 hashtags" : "Mais de 10"; };
 const hourOf = (iso: string) => { const h = Number(new Date(iso).toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Europe/Lisbon" })); return h < 6 ? "Madrugada" : h < 12 ? "Manhã" : h < 15 ? "Almoço (12h-15h)" : h < 19 ? "Tarde" : "Noite"; };
 const dayOf = (iso: string) => DAYS[new Date(new Date(iso).toLocaleString("en-US", { timeZone: "Europe/Lisbon" })).getDay()];
