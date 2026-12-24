@@ -4,9 +4,10 @@ import { keywordsOf } from "@/lib/keywords-shared";
 import { refreshKeywords } from "@/lib/use-keywords";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MessageCircle, Plus, Search, Trash2, TrendingDown, TrendingUp } from "lucide-react";
+import { ChevronRight, MessageCircle, Minus, Plus, Search, ShoppingBag, Trash2, TrendingDown, TrendingUp } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { overviewReading, type InsightPost, type OverviewInsight } from "@/lib/overview-insights";
+import { brandNets, onBrandNet } from "@/lib/brand-nets";
+import { overviewReading, PER_PAGE, type InsightPost, type OverviewInsight } from "@/lib/overview-insights";
 import { useRadar } from "@/lib/use-radar";
 import { isLive, postApi } from "@/lib/api-client";
 import { findAndTrackRivals, RIVALS_EVERY, RIVALS_RULE, RIVALS_TARGET } from "@/lib/rivals-client";
@@ -224,7 +225,7 @@ function ProofThumb({ x }: { x: InsightPost }) {
 }
 
 function InsightRow({ x, brand }: { x: OverviewInsight; /** Só nas propostas: podem guardar-se no banco de ideias. */ brand?: Brand }) {
-  const icon = x.source === "Google" ? <Search size={17} aria-hidden /> : x.source === "Comentários" ? <MessageCircle size={17} aria-hidden /> : x.down ? <TrendingDown size={17} aria-hidden /> : <TrendingUp size={17} aria-hidden />;
+  const icon = x.source === "Google" ? <Search size={17} aria-hidden /> : x.source === "Comentários" ? <MessageCircle size={17} aria-hidden /> : <ShoppingBag size={17} aria-hidden />;
   return (
     <li className="ov-in-i">
       {x.post ? <ProofThumb x={x.post} /> : <span className="ov-in-th ov-in-ic">{icon}</span>}
@@ -237,33 +238,41 @@ function InsightRow({ x, brand }: { x: OverviewInsight; /** Só nas propostas: p
   );
 }
 
+/** Sempre 3 à vista: mudam sozinhos em cada dia, e "Ver mais" passa às 3 seguintes. */
+function Trio({ list, label, brand, title, none }: { list: OverviewInsight[]; label: string; brand?: Brand; title?: boolean; none: string }) {
+  const [step, setStep] = useState(0);
+  const n = list.length, day = Math.floor(parseDate(today()).getTime() / 864e5), start = n > PER_PAGE ? ((day % Math.ceil(n / PER_PAGE)) + step) * PER_PAGE : 0;
+  const seen = n > PER_PAGE ? Array.from({ length: PER_PAGE }, (_, i) => list[(start + i) % n]) : list;
+  return (
+    <div className="ov-in-c" role="group" aria-label={label}>
+      {title && <h3>{label}</h3>}
+      {n ? <ul key={start} aria-live="polite">{seen.map((x) => <InsightRow key={x.id} x={x} brand={brand} />)}</ul> : <p className="ov-note">{none}</p>}
+      {n > PER_PAGE && <button type="button" className="ov-in-more" onClick={() => setStep((v) => v + 1)} aria-label={`Ver mais: ${label}`}>Ver mais <ChevronRight size={14} aria-hidden /></button>}
+    </div>
+  );
+}
+
+const TONE = { 1: <TrendingUp size={15} aria-label="Positivo" />, 0: <Minus size={15} aria-hidden />, [-1]: <TrendingDown size={15} aria-label="A precisar de atenção" /> };
+
 export function Insights({ brand }: { brand: Brand }) {
   const { db } = useStore();
   const t = today();
   // Mantém a recolha diária das Tendências a partir da Visão geral.
   useRadar(brand);
-  const r = useMemo(() => overviewReading(brand, db, t), [brand, db.posts, db.competitor_posts, db.competitors, db.insights, t]); // eslint-disable-line react-hooks/exhaustive-deps
-  const cols = [
-    { id: "ov-in-content", title: "Tipo de conteúdo", list: r.content, none: r.read.own ? "Ainda sem diferenças claras entre as publicações recolhidas." : "Aparece quando houver publicações da marca recolhidas." },
-    { id: "ov-in-make", title: "O que produzir a seguir", list: r.make, none: "Aparece com a próxima recolha das Tendências e dos concorrentes.", save: true },
-  ];
+  const r = useMemo(() => overviewReading(brand, db, t), [brand, db.posts, db.competitor_posts, db.competitors, db.insights, db.stats, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  // O que já estava guardado ao abrir dá lugar à proposta seguinte; o que se guarda nesta visita fica à vista, para se poder desfazer.
+  const [saved] = useState(() => new Set(db.ideas.filter((i) => i.brand_id === brand.id).map((i) => i.title)));
+  const fresh = r.make.filter((x) => !saved.has(x.title)), make = fresh.length >= PER_PAGE ? fresh : r.make;
   return (
     <section className="ov-panel" aria-labelledby="ov-ins">
       <div className="ov-h"><h2 id="ov-ins">Insights</h2></div>
-      {r.move && (
-        <p className="ov-in-m" title={r.move.basis}>
-          {r.move.down ? <TrendingDown size={16} aria-hidden /> : <TrendingUp size={16} aria-hidden />}
-          <span><Link href={r.move.href}>{r.move.title}</Link> {strong(r.move.text)}</span>
-        </p>
+      {r.facts.length > 0 && (
+        <ul className="ov-in-f">
+          {r.facts.map((f) => <li key={f.id}>{TONE[f.tone]}<Link href={f.href} title={f.why}>{f.title}</Link></li>)}
+        </ul>
       )}
-      <div className="ov-in">
-        {cols.map((c) => (
-          <div key={c.id} className="ov-in-c" role="group" aria-labelledby={c.id}>
-            <h3 id={c.id}>{c.title}</h3>
-            {c.list.length ? <ul>{c.list.map((x) => <InsightRow key={x.id} x={x} brand={c.save ? brand : undefined} />)}</ul> : <p className="ov-note">{c.none}</p>}
-          </div>
-        ))}
-      </div>
+      <Trio list={r.content} label="O que rende mais e menos" none={r.read.own ? "Ainda sem publicações suficientes para comparar." : "Aparece quando houver publicações da marca recolhidas."} />
+      <Trio list={make} label="O que produzir a seguir" title brand={brand} none="Aparece com a próxima recolha das Tendências e dos concorrentes." />
     </section>
   );
 }
@@ -377,9 +386,11 @@ export function SectorHot({ brand, latest }: { brand: Brand; latest?: Insight })
 /* ---------------- Sugestões de publicações ---------------- */
 
 export function NextIdeas({ brand, latest, busy }: { brand: Brand; latest?: Insight; busy: boolean }) {
-  const { upsert } = useStore();
+  const { db, upsert } = useStore();
   const router = useRouter();
-  const recs: PostRec[] = latest?.data.posts ?? [];
+  // Só redes que a marca tem, também nas propostas guardadas antes desta regra.
+  const nets = brandNets(brand, db);
+  const recs: PostRec[] = (latest?.data.posts ?? []).map((r) => ({ ...r, platform: onBrandNet(r.platform, nets) }));
   const notes = (r: PostRec) => { const v = recView(r); return [pieceNote(r.title, r.sub), `Primeira linha: “${v.hook}”`, v.concept, ...v.steps.map((x, k) => `${k + 1}. ${x}`), v.why, r.measure ? `Medir: ${r.measure}` : "", ...v.sources.map((x) => x.text)].filter(Boolean).join("\n"); };
   const toPost = (r: PostRec) => {
     const p = { ...emptyPost(uid("p_"), brand.id, ""), title: r.title, concept: notes(r), slides: (r.steps ?? []).map((x) => ({ id: uid("s_"), text: x })), status: "Ideia" as const, format: r.format, platforms: [r.platform], pillar: r.pillar, kpi: r.measure, caption: r.hook };
