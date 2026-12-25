@@ -11,11 +11,13 @@ import { BarChart3, Compass, ExternalLink, Home, Lightbulb, MessageCircle, Messa
 import { useStore } from "@/lib/store";
 import { FORMATS } from "@/lib/constants";
 import { dayMonth, today, uid } from "@/lib/format";
-import { emptyPost } from "@/lib/seed";
 import { fmt } from "@/lib/metrics";
 import { planFacts, type Fact, type FactSource } from "@/lib/plan-facts";
-import { briefOf, IDEA_STATES, originsOf, postOf, relatedFacts, reopened, sourceOf, stateOf, usedBy, type IdeaState } from "@/lib/idea-bank";
-import { bsIdeaOf, postOfIdea } from "@/lib/brainstorm-shared";
+import { IDEA_STATES, originsOf, postOf, relatedFacts, reopened, sourceOf, stateOf, type IdeaState } from "@/lib/idea-bank";
+import { bsIdeaOf } from "@/lib/brainstorm-shared";
+import { ideaOfBank } from "@/lib/refine-shared";
+import { ownNetworks } from "@/lib/networks";
+import { useBrainstorm } from "@/lib/use-brainstorm";
 import type { Brand, Idea, IdeaPage } from "@/lib/types";
 import { ConfirmButton, Seg } from "./ui";
 
@@ -153,6 +155,7 @@ function useNarrow() {
 
 function Detail({ i, state, brand, facts, onState }: { i: Idea; state: IdeaState; brand: Brand; facts: Fact[]; onState: (s: IdeaState) => void }) {
   const { db, upsert, remove, toast } = useStore();
+  const { save } = useBrainstorm(brand);
   const router = useRouter();
   const [title, setTitle] = useState(i.title);
   const [notes, setNotes] = useState(i.notes);
@@ -162,14 +165,11 @@ function Detail({ i, state, brand, facts, onState }: { i: Idea; state: IdeaState
   const manual = origins.every((o) => o.page === "Equipa" || o.page === "Cliente");
   const patch = (p: Partial<Idea>) => upsert("ideas", { ...i, ...p });
 
-  const toPost = async () => {
-    // Vinda do Brainstorm: leva os slides, a legenda, as hashtags e as referências.
-    const full = bsIdeaOf(db.insights, brand.id, i.title);
-    const p = full ? postOfIdea(full, brand.id, uid("p_"), uid) : { ...emptyPost(uid("p_"), brand.id, ""), title: i.title, pillar: i.pillar, format: i.format || "Carrossel", concept: briefOf(i) };
-    await upsert("posts", p);
-    await upsert("ideas", usedBy(i, p.id));
-    toast("A ideia passou a publicação. Falta escolher a data.");
-    router.push(`/publicacao/${p.id}?editar=1`);
+  /** Antes do calendário, a ideia passa pelo momento de estratégia do Brainstorm (Cat, 24/12). A que veio de lá abre com tudo o que já tem. */
+  const refine = () => {
+    const full = bsIdeaOf(db.insights, brand.id, i.title), idea = full ?? ideaOfBank(i, uid("bi_"), ownNetworks(brand, db.competitor_posts, db.competitors)[0]);
+    if (!full) save((d) => ({ ...d, ideas: [idea, ...d.ideas] }));
+    router.push(`/brainstorm?ideia=${idea.id}`);
   };
 
   return (
@@ -232,7 +232,7 @@ function Detail({ i, state, brand, facts, onState }: { i: Idea; state: IdeaState
       </section>
 
       <div className="ib-act">
-        {(state === "usar" || state === "parte") && <button className="btn primary sm" onClick={toPost}>Passar ao calendário</button>}
+        {(state === "usar" || state === "parte") && <button className="btn primary sm" onClick={refine}>Refinar ideia</button>}
         {(state === "calendario" || state === "publicada") && post && <Link className="btn primary sm" href={`/publicacao/${post.id}`}>Abrir publicação</Link>}
         {state === "calendario" && <span className="tiny muted">{post ? `${post.status}${post.date ? `, ${dayMonth(post.date)}` : ", sem data"}` : ""}</span>}
         {state === "usar" && <button className="btn ghost sm" onClick={() => { patch({ stage: "parte" }); toast("Ideia posta de parte."); }}>Pôr de parte</button>}
